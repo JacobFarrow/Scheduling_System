@@ -1,0 +1,34 @@
+﻿@page "/account/accessdenied"
+
+<PageTitle>Access Denied - Unauthorized</PageTitle>
+
+<div class="byui-auth-container">
+    <div class="byui-auth-header byui-auth-header-denied">
+        <div class="byui-auth-icon">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+                <path d="M4.93 4.93L19.07 19.07" stroke="currentColor" stroke-width="2"/>
+            </svg>
+        </div>
+        <div class="byui-auth-text">
+            <h1>Unauthorized Access</h1>
+            <p class="byui-auth-subtitle">You don't have permission to access this resource</p>
+        </div>
+    </div>
+
+    <div class="byui-auth-message">
+        <div class="byui-message-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 9V13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M12 17H12.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+            </svg>
+        </div>
+        <div class="byui-message-content">
+            <h3>Authorization Required</h3>
+            <p>The page you're trying to access requires specific permissions that your account doesn't currently have. Please contact your administrator if you believe you should have access to this resource.</p>
+        </div>
+    </div>
+
+    <AuthenticationInfoDisplay @ref="_authDisplay" />
+</div>

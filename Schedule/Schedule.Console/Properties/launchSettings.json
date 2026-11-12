@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    //"WSL": {
+    //  "commandName": "WSL2",
+    //  "environmentVariables": {
+    //    "DOTNET_ENVIRONMENT": "Development"
+    //  },
+    //  "distributionName": ""
+    //},
+    "Schedule.Console - example-task": {
+      "commandName": "Project",
+      "commandLineArgs": "example-task",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

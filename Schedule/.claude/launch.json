@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Schedule.BlazorWebApp",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "Schedule.BlazorWebApp", "--launch-profile", "http"],
+      "port": 5048
+    }
+  ]
+}

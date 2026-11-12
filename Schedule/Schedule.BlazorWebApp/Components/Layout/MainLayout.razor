@@ -1,0 +1,32 @@
+﻿@inherits LayoutComponentBase
+@inject IHostEnvironment HostEnvironment
+
+<TemplateHeaderComponent ConstrainWidth=true />
+
+@* Comment out if not using the menu *@
+
+<TemplateMenuComponent ConstrainWidth=true />
+
+<main class="content-constrained">
+    <div class="left"></div>
+    <div class="content">
+@* https://learn.microsoft.com/en-us/aspnet/core/blazor/fundamentals/handle-errors?view=aspnetcore-9.0#error-boundaries *@
+        <ErrorBoundary>
+            <ChildContent>
+                @Body
+            </ChildContent>
+            <ErrorContent Context="exception">
+                <ErrorContent Exception="exception" />
+            </ErrorContent>
+        </ErrorBoundary>
+    </div>
+    <div class="right"></div>
+</main>
+
+<TemplateFooterComponent />
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

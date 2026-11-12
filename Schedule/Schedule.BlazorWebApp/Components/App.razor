@@ -1,0 +1,28 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <base href="@_baseUrl" />
+
+    <ResourcePreloader />
+    <TemplateHeadComponent />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="Schedule.BlazorWebApp.styles.css" />
+    <ImportMap />
+    <HeadOutlet />
+    <TemplateTrackingComponent />
+</head>
+
+<body>
+    <TemplateChatBotComponent />
+    @if (!Env.IsProduction())
+    {
+        <div id="byui-template-testing-overlay">TESTING</div>
+    }
+
+    <Routes />
+    <ReconnectModal />
+    <script src="_framework/blazor.web.js"></script>
+</body>
+
+</html>

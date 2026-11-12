@@ -1,0 +1,20 @@
+﻿<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Layout.Shared.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized Context="authContext">
+                @if (authContext.User.Identity?.IsAuthenticated == true)
+                {
+                    <Unauthorized />
+                }
+                else
+                {
+                    <Login />
+                }
+            </NotAuthorized>
+            <Authorizing>
+                Loading...
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="header" />
+    </Found>
+</Router>

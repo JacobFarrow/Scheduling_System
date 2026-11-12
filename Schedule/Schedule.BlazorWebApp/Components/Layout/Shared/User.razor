@@ -1,0 +1,10 @@
+﻿@inject NavigationManager NavigationManager
+
+@if (UserModel.Name == "Sign In")
+{
+    <a href="@($"auth/login?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}")">Sign In</a>
+}
+else
+{
+    <span>@UserModel.Name</span>
+}

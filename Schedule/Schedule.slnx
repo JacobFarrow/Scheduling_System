@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="NuGet.Config" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="Schedule.Api/Schedule.Api.csproj" />
+    <Project Path="Schedule.ApiClient/Schedule.ApiClient.csproj" />
+    <Project Path="Schedule.BlazorWebApp/Schedule.BlazorWebApp.csproj" />
+    <Project Path="Schedule.Console/Schedule.Console.csproj" />
+    <Project Path="Schedule.Core/Schedule.Core.csproj" />
+    <Project Path="Schedule.Infrastructure/Schedule.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="Schedule.Core.Test/Schedule.Core.Test.csproj" />
+    <Project Path="Schedule.Infrastructure.Test/Schedule.Infrastructure.Test.csproj" />
+  </Folder>
+</Solution>
