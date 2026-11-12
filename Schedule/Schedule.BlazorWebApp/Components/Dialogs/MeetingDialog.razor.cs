@@ -1,10 +1,10 @@
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Entities.Enums;
-using Byui.Schedule.Core.Services;
+using Schedule.Core.Entities;
+using Schedule.Core.Entities.Enums;
+using Schedule.Core.Services;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Dialogs;
+namespace Schedule.BlazorWebApp.Components.Dialogs;
 
 public enum MeetingDialogAction
 {

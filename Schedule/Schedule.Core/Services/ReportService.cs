@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Byui.Schedule.Core.Entities;
+using Schedule.Core.Entities;
 
-namespace Byui.Schedule.Core.Services
+namespace Schedule.Core.Services
 {
     /// <summary>One person's line in the hours report.</summary>
     public class PersonHours

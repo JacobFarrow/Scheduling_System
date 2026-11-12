@@ -1,57 +1,43 @@
-﻿using Byui.Schedule.Core.Common;
-using Byui.Schedule.Core.Entities.Common;
-using Byui.Schedule.Infrastructure.Common;
-using Byui.Schedule.Infrastructure.Persistence;
-using Byui.Schedule.Core.Entities;
+﻿using Schedule.Core.Common;
+using Schedule.Core.Entities.Common;
+using Schedule.Infrastructure.Common;
+using Schedule.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Byui.Schedule.Infrastructure
+namespace Schedule.Infrastructure
 {
     public static class DependencyInjection
     {
         /// <summary>
-        /// Configures dependency injection for our infrastructure layer.
+        /// Registers the database and the clock.
         /// </summary>
-        /// <param name="services"></param>
-        /// <param name="configuration"></param>
-        /// <returns></returns>
         public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
         {
             AddDatabase(services, configuration);
 
             services.AddScoped<IClock, Clock>();
 
-            // Infrastructure Services
-            //TODO: Add references to Soa Services/Nugets if needed.
-
-            // TODO put your classes here
-
             return services;
         }
 
         /// <summary>
-        /// Adds the actual database or an in-memory one if the connection string can't be found.
+        /// Uses SQLite: the whole database is one file (schedule.db by default), so no database server is needed.
+        /// Change "ConnectionStrings:ConnectionString" in appsettings.json to put the file somewhere else.
         /// </summary>
-        /// <param name="services"></param>
-        /// <param name="configuration"></param>
         private static void AddDatabase(IServiceCollection services, IConfiguration configuration)
         {
-            // Check the configuration for a connection string (in a couple of different places)
             string connectionString = configuration.GetConnectionString("ConnectionString");
             if (string.IsNullOrWhiteSpace(connectionString))
             {
-                connectionString = configuration.GetValue<string>("ConnectionString");
+                connectionString = "Data Source=schedule.db";
             }
 
-            if (!string.IsNullOrWhiteSpace(connectionString))
-            {
-                services.AddDbContext<ApplicationDbContext>(options =>
-                    options.UseSqlServer(connectionString, b => b.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName)));
-            }
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseSqlite(connectionString, b => b.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName)));
 
-            services.AddScoped<IApplicationDbContext>(provider => provider.GetService<ApplicationDbContext>());
+            services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
         }
     }
 }

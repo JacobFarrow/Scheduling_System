@@ -3,18 +3,21 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using Byui.Schedule.Core.Common;
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Entities.Common;
+using Schedule.Core.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Entities.Common;
+using Schedule.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
-namespace Byui.Schedule.Infrastructure.Persistence
+namespace Schedule.Infrastructure.Persistence
 {
     /// <summary>
-    /// Implementation for our DbContext for our Entities defined in the Core project.
+    /// The database: our schedule tables (from the Core project) plus the sign-in account tables
+    /// that ASP.NET Core Identity needs (users, roles, ...).
     /// </summary>
-    public class ApplicationDbContext : DbContext, IApplicationDbContext
+    public class ApplicationDbContext : IdentityDbContext<AppUser>, IApplicationDbContext
     {
         private readonly IClock _clock;
         private readonly ICurrentUserService _currentUserService;
@@ -25,17 +28,16 @@ namespace Byui.Schedule.Infrastructure.Persistence
         public DbSet<Meeting> Meetings { get; set; }
         public DbSet<MeetingAttendee> MeetingAttendees { get; set; }
 
-        public ApplicationDbContext(DbContextOptions options, IClock clock, ICurrentUserService currentUserService) : base(options)
+        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
+            : base(options)
         {
             _clock = clock;
             _currentUserService = currentUserService;
         }
 
         /// <summary>
-        /// Overrides EF's SaveChanges so that we can update created & updated fields on AuditableEntities.  Then calls to the base method.
+        /// Before saving, fills in who created/changed each row and when.
         /// </summary>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = new CancellationToken())
         {
             foreach (var entry in ChangeTracker.Entries<AuditableTimestampEntity>())
@@ -43,10 +45,10 @@ namespace Byui.Schedule.Infrastructure.Persistence
                 switch (entry.State)
                 {
                     case EntityState.Added:
-                        entry.Entity.CreatedOn = _clock.RexburgNow;
+                        entry.Entity.CreatedOn = _clock.Now;
                         break;
                     case EntityState.Modified:
-                        entry.Entity.LastUpdatedOn = _clock.RexburgNow;
+                        entry.Entity.LastUpdatedOn = _clock.Now;
                         break;
                 }
             }
@@ -56,11 +58,11 @@ namespace Byui.Schedule.Infrastructure.Persistence
                 switch (entry.State)
                 {
                     case EntityState.Added:
-                        entry.Entity.CreatedByInumber = _currentUserService.Inumber;
+                        entry.Entity.CreatedById = _currentUserService.UserId;
                         entry.Entity.CreatedByName = _currentUserService.Name;
                         break;
                     case EntityState.Modified:
-                        entry.Entity.LastUpdatedByInumber = _currentUserService.Inumber;
+                        entry.Entity.LastUpdatedById = _currentUserService.UserId;
                         entry.Entity.LastUpdatedByName = _currentUserService.Name;
                         break;
                 }
@@ -69,26 +71,22 @@ namespace Byui.Schedule.Infrastructure.Persistence
             return base.SaveChangesAsync(cancellationToken);
         }
 
-        /// <summary>
-        /// Hook in our configurations to the creation of the EF model.
-        /// </summary>
-        /// <param name="builder"></param>
         protected override void OnModelCreating(ModelBuilder builder)
         {
+            // Identity's tables first, then ours
+            base.OnModelCreating(builder);
+
             builder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
 
             RemoveGlobalCascadeDeleteBehavior(builder);
-
-            base.OnModelCreating(builder);
         }
 
         /// <summary>
-        /// Removes the default Cascade Delete behavior on foreign keys, except on specific ones that you don't want it removed on.
+        /// Turns off "delete the children too" on our own tables (so deleting something never silently
+        /// wipes related data), except where we want it. Identity's own tables are left as they are.
         /// </summary>
-        /// <param name="builder"></param>
-        private void RemoveGlobalCascadeDeleteBehavior(ModelBuilder builder)
+        private static void RemoveGlobalCascadeDeleteBehavior(ModelBuilder builder)
         {
-            // if you want to allow cascade delete from an entity to its foreign key relationships, add them here
             var entitiesThatAllowCascadeDelete = new List<IMutableEntityType>()
             {
                 // Deleting a shift also deletes its "skip this week" entries
@@ -97,8 +95,8 @@ namespace Byui.Schedule.Infrastructure.Persistence
                 builder.Model.FindEntityType(typeof(MeetingAttendee))
             };
 
-            // Remove Cascade Delete behavior on all entities EXCEPT those we allow it on
             var cascadeDeleteForeignKeys = builder.Model.GetEntityTypes()
+                .Where(t => t.ClrType.Namespace?.StartsWith("Schedule.Core") == true)
                 .Except(entitiesThatAllowCascadeDelete)
                 .SelectMany(t => t.GetForeignKeys())
                 .Where(fk => !fk.IsOwnership && fk.DeleteBehavior == DeleteBehavior.Cascade)

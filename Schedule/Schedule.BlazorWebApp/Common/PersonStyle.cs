@@ -1,4 +1,4 @@
-namespace Byui.Schedule.BlazorWebApp.Common;
+namespace Schedule.BlazorWebApp.Common;
 
 /// <summary>
 /// How a person is shown everywhere in the app: their colour, initials and first name.

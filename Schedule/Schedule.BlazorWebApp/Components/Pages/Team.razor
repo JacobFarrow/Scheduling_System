@@ -1,13 +1,11 @@
 @page "/team"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Security.Policies.Staff)]
 @using Microsoft.AspNetCore.Authorization
-@using Byui.Schedule.Core.Entities
-@using Byui.Schedule.Core.Services
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
 
 <PageTitle>Team</PageTitle>
 
-<MudPage>
 <div class="team">
     <div class="page-head">
         <div>
@@ -188,4 +186,3 @@
         }
     </MudPaper>
 </div>
-</MudPage>

@@ -1,4 +1,4 @@
-namespace Byui.Schedule.Core.Entities
+namespace Schedule.Core.Entities
 {
     /// <summary>
     /// "This employee is invited to this meeting." One row per person per meeting.

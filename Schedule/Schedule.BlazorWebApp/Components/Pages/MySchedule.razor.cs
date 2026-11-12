@@ -1,15 +1,15 @@
 using System.Security.Claims;
-using Byui.Schedule.BlazorWebApp.Common;
-using Byui.Schedule.BlazorWebApp.Components.Calendar;
-using Byui.Schedule.BlazorWebApp.Components.Dialogs;
-using Byui.Schedule.Core.Common;
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Services;
+using Schedule.BlazorWebApp.Common;
+using Schedule.BlazorWebApp.Components.Calendar;
+using Schedule.BlazorWebApp.Components.Dialogs;
+using Schedule.Core.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Pages;
+namespace Schedule.BlazorWebApp.Components.Pages;
 
 public partial class MySchedule : ComponentBase
 {
@@ -48,20 +48,19 @@ public partial class MySchedule : ComponentBase
 
     protected override async Task OnInitializedAsync()
     {
-        DateTimeOffset now = Clock.RexburgNow;
+        DateTimeOffset now = Clock.Now;
         _today = DateOnly.FromDateTime(now.DateTime);
         _nowMinutes = now.Hour * 60 + now.Minute;
         _weekStart = ThisWeekStart;
 
         ClaimsPrincipal user = (await AuthState).User;
-        string inumber = ClaimsHelper.ExtractInumber(user.Claims);
-        if (string.IsNullOrWhiteSpace(inumber))
+        _employee = await EmployeeService.GetByUserIdAsync(ClaimsHelper.UserId(user));
+        if (_employee == null)
         {
-            _loadError = "We couldn't find your I-Number in your login, so we can't load your schedule.";
+            _loadError = "Your account isn't linked to a schedule. Ask one of the bosses to check it on the People page.";
             return;
         }
 
-        _employee = await EmployeeService.GetOrCreateAsync(inumber, ClaimsHelper.ExtractName(user.Claims), isBoss: false);
         await LoadWeekAsync();
     }
 

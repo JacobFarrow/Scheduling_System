@@ -1,7 +1,7 @@
-﻿using Byui.Schedule.Core.Services;
+﻿using Schedule.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Byui.Schedule.Core
+namespace Schedule.Core
 {
     public static class DependencyInjection
     {

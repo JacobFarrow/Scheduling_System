@@ -1,103 +1,59 @@
 ﻿@page "/"
-@rendermode InteractiveServer
-@inject IHostEnvironment HostEnvironment
-@inject IAuthorizationSettings AuthSettings
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 
-<PageTitle>Schedule</PageTitle>
+<PageTitle>Home</PageTitle>
 
-<MudPage>
 <div class="home">
     <AuthorizeView>
-        <Authorized>
-            <MudText Typo="Typo.h4" Class="home-title">Hi, @FirstName(context.User)</MudText>
-            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">What would you like to do?</MudText>
-
-            <div class="cards">
-                <AuthorizeView Policy="@Security.Policies.Worker" Context="worker">
-                    <a class="card" href="my-schedule">
-                        <MudAvatar Color="Color.Primary" Variant="Variant.Filled" Rounded="true">
-                            <MudIcon Icon="@Icons.Material.Rounded.EditCalendar" />
-                        </MudAvatar>
-                        <div>
-                            <MudText Typo="Typo.h6">My Schedule</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Add and change your hours for each week.</MudText>
-                        </div>
-                        <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
-                    </a>
-                </AuthorizeView>
-
-                <AuthorizeView Policy="@Security.Policies.Staff" Context="staff">
-                    <a class="card" href="team">
-                        <MudAvatar Color="Color.Tertiary" Variant="Variant.Filled" Rounded="true">
-                            <MudIcon Icon="@Icons.Material.Rounded.Groups" />
-                        </MudAvatar>
-                        <div>
-                            <MudText Typo="Typo.h6">Team</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
-                                    <Authorized>See everyone's week and add meetings.</Authorized>
-                                    <NotAuthorized>See everyone's hours and your meetings.</NotAuthorized>
-                                </AuthorizeView>
-                            </MudText>
-                        </div>
-                        <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
-                    </a>
-                </AuthorizeView>
-
-                <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
-                    <a class="card" href="reports">
-                        <MudAvatar Color="Color.Success" Variant="Variant.Filled" Rounded="true">
-                            <MudIcon Icon="@Icons.Material.Rounded.Insights" />
-                        </MudAvatar>
-                        <div>
-                            <MudText Typo="Typo.h6">Reports</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Look back at hours and meetings, and download to Excel.</MudText>
-                        </div>
-                        <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
-                    </a>
-                </AuthorizeView>
-            </div>
-        </Authorized>
-
-        <NotAuthorized>
-            <MudText Typo="Typo.h4" Class="home-title">Team Schedule</MudText>
-            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">
-                Sign in to enter your hours and see the team's week.
-            </MudText>
-            <MudButton Href="auth/login" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
-                       StartIcon="@Icons.Material.Rounded.Login">
-                Sign in
-            </MudButton>
-        </NotAuthorized>
+        <MudText Typo="Typo.h4" Class="home-title">Hi, @ClaimsHelper.FirstName(context.User)</MudText>
+        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">What would you like to do?</MudText>
     </AuthorizeView>
 
-    @* Only on your own PC: switch between pretend users to try the boss and coworker views *@
-    @if (HostEnvironment.IsDevelopment() && AuthSettings.Impersonate && AuthSettings.ImpersonatedUsers is { Count: > 0 } users)
-    {
-        <div class="dev-switch">
-            <div class="dev-title">
-                <MudIcon Icon="@Icons.Material.Rounded.Science" Size="Size.Small" />
-                <span>Testing on your PC: sign in as</span>
-            </div>
-            <div class="dev-users">
-                @foreach (Byui.Schedule.BlazorWebApp.Common.User u in users)
-                {
-                    bool isBoss = u.Roles.Contains(Security.ApplicationRoles.Admin);
-                    <a class="dev-user" href="@($"auth/switch?as={u.INumber}")">
-                        <b>@u.GivenName @u.Surname</b>
-                        <span class="role @(isBoss ? "boss" : "")">@(isBoss ? "Boss" : "Coworker")</span>
-                    </a>
-                }
-            </div>
-        </div>
-    }
-</div>
-</MudPage>
+    <div class="cards">
+        <AuthorizeView Policy="@Security.Policies.Worker">
+            <a class="card" href="my-schedule">
+                <span class="card-icon" style="--c:#006eb6"><MudIcon Icon="@Icons.Material.Rounded.EditCalendar" /></span>
+                <div>
+                    <MudText Typo="Typo.h6">My Schedule</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Add and change your hours for each week.</MudText>
+                </div>
+                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+            </a>
+        </AuthorizeView>
 
-@code {
-    private static string FirstName(System.Security.Claims.ClaimsPrincipal user)
-    {
-        string name = ClaimsHelper.ExtractName(user.Claims);
-        return string.IsNullOrWhiteSpace(name) ? "there" : name.Split(' ')[0];
-    }
-}
+        <AuthorizeView Policy="@Security.Policies.Staff">
+            <a class="card" href="team">
+                <span class="card-icon" style="--c:#7c3aed"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
+                <div>
+                    <MudText Typo="Typo.h6">Team</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
+                            <Authorized>See everyone's week and add meetings.</Authorized>
+                            <NotAuthorized>See everyone's hours and your meetings.</NotAuthorized>
+                        </AuthorizeView>
+                    </MudText>
+                </div>
+                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+            </a>
+        </AuthorizeView>
+
+        <AuthorizeView Policy="@Security.Policies.Boss">
+            <a class="card" href="reports">
+                <span class="card-icon" style="--c:#16a34a"><MudIcon Icon="@Icons.Material.Rounded.Insights" /></span>
+                <div>
+                    <MudText Typo="Typo.h6">Reports</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Look back at hours and meetings, and download to Excel.</MudText>
+                </div>
+                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+            </a>
+            <a class="card" href="people">
+                <span class="card-icon" style="--c:#334155"><MudIcon Icon="@Icons.Material.Rounded.ManageAccounts" /></span>
+                <div>
+                    <MudText Typo="Typo.h6">People</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Add people, set roles and reset passwords.</MudText>
+                </div>
+                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+            </a>
+        </AuthorizeView>
+    </div>
+</div>

@@ -1,30 +1,17 @@
-﻿using Byui.Schedule.Core.Common;
-using System.Security.Claims;
+﻿using System.Security.Claims;
+using Schedule.Core.Common;
 
-namespace Byui.Schedule.BlazorWebApp.Common;
+namespace Schedule.BlazorWebApp.Common;
 
 /// <summary>
-/// Service for getting current user information
+/// Tells the database who is signed in, so it can record who created or changed things.
+/// Works both on interactive pages (via the circuit's user) and on plain pages like sign-in (via the request).
 /// </summary>
-public class CurrentUserService(UserClaimsPrincipal userClaimsPrincipal) : ICurrentUserService
+public class CurrentUserService(UserClaimsPrincipal userClaimsPrincipal, IHttpContextAccessor httpContextAccessor) : ICurrentUserService
 {
-    public string Inumber => ExtractInumber();
-    public string Name => ExtractName();
+    private ClaimsPrincipal? Principal => userClaimsPrincipal.ClaimsPrincipal ?? httpContextAccessor.HttpContext?.User;
 
-    private string ExtractInumber()
-    {
-        ClaimsPrincipal? principal = userClaimsPrincipal.ClaimsPrincipal;
-        return principal?.Identity?.IsAuthenticated == true 
-            ? ClaimsHelper.ExtractInumber(principal.Claims) 
-            : string.Empty;
-    }
+    public string UserId => ClaimsHelper.UserId(Principal);
 
-    private string ExtractName()
-    {
-        ClaimsPrincipal? principal = userClaimsPrincipal.ClaimsPrincipal;
-
-        return principal?.Identity?.IsAuthenticated == true
-            ? ClaimsHelper.ExtractName(principal.Claims)
-            : string.Empty;
-    }
+    public string Name => ClaimsHelper.DisplayName(Principal);
 }

@@ -1,13 +1,11 @@
 @page "/reports"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Security.Policies.Boss)]
 @using Microsoft.AspNetCore.Authorization
-@using Byui.Schedule.Core.Entities
-@using Byui.Schedule.Core.Services
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
 
 <PageTitle>Reports</PageTitle>
 
-<MudPage>
 <div class="reports">
     <div class="page-head">
         <div>
@@ -166,7 +164,7 @@
                                     <td class="nowrap">@($"{m.StartTime:h:mm tt} – {m.EndTime:h:mm tt}")</td>
                                     <td>
                                         <b>@m.Title</b>
-                                        @if (m.Type == Byui.Schedule.Core.Entities.Enums.MeetingType.Event)
+                                        @if (m.Type == Schedule.Core.Entities.Enums.MeetingType.Event)
                                         {
                                             <span class="tag">Event</span>
                                         }
@@ -188,4 +186,3 @@
         </MudPaper>
     }
 </div>
-</MudPage>

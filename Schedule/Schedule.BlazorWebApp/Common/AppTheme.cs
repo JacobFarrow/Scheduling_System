@@ -1,6 +1,6 @@
 using MudBlazor;
 
-namespace Byui.Schedule.BlazorWebApp.Common;
+namespace Schedule.BlazorWebApp.Common;
 
 /// <summary>
 /// The app's colours and shapes for MudBlazor components. Change the colours here to restyle every page.
@@ -23,6 +23,11 @@ public static class AppTheme
         },
         Typography = new Typography
         {
+            // Clean system fonts (Segoe UI on Windows, SF on Mac/iPhone, Roboto on Android) - nothing to download
+            Default = new DefaultTypography
+            {
+                FontFamily = ["Inter", "Segoe UI Variable", "Segoe UI", "system-ui", "-apple-system", "Roboto", "Helvetica Neue", "Arial", "sans-serif"]
+            },
             // Normal-case buttons ("Add hours", not "ADD HOURS") look cleaner and more modern
             Button = new ButtonTypography { TextTransform = "none", FontWeight = "600" }
         },

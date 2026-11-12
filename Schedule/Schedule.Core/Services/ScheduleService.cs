@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Byui.Schedule.Core.Common;
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Entities.Common;
+using Schedule.Core.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Entities.Common;
 using Microsoft.EntityFrameworkCore;
 
-namespace Byui.Schedule.Core.Services
+namespace Schedule.Core.Services
 {
     /// <summary>
     /// One shift as it appears on a specific date. A recurring shift produces one of these for every week it repeats.

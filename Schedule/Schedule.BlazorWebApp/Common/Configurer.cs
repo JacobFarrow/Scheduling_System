@@ -1,92 +1,100 @@
-﻿using Byui.Schedule.BlazorWebApp.Common.Menu;
-using Byui.Schedule.BlazorWebApp.Services;
-using Byui.Schedule.Core;
-using Byui.Schedule.Core.Common;
-using Byui.Schedule.Infrastructure;
-using Byui.Extensions.Configuration.AzureAuthentication.WebApp;
-using Microsoft.AspNetCore.Authentication.Cookies;
+﻿using Schedule.BlazorWebApp.Common.Identity;
+using Schedule.BlazorWebApp.Services;
+using Schedule.Core;
+using Schedule.Core.Common;
+using Schedule.Infrastructure;
+using Schedule.Infrastructure.Identity;
+using Schedule.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
-namespace Byui.Schedule.BlazorWebApp.Common;
+namespace Schedule.BlazorWebApp.Common;
 
 public static class Configurer
 {
     public static void ConfigureWeb(this IServiceCollection services, IConfiguration config, IHostEnvironment env)
     {
-        // Add Settings and validate them. https://learn.microsoft.com/en-us/dotnet/core/extensions/options#options-validation
-        services.Configure<Settings>(config).AddOptionsWithValidateOnStart<Settings>().ValidateDataAnnotations();
+        // App settings (appsettings.json), checked at startup
+        services.AddOptions<Settings>().Bind(config).ValidateDataAnnotations().ValidateOnStart();
+        services.AddTransient(sp => sp.GetRequiredService<IOptionsSnapshot<Settings>>().Value);
 
-        // Add Settings and all implemented interfaces to Dependency Injection so you can just get the specific interface or settings object directly instead of having to use the IOptionsSnapshot.
-        services.AddTransient(cfg => cfg.GetRequiredService<IOptionsSnapshot<Settings>>().Value);
-        typeof(Settings).GetInterfaces().ToList().ForEach(t => services.AddTransient(t, cfg => cfg.GetRequiredService<IOptionsSnapshot<Settings>>().Value));
-
-        // Bind settings once at startup to get application running, while running the rest of the application will use the settings from the IOptionsSnapshot configured above.
-        var settings = new Settings();
-        config.Bind(settings);
-
-        // set current user
+        // Who is signed in (used to record who created/changed things)
         services.AddScoped<UserClaimsPrincipal>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
-        // Add the circuit handler
         services.AddScoped<CircuitHandler, UserCircuitHandler>();
 
-        services.AddScoped<ApplicationService>();
-        services.AddScoped<ReportExporter>();
-        services.AddScoped<HeaderFooterService>();
-        services.AddHttpClient<HeaderFooterService>();
-        services.AddMemoryCache();
-
-        // MudBlazor UI components (dialogs, snackbars, pickers, ...)
+        // UI components and app services
         services.AddMudServices();
-
-        // TODO: Remove this if you do not need a menu, or define your menu in Common/Menu/MenuDefault.cs
-        services.AddSingleton(sp => new MenuState
-        {
-            MenuItems = MenuDefault.GetDefaultMenu()
-        });
-
-        // https://learn.microsoft.com/en-us/aspnet/core/blazor/security/authentication-state?view=aspnetcore-9.0&pivots=server#implement-a-custom-authenticationstateprovider
-        // Register custom authentication state provider for impersonation
-        services.AddScoped<AuthenticationStateProvider, UserAuthStateProvider>();
+        services.AddScoped<ReportExporter>();
+        services.AddScoped<AccountService>();
+        services.AddScoped<DevDataSeeder>();
 
         services.AddApplicationCore();
         services.AddInfrastructure(config);
 
-        ConfigureAuthenticationAndAuthorization(services, config, settings, env);
-
-        services.AddLogging((configure) => {});
+        ConfigureAccounts(services);
     }
 
-    private static void ConfigureAuthenticationAndAuthorization(IServiceCollection services, IConfiguration config,
-        Settings settings, IHostEnvironment env)
+    /// <summary>
+    /// Sign-in accounts (ASP.NET Core Identity): email + password, stored in our own database.
+    /// </summary>
+    private static void ConfigureAccounts(IServiceCollection services)
     {
-        if (settings.Impersonate && env.IsDevelopment())
-        {
-            services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
-            {
-                options.LoginPath = "/auth/login";
-                options.AccessDeniedPath = "/account/accessdenied";
-            });
-        }
-        else
-        {
-            services.AddByuiAzureWebAppAuthentication(config, new AzureWebAppAuthenticationOptions());
-        }
+        services.AddCascadingAuthenticationState();
+        services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 
-        // https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.dependencyinjection.policyservicecollectionextensions.addauthorizationbuilder?view=aspnetcore-10.0
-        // https://learn.microsoft.com/en-us/aspnet/core/diagnostics/asp0025?view=aspnetcore-9.0
+        services.AddAuthentication(options =>
+            {
+                options.DefaultScheme = IdentityConstants.ApplicationScheme;
+                options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+            })
+            .AddIdentityCookies();
+
+        services.AddIdentityCore<AppUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+
+                // Long enough to be safe, without fussy symbol/capital rules
+                options.Password.RequiredLength = 8;
+                options.Password.RequireDigit = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+
+                // 5 wrong passwords in a row locks the account for 10 minutes
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+                options.Lockout.AllowedForNewUsers = true;
+
+                options.SignIn.RequireConfirmedAccount = false;
+            })
+            .AddRoles<IdentityRole>()
+            .AddEntityFrameworkStores<ApplicationDbContext>()
+            .AddSignInManager()
+            .AddDefaultTokenProviders()
+            .AddClaimsPrincipalFactory<AppUserClaimsPrincipalFactory>();
+
+        services.ConfigureApplicationCookie(options =>
+        {
+            options.Cookie.Name = "TeamSchedule.Auth";
+            options.LoginPath = "/account/login";
+            options.LogoutPath = "/account/logout";
+            options.AccessDeniedPath = "/account/access-denied";
+            options.ExpireTimeSpan = TimeSpan.FromDays(14);
+            options.SlidingExpiration = true;
+        });
+
         services.AddAuthorizationBuilder()
             .AddPolicy(Security.Policies.Staff, policy =>
-                policy.RequireRole(Security.ApplicationRoles.Employee, Security.ApplicationRoles.Admin))
-            // If someone has both roles, being a boss wins (bosses don't keep a schedule)
+                policy.RequireRole(Security.Roles.Employee, Security.Roles.Boss))
+            // If someone somehow has both roles, being a boss wins (bosses don't keep a schedule)
             .AddPolicy(Security.Policies.Worker, policy =>
                 policy.RequireAssertion(ctx =>
-                    ctx.User.IsInRole(Security.ApplicationRoles.Employee) &&
-                    !ctx.User.IsInRole(Security.ApplicationRoles.Admin)))
+                    ctx.User.IsInRole(Security.Roles.Employee) && !ctx.User.IsInRole(Security.Roles.Boss)))
             .AddPolicy(Security.Policies.Boss, policy =>
-                policy.RequireRole(Security.ApplicationRoles.Admin));
+                policy.RequireRole(Security.Roles.Boss));
     }
 }

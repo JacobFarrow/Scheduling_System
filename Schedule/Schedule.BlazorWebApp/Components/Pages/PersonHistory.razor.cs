@@ -1,14 +1,14 @@
-using Byui.Schedule.BlazorWebApp.Common;
-using Byui.Schedule.BlazorWebApp.Components.Calendar;
-using Byui.Schedule.BlazorWebApp.Components.Dialogs;
-using Byui.Schedule.Core.Common;
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Services;
+using Schedule.BlazorWebApp.Common;
+using Schedule.BlazorWebApp.Components.Calendar;
+using Schedule.BlazorWebApp.Components.Dialogs;
+using Schedule.Core.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Services;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
-using DetailLine = Byui.Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine;
+using DetailLine = Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Pages;
+namespace Schedule.BlazorWebApp.Components.Pages;
 
 /// <summary>
 /// Bosses: one person's past (or future) weeks on the calendar, with their hours and meetings.
@@ -60,7 +60,7 @@ public partial class PersonHistory : ComponentBase
 
     protected override async Task OnInitializedAsync()
     {
-        _today = DateOnly.FromDateTime(Clock.RexburgNow.DateTime);
+        _today = DateOnly.FromDateTime(Clock.Now.DateTime);
         _staff = await EmployeeService.GetAllStaffAsync();
     }
 

@@ -1,0 +1,109 @@
+@page "/account/setup"
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Schedule.Infrastructure.Identity
+@inject AccountService Accounts
+@inject SignInManager<AppUser> SignInManager
+@inject UserManager<AppUser> UserManager
+@inject NavigationManager Navigation
+
+<PageTitle>Set up</PageTitle>
+
+<h1 class="auth-title">Let's get set up</h1>
+<p class="auth-sub">
+    Create the first <b>boss</b> account. You'll use it to add everyone else from the People page.
+</p>
+
+@if (_error != null)
+{
+    <div class="auth-error">@_error</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="CreateAsync" FormName="setup" class="auth-form">
+    <DataAnnotationsValidator />
+
+    <label class="auth-field">
+        Your name
+        <InputText @bind-Value="Input.Name" autocomplete="name" autofocus />
+        <ValidationMessage For="() => Input.Name" />
+    </label>
+
+    <label class="auth-field">
+        Email
+        <InputText @bind-Value="Input.Email" type="email" autocomplete="username" />
+        <ValidationMessage For="() => Input.Email" />
+    </label>
+
+    <label class="auth-field">
+        Password
+        <InputText @bind-Value="Input.Password" type="password" autocomplete="new-password" />
+        <ValidationMessage For="() => Input.Password" />
+    </label>
+
+    <label class="auth-field">
+        Type the password again
+        <InputText @bind-Value="Input.ConfirmPassword" type="password" autocomplete="new-password" />
+        <ValidationMessage For="() => Input.ConfirmPassword" />
+    </label>
+
+    <button type="submit" class="auth-btn">Create account</button>
+</EditForm>
+
+@code {
+    private sealed class SetupInput
+    {
+        [Required(ErrorMessage = "Enter your name.")]
+        public string Name { get; set; } = "";
+
+        [Required(ErrorMessage = "Enter your email.")]
+        [EmailAddress(ErrorMessage = "That doesn't look like an email address.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Choose a password.")]
+        [MinLength(8, ErrorMessage = "Use at least 8 characters.")]
+        public string Password { get; set; } = "";
+
+        [Compare(nameof(Password), ErrorMessage = "The two passwords don't match.")]
+        public string ConfirmPassword { get; set; } = "";
+    }
+
+    [SupplyParameterFromForm] private SetupInput Input { get; set; } = default!;
+
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+
+        // Setup is only for the very first account
+        if (await Accounts.AnyAccountsAsync())
+        {
+            Navigation.NavigateTo("account/login");
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        if (await Accounts.AnyAccountsAsync())
+        {
+            Navigation.NavigateTo("account/login");
+            return;
+        }
+
+        var (result, _) = await Accounts.CreatePersonAsync(Input.Name, Input.Email, isBoss: true, Input.Password);
+        if (!result.Success)
+        {
+            _error = result.Error;
+            return;
+        }
+
+        AppUser? user = await UserManager.FindByEmailAsync(Input.Email.Trim());
+        if (user != null)
+        {
+            await SignInManager.SignInAsync(user, isPersistent: false);
+        }
+        Navigation.NavigateTo("people");
+    }
+}

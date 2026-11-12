@@ -1,7 +1,7 @@
 ﻿using System.Diagnostics;
 using Microsoft.AspNetCore.Components;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Pages;
+namespace Schedule.BlazorWebApp.Components.Pages;
 
 public partial class Error : ComponentBase
 {

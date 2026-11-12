@@ -1,8 +1,8 @@
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Services;
+using Schedule.Core.Entities;
+using Schedule.Core.Services;
 using ClosedXML.Excel;
 
-namespace Byui.Schedule.BlazorWebApp.Services;
+namespace Schedule.BlazorWebApp.Services;
 
 /// <summary>
 /// Turns an <see cref="HoursReport"/> into an Excel file with three sheets: Hours, Shifts and Meetings.
@@ -33,22 +33,20 @@ public class ReportExporter
         IXLWorksheet sheet = workbook.Worksheets.Add("Hours");
 
         sheet.Cell(1, 1).Value = "Name";
-        sheet.Cell(1, 2).Value = "I-Number";
         for (int w = 0; w < report.Weeks.Count; w++)
         {
-            sheet.Cell(1, 3 + w).Value = $"Week of {report.Weeks[w]:MMM d}";
+            sheet.Cell(1, 2 + w).Value = $"Week of {report.Weeks[w]:MMM d}";
         }
-        int totalCol = 3 + report.Weeks.Count;
+        int totalCol = 2 + report.Weeks.Count;
         sheet.Cell(1, totalCol).Value = "Total";
 
         int row = 2;
         foreach (PersonHours person in report.People)
         {
             sheet.Cell(row, 1).Value = person.Employee.Name;
-            sheet.Cell(row, 2).Value = person.Employee.INumber;
             for (int w = 0; w < report.Weeks.Count; w++)
             {
-                sheet.Cell(row, 3 + w).Value = person.HoursByWeek.GetValueOrDefault(report.Weeks[w]);
+                sheet.Cell(row, 2 + w).Value = person.HoursByWeek.GetValueOrDefault(report.Weeks[w]);
             }
             sheet.Cell(row, totalCol).Value = person.Total;
             row++;
@@ -56,14 +54,14 @@ public class ReportExporter
 
         // Totals row
         sheet.Cell(row, 1).Value = "Total";
-        for (int col = 3; col <= totalCol; col++)
+        for (int col = 2; col <= totalCol; col++)
         {
             sheet.Cell(row, col).FormulaA1 = $"SUM({sheet.Cell(2, col).Address}:{sheet.Cell(row - 1, col).Address})";
         }
         sheet.Row(row).Style.Font.Bold = true;
         sheet.Range(row, 1, row, totalCol).Style.Border.TopBorder = XLBorderStyleValues.Thin;
 
-        sheet.Range(2, 3, row, totalCol).Style.NumberFormat.Format = "0.##";
+        sheet.Range(2, 2, row, totalCol).Style.NumberFormat.Format = "0.##";
         sheet.Column(totalCol).Style.Font.Bold = true;
 
         StyleHeader(sheet, totalCol);

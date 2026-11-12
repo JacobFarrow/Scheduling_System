@@ -1,8 +1,8 @@
-using Byui.Schedule.Core.Entities;
+using Schedule.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Byui.Schedule.Infrastructure.Persistence.Configurations
+namespace Schedule.Infrastructure.Persistence.Configurations
 {
     public class ShiftConfiguration : IEntityTypeConfiguration<Shift>
     {

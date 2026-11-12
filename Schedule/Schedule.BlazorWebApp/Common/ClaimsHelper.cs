@@ -1,46 +1,34 @@
 ﻿using System.Security.Claims;
-using Byui.Extensions.Configuration.AzureAuthentication.Common;
 
-namespace Byui.Schedule.BlazorWebApp.Common;
+namespace Schedule.BlazorWebApp.Common;
 
 /// <summary>
-/// Helper class for extracting information from claims collections
+/// Reads details about the signed-in person from their login.
 /// </summary>
 public static class ClaimsHelper
 {
-    /// <summary>
-    /// Extracts the user's name from claims, trying multiple claim types
-    /// </summary>
-    /// <param name="claims">Collection of claims to search</param>
-    /// <returns>The user's name or empty string if not found</returns>
-    public static string ExtractName(IEnumerable<Claim> claims)
-    {
-        var claimsList = claims.ToList();
-        
-        // Try different claim types for name
-        string name = claimsList.FirstOrDefault(c => c.Type == ClaimTypes.Name)?.Value
-            ?? claimsList.FirstOrDefault(c => c.Type == "name")?.Value 
-            ?? claimsList.FirstOrDefault(c => c.Type == "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name")?.Value
-            ?? "";
+    /// <summary>Claim holding the person's display name (added at sign-in by AppUserClaimsPrincipalFactory).</summary>
+    public const string DisplayNameClaim = "display_name";
 
-        // If no direct name claim, try to build from GivenName and Surname
-        if (string.IsNullOrWhiteSpace(name))
+    /// <summary>The signed-in account's id, or empty if nobody is signed in.</summary>
+    public static string UserId(ClaimsPrincipal? user) =>
+        user?.Identity?.IsAuthenticated == true ? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "" : "";
+
+    /// <summary>The person's name (falls back to their email).</summary>
+    public static string DisplayName(ClaimsPrincipal? user)
+    {
+        if (user?.Identity?.IsAuthenticated != true)
         {
-            string givenName = claimsList.FirstOrDefault(c => c.Type == ClaimTypes.GivenName)?.Value ?? "";
-            string surname = claimsList.FirstOrDefault(c => c.Type == ClaimTypes.Surname)?.Value ?? "";
-            name = $"{givenName} {surname}".Trim();
+            return "";
         }
 
-        return name;
+        string? name = user.FindFirstValue(DisplayNameClaim);
+        return string.IsNullOrWhiteSpace(name) ? user.Identity.Name ?? "" : name;
     }
 
-    /// <summary>
-    /// Extracts the user's I-number from claims
-    /// </summary>
-    /// <param name="claims">Collection of claims to search</param>
-    /// <returns>The user's I-number or empty string if not found</returns>
-    public static string ExtractInumber(IEnumerable<Claim> claims)
+    public static string FirstName(ClaimsPrincipal? user)
     {
-        return claims.FirstOrDefault(c => c.Type == ByuiClaimTypes.Inumber)?.Value ?? "";
+        string name = DisplayName(user);
+        return string.IsNullOrWhiteSpace(name) ? "there" : name.Split(' ')[0];
     }
 }

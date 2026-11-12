@@ -1,4 +1,4 @@
-namespace Byui.Schedule.BlazorWebApp.Components.Calendar;
+namespace Schedule.BlazorWebApp.Components.Calendar;
 
 public enum CalendarItemKind
 {

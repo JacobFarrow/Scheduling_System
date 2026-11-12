@@ -1,14 +1,14 @@
 ﻿using System;
 using System.Threading.Tasks;
-using Byui.Schedule.Core.Common;
-using Byui.Schedule.Core.Entities.Common;
-using Byui.Schedule.Infrastructure.Persistence;
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Test.Common;
+using Schedule.Core.Common;
+using Schedule.Core.Entities.Common;
+using Schedule.Infrastructure.Persistence;
+using Schedule.Core.Entities;
+using Schedule.Core.Test.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
-namespace Byui.Schedule.Core.Test.Common
+namespace Schedule.Core.Test.Common
 {
     public class InMemoryDbContextFixture
     {

@@ -1,9 +1,9 @@
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Entities.Enums;
+using Schedule.Core.Entities;
+using Schedule.Core.Entities.Enums;
 using MudBlazor;
-using DetailLine = Byui.Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine;
+using DetailLine = Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Dialogs;
+namespace Schedule.BlazorWebApp.Components.Dialogs;
 
 /// <summary>
 /// Shows a read-only pop-up about a meeting (used on My Schedule and Team).

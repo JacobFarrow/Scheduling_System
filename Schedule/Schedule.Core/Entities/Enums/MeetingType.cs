@@ -1,4 +1,4 @@
-namespace Byui.Schedule.Core.Entities.Enums
+namespace Schedule.Core.Entities.Enums
 {
     public enum MeetingType
     {

@@ -1,8 +1,8 @@
-using Byui.Schedule.Core.Services;
+using Schedule.Core.Services;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Dialogs;
+namespace Schedule.BlazorWebApp.Components.Dialogs;
 
 public enum ShiftDialogAction
 {

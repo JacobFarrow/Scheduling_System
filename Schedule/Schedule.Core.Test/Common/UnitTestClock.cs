@@ -1,23 +1,22 @@
 ﻿using System;
-using Byui.Schedule.Core.Common;
+using Schedule.Core.Common;
 
-namespace Byui.Schedule.Core.Test.Common
+namespace Schedule.Core.Test.Common
 {
     public class UnitTestClock : IClock
     {
-        private readonly DateTimeOffset _specificRexburgTimestamp;
+        private readonly DateTimeOffset _now;
 
-        public DateTimeOffset RexburgNow => _specificRexburgTimestamp;
-        public DateTime RexburgDate => _specificRexburgTimestamp.Date;
+        public DateTimeOffset Now => _now;
+        public DateTime Today => _now.Date;
 
-        public UnitTestClock()
+        public UnitTestClock() : this(DateTimeOffset.Now)
         {
-            _specificRexburgTimestamp = DateTimeOffset.Now;
         }
 
-        public UnitTestClock(DateTimeOffset specificRexburgTimestamp)
+        public UnitTestClock(DateTimeOffset now)
         {
-            _specificRexburgTimestamp = specificRexburgTimestamp;
+            _now = now;
         }
     }
 }

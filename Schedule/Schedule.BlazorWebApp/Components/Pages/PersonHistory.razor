@@ -1,12 +1,10 @@
 @page "/reports/person/{EmployeeId:int}"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Security.Policies.Boss)]
 @using Microsoft.AspNetCore.Authorization
-@using Byui.Schedule.Core.Entities
+@using Schedule.Core.Entities
 
 <PageTitle>@(_person?.Name ?? "History") – Reports</PageTitle>
 
-<MudPage>
 <div class="history">
     <MudButton Href="reports" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Rounded.ArrowBack"
                Class="back">Reports</MudButton>
@@ -72,4 +70,3 @@
         </MudPaper>
     }
 </div>
-</MudPage>

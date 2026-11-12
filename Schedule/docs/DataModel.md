@@ -14,10 +14,24 @@ Each **entity** below is a C# class in `Schedule.Core/Entities` and a table in t
 
 ## Who can do what
 
-| Person | Login role (from `Security.cs`) | Policy | Can do |
+| Person | Account role (from `Security.cs`) | Policy | Can do |
 |---|---|---|---|
-| Coworker | `Users.Employee` | `Staff` + `Worker` | See and edit **their own** hours. See the team's hours and the meetings they're invited to. |
-| Boss | `Users.Admin` | `Staff` + `Boss` | **No schedule of their own.** See everyone's hours, create/edit/delete meetings, and look back with Reports (Excel download). If someone has both roles, boss wins. |
+| Coworker | `Employee` | `Staff` + `Worker` | See and edit **their own** hours. See the team's hours and the meetings they're invited to. |
+| Boss | `Boss` | `Staff` + `Boss` | **No schedule of their own.** Add/manage people (People page), see everyone's hours, create/edit/delete meetings, and look back with Reports (Excel download). If someone has both roles, boss wins. |
+
+## Accounts
+
+Sign-in accounts are stored by **ASP.NET Core Identity** in the same database (the `AspNet*` tables):
+email, hashed password, role, lockout. Our extra fields live on `AppUser`
+(`Schedule.Infrastructure/Identity/AppUser.cs`):
+
+| Field | Notes |
+|---|---|
+| DisplayName | The person's name, shown in the header. |
+| MustChangePassword | True after a boss creates the account or resets the password – they must choose their own at next sign-in. |
+
+Every account has exactly one `Employee` row (linked by `Employee.UserId`), created together on the People page
+(or on the first-run Setup page for the first boss).
 
 ## The entities
 
@@ -28,12 +42,12 @@ Most entities inherit from `AuditableEntity`, so every row automatically records
 | Field | Type | Notes |
 |---|---|---|
 | Id | int | Primary key (auto number) |
-| INumber | string | Comes from their login. Unique. Used to match the signed-in user to their row. |
-| Name | string | Full name from their login (kept up to date each visit). |
-| IsActive | bool | Set to false when someone leaves (instead of deleting them and losing history). |
-| IsBoss | bool | Bosses don't keep a schedule: they're left off the team calendar, invite lists and reports. Kept in step with their login role (`Users.Admin`). |
+| UserId | string | Their sign-in account's id. Unique. Used to match the signed-in person to their row. |
+| Name | string | Full name (edited on the People page). |
+| IsActive | bool | False when someone has left (their account is disabled) – kept instead of deleting so history stays in Reports. |
+| IsBoss | bool | Bosses don't keep a schedule: they're left off the team calendar, invite lists and reports. Kept in step with their account role. |
 
-> The row is created automatically the first time someone opens their schedule.
+> The row is created together with their account (People page, or first-run Setup).
 
 ### 2. `Shift` – a block of working hours
 | Field | Type | Notes |
@@ -111,4 +125,4 @@ Like Google/Outlook Calendar, you choose what a change applies to:
 ## Things we're deliberately leaving out for now
 - Approval workflow (decided: not needed)
 - Repeating meetings (e.g. "every Tuesday"), which we can add later
-- Time zones: everything is Rexburg local time (the template's `IClock` already uses Rexburg time)
+- Time zones: everything is in the team's local time zone (the `TimeZone` setting in appsettings.json)

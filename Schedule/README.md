@@ -1,48 +1,63 @@
-# Schedule Project
+# Team Schedule
 
-## Purpose
-Add information about the purpose of this project
+A web app for a team to enter their weekly working hours, see each other's schedules, and for bosses to
+add meetings and look back at hours.
 
-## Key Campus Contacts
-Contact information for key campus employees associated with this project
+- **Coworkers** enter their hours week by week on a calendar (drag to add). A block can be set to
+  repeat every week. They can see the whole team's hours and the meetings they're invited to.
+- **Bosses** don't keep a schedule. They add people, create meetings (and see who's working at that time),
+  and use **Reports** to look back at hours and meetings, with an Excel download.
 
-| Name               | Email                       | Phone                  | Notes                              |
-|--------------------|-----------------------------|------------------------|------------------------------------|
-|                    |                             |                        |                                    |
+Built with .NET 10, Blazor (interactive server), MudBlazor, Entity Framework Core and SQLite.
+Sign-in uses ASP.NET Core Identity (email + password, stored in the app's own database).
 
-## 3rd Party Vendor Support (REMOVE THIS SECTION IF IT DOES NOT APPLY) ##
-Vendor name and contact information for vendor support if needed
+## Running it on your PC
 
-| Name               | Email                       | Phone                  | Notes                              |
-|--------------------|-----------------------------|------------------------|------------------------------------|
-|                    |                             |                        |                                    |
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
-### 3rd Party Vendor Application Documentation (IF AVAILABLE)
+```bash
+dotnet run --project Schedule.BlazorWebApp --launch-profile http
+```
 
-| Document                           | Network Location                                                   |
-|------------------------------------|--------------------------------------------------------------------|
-|                                    |                                                                    |
+Then open http://localhost:5048.
 
+In **Development** the app creates a local database file (`Schedule.BlazorWebApp/schedule-dev.db`) and fills it
+with sample accounts, hours and meetings. The sign-in page shows **"Testing on your PC: sign in as"** buttons so you
+can switch between a boss and coworkers without typing passwords. Delete the `.db` file to start fresh.
 
-## Blazor Web App Project
-Important info about web application
+## Projects
 
-## Console Project
-Important info about batch program
+| Project | What's in it |
+|---|---|
+| `Schedule.Core` | The schedule data (people, shifts, meetings) and the rules (weeks, repeating hours, reports). |
+| `Schedule.Infrastructure` | The database (SQLite via Entity Framework Core), sign-in account tables, and the clock. |
+| `Schedule.BlazorWebApp` | The website: pages, calendar, sign-in, People, Reports and Excel export. |
+| `Schedule.Core.Test`, `Schedule.Infrastructure.Test` | Automated tests. |
 
-### Background
-Background information about the purpose of the project, why it is needed, and who the target audience is.
+See [docs/DataModel.md](docs/DataModel.md) for how the data fits together.
 
-## Deployment Details
-Include information about how this application is to be deployed for dev and prod. 
+## Setting it up somewhere new
 
-Include information about the Azure DevOps Buils/Release pipeline if configured.
-- Triggers for automated build/release
-- Key branches (should be `main` and `dev`, but include any others as well)
+1. Publish: `dotnet publish Schedule.BlazorWebApp -c Release -o publish`
+2. Copy the `publish` folder to the server and run `Schedule.BlazorWebApp` (or host it in IIS / as a service).
+3. Open the site. With no accounts yet, it asks you to **create the first boss account**.
+4. Sign in as that boss and add everyone else on the **People** page. Each person gets a temporary password
+   to pass on, and chooses their own the first time they sign in.
 
-| Project | Environment | Server    | Directory                                |
-|---------|-------------|-----------|------------------------------------------|
-| Console | Dev         | CronStage | `\\cronstage\c$\ByuiProcesses\Schedule` |
-| Console | Prod        | Cron      | `\\cron2019\c$\ByuiProcesses\Schedule`  |
-| Blazor  | Dev         | Isaac     | `\\isaac\wwwroot$\Schedule`             |
-| Blazor  | Prod        | Jacobs    | Jacob1-5 `\\jacob1\wwwroot$\Schedule`   |
+### Settings (`Schedule.BlazorWebApp/appsettings.json`)
+
+| Setting | What it does |
+|---|---|
+| `AppTitle` / `AppSubtitle` | The name shown in the header (e.g. your department). |
+| `TimeZone` | The team's time zone, e.g. `Mountain Standard Time` or `America/Denver`. |
+| `ConnectionStrings:ConnectionString` | Where the SQLite database file lives. **Back this file up** – it holds all the data. |
+
+The database is created and updated automatically when the app starts.
+
+## Accounts and passwords
+
+- Passwords: at least 8 characters with at least one number.
+- 5 wrong passwords in a row locks the account for 10 minutes.
+- Forgotten password: a boss uses **Reset password** on the People page.
+- Someone leaving: a boss **disables** them. They can't sign in and drop off the team calendar, but their past
+  hours stay in Reports.

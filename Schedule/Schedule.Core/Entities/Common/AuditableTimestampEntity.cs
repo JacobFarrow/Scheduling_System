@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace Byui.Schedule.Core.Entities.Common
+namespace Schedule.Core.Entities.Common
 {
     public abstract class AuditableTimestampEntity
     {

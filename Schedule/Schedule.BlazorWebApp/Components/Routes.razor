@@ -4,17 +4,17 @@
             <NotAuthorized Context="authContext">
                 @if (authContext.User.Identity?.IsAuthenticated == true)
                 {
-                    <Unauthorized />
+                    <AccessDeniedView />
                 }
                 else
                 {
-                    <Login />
+                    <RedirectToLogin />
                 }
             </NotAuthorized>
             <Authorizing>
-                Loading...
+                <div class="page-loading">Loading…</div>
             </Authorizing>
         </AuthorizeRouteView>
-        <FocusOnNavigate RouteData="routeData" Selector="header" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>

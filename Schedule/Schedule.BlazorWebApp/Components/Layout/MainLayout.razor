@@ -1,17 +1,83 @@
 ﻿@inherits LayoutComponentBase
-@inject IHostEnvironment HostEnvironment
+@inject Settings Settings
+@inject NavigationManager Navigation
+@implements IDisposable
 
-<TemplateHeaderComponent ConstrainWidth=true />
+@* MudBlazor's theme and pop-up hosts, shared by every page *@
+<MudThemeProvider Theme="AppTheme.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider CloseOnEscapeKey="true" BackdropClick="true" />
+<MudSnackbarProvider />
 
-@* Comment out if not using the menu *@
+<div class="shell">
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="">
+                <span class="brand-mark">
+                    <MudIcon Icon="@Icons.Material.Rounded.CalendarMonth" />
+                </span>
+                <span class="brand-text">
+                    <span class="brand-title">@Settings.AppTitle</span>
+                    @if (!string.IsNullOrWhiteSpace(Settings.AppSubtitle))
+                    {
+                        <span class="brand-sub">@Settings.AppSubtitle</span>
+                    }
+                </span>
+            </a>
 
-<TemplateMenuComponent ConstrainWidth=true />
+            <AuthorizeView>
+                <Authorized Context="auth">
+                    <nav class="nav desktop" aria-label="Main">
+                        <NavItems />
+                    </nav>
 
-<main class="content-constrained">
-    <div class="left"></div>
-    <div class="content">
-@* https://learn.microsoft.com/en-us/aspnet/core/blazor/fundamentals/handle-errors?view=aspnetcore-9.0#error-boundaries *@
-        <ErrorBoundary>
+                    <div class="spacer"></div>
+
+                    <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" Class="user-menu">
+                        <ActivatorContent Context="menu">
+                            <button class="user-btn" aria-label="Account menu" @onclick="menu.OpenAsync">
+                                <span class="user-avatar">@Initials(auth.User)</span>
+                                <span class="user-name">@ClaimsHelper.DisplayName(auth.User)</span>
+                                <MudIcon Icon="@Icons.Material.Rounded.ExpandMore" Size="Size.Small" />
+                            </button>
+                        </ActivatorContent>
+                        <ChildContent>
+                            <div class="menu-head">
+                                <div class="menu-name">@ClaimsHelper.DisplayName(auth.User)</div>
+                                <div class="menu-email">@auth.User.Identity?.Name</div>
+                                <span class="menu-role">@(auth.User.IsInRole(Security.Roles.Boss) ? "Boss" : "Coworker")</span>
+                            </div>
+                            <MudDivider />
+                            <MudMenuItem Href="account/change-password" Icon="@Icons.Material.Rounded.Key" ForceLoad="true">
+                                Change password
+                            </MudMenuItem>
+                            <form action="account/logout" method="post" class="signout-form">
+                                <AntiforgeryToken />
+                                <button type="submit" class="signout-btn">
+                                    <MudIcon Icon="@Icons.Material.Rounded.Logout" Size="Size.Small" />
+                                    <span>Sign out</span>
+                                </button>
+                            </form>
+                        </ChildContent>
+                    </MudMenu>
+
+                    <button class="menu-toggle" @onclick="() => _mobileOpen = !_mobileOpen" aria-label="Open menu">
+                        <MudIcon Icon="@(_mobileOpen ? Icons.Material.Rounded.Close : Icons.Material.Rounded.Menu)" />
+                    </button>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+
+        @if (_mobileOpen)
+        {
+            <nav class="nav mobile" aria-label="Main" @onclick="() => _mobileOpen = false">
+                <NavItems />
+            </nav>
+        }
+    </header>
+
+    <main class="content">
+        <ErrorBoundary @ref="_errorBoundary">
             <ChildContent>
                 @Body
             </ChildContent>
@@ -19,14 +85,31 @@
                 <ErrorContent Exception="exception" />
             </ErrorContent>
         </ErrorBoundary>
-    </div>
-    <div class="right"></div>
-</main>
-
-<TemplateFooterComponent />
+    </main>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
+    Something went wrong.
     <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    <span class="dismiss">✕</span>
 </div>
+
+@code {
+    private bool _mobileOpen;
+    private ErrorBoundary? _errorBoundary;
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // Moving to another page closes the phone menu and clears any error shown on the old page
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _mobileOpen = false;
+        _errorBoundary?.Recover();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private static string Initials(System.Security.Claims.ClaimsPrincipal user) =>
+        PersonStyle.Initials(ClaimsHelper.DisplayName(user) is { Length: > 0 } n ? n : "?");
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

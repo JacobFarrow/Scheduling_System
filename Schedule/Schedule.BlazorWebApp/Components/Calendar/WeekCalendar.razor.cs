@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Calendar;
+namespace Schedule.BlazorWebApp.Components.Calendar;
 
 /// <summary>A new block was drawn on the calendar.</summary>
 public record CalendarRange(DateOnly Date, TimeOnly Start, TimeOnly End);

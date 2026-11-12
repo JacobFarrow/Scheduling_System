@@ -1,0 +1,137 @@
+@page "/account/login"
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using Schedule.Infrastructure.Identity
+@inject SignInManager<AppUser> SignInManager
+@inject UserManager<AppUser> UserManager
+@inject NavigationManager Navigation
+@inject IHostEnvironment Env
+
+<PageTitle>Sign in</PageTitle>
+
+<h1 class="auth-title">Welcome back</h1>
+<p class="auth-sub">Sign in with the email and password for your account.</p>
+
+@if (_error != null)
+{
+    <div class="auth-error">@_error</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SignInAsync" FormName="login" class="auth-form">
+    <DataAnnotationsValidator />
+
+    <label class="auth-field">
+        Email
+        <InputText @bind-Value="Input.Email" type="email" autocomplete="username" autofocus placeholder="you@example.com" />
+        <ValidationMessage For="() => Input.Email" />
+    </label>
+
+    <label class="auth-field">
+        Password
+        <InputText @bind-Value="Input.Password" type="password" autocomplete="current-password" />
+        <ValidationMessage For="() => Input.Password" />
+    </label>
+
+    <label class="auth-check">
+        <InputCheckbox @bind-Value="Input.RememberMe" /> Keep me signed in on this device
+    </label>
+
+    <button type="submit" class="auth-btn">Sign in</button>
+</EditForm>
+
+<p class="auth-hint">Forgot your password? Ask one of the bosses to reset it.</p>
+
+@if (Env.IsDevelopment() && _devAccounts.Count > 0)
+{
+    <div class="dev-box">
+        <p class="dev-title">Testing on your PC: sign in as</p>
+        <div class="dev-users">
+            @foreach (DevAccount a in _devAccounts)
+            {
+                <a class="dev-user" href="@($"account/dev-login?email={Uri.EscapeDataString(a.Email)}&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}")">
+                    @a.Name <span class="dev-role @(a.IsBoss ? "boss" : "")">@(a.IsBoss ? "Boss" : "Coworker")</span>
+                </a>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private sealed record DevAccount(string Name, string Email, bool IsBoss);
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Enter your email.")]
+        [EmailAddress(ErrorMessage = "That doesn't look like an email address.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Enter your password.")]
+        public string Password { get; set; } = "";
+
+        public bool RememberMe { get; set; }
+    }
+
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? _error;
+    private List<DevAccount> _devAccounts = [];
+
+    private string SafeReturnUrl => AccountEndpoints.SafeLocalUrl(ReturnUrl);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+
+        // Brand-new install with no accounts yet: go and create the first boss account
+        if (!await UserManager.Users.AnyAsync())
+        {
+            Navigation.NavigateTo("account/setup");
+            return;
+        }
+
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            // Clear any half-finished external sign-in
+            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+        }
+
+        if (Env.IsDevelopment())
+        {
+            foreach (AppUser u in await UserManager.Users.OrderBy(u => u.DisplayName).ToListAsync())
+            {
+                _devAccounts.Add(new DevAccount(u.DisplayName, u.Email ?? "", await UserManager.IsInRoleAsync(u, Security.Roles.Boss)));
+            }
+            _devAccounts = _devAccounts.OrderByDescending(a => a.IsBoss).ToList();
+        }
+    }
+
+    private async Task SignInAsync()
+    {
+        string email = Input.Email.Trim();
+        SignInResult result = await SignInManager.PasswordSignInAsync(email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
+
+        if (result.Succeeded)
+        {
+            AppUser? user = await UserManager.FindByEmailAsync(email);
+            Navigation.NavigateTo(user?.MustChangePassword == true
+                ? $"account/change-password?returnUrl={Uri.EscapeDataString(SafeReturnUrl)}"
+                : SafeReturnUrl);
+        }
+        else if (result.IsLockedOut)
+        {
+            _error = "This account is locked. If you typed the wrong password too many times, wait 10 minutes and try again. Otherwise, ask one of the bosses.";
+        }
+        else
+        {
+            _error = "That email and password don't match. Please try again.";
+        }
+    }
+}

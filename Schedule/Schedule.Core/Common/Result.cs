@@ -1,4 +1,4 @@
-namespace Byui.Schedule.Core.Common
+namespace Schedule.Core.Common
 {
     /// <summary>
     /// Simple success/failure answer from a service, with a friendly error message to show on screen.

@@ -1,31 +1,31 @@
-<div id="error-content-container" aria-label="Application Error">
-    <div class="error-content-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+@* Shown inside the page when something goes wrong, instead of crashing the whole app. *@
+@inject IHostEnvironment HostEnvironment
+
+<div class="message-page">
+    <div class="message-icon error">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4M12 16h.01" />
         </svg>
     </div>
-    
-    <div class="error-content-details">
-        <h2>Oops! Something went wrong</h2>
-        
-        @if (HostEnvironment.IsDevelopment())
-        {
-            <p class="error-content-message">@Exception.Message</p>
-            <details class="error-content-stack">
-                <summary>View technical details</summary>
-                <pre>@Exception.StackTrace</pre>
-            </details>
-        }
-        else
-        {
-            <p class="error-content-message">
-                We're sorry, but an unexpected error has occurred. Please try again later 
-                or <a href="https://www.byui.edu/information-technology">contact support</a> 
-                if the problem persists.
-            </p>
-        }
-       
-    </div>
+    <h1>Something went wrong</h1>
+
+    @if (HostEnvironment.IsDevelopment())
+    {
+        <p class="error-detail">@Exception.Message</p>
+        <details class="error-stack">
+            <summary>Technical details</summary>
+            <pre>@Exception.StackTrace</pre>
+        </details>
+    }
+    else
+    {
+        <p>Sorry, an unexpected error happened. Try reloading the page. If it keeps happening, let one of the bosses know.</p>
+    }
+
+    <a class="message-btn" href="" onclick="location.reload(); return false;">Reload</a>
 </div>
+
+@code {
+    [Parameter, EditorRequired] public Exception Exception { get; set; } = default!;
+}

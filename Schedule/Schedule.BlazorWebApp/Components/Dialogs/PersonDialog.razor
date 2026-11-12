@@ -1,0 +1,109 @@
+@* Pop-up for a boss to add someone or change their name, email or role. *@
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsNew ? "Add a person" : "Edit person")</MudText>
+    </TitleContent>
+
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="width: min(440px, 80vw)">
+            <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          AutoFocus="true" Immediate="true" />
+            <MudTextField @bind-Value="_email" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Immediate="true"
+                          HelperText="They'll sign in with this email." />
+
+            <div>
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Role</MudText>
+                <div class="role-options">
+                    <button type="button" class="role-option @(!_isBoss ? "on" : "")" @onclick="() => _isBoss = false">
+                        <MudIcon Icon="@Icons.Material.Rounded.Person" />
+                        <span>
+                            <b>Coworker</b>
+                            <small>Enters their own hours. Sees the team and their meetings.</small>
+                        </span>
+                    </button>
+                    <button type="button" class="role-option @(_isBoss ? "on" : "")" @onclick="() => _isBoss = true">
+                        <MudIcon Icon="@Icons.Material.Rounded.AdminPanelSettings" />
+                        <span>
+                            <b>Boss</b>
+                            <small>Manages people and meetings, sees reports. No schedule of their own.</small>
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            @if (IsNew)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Text">
+                    We'll make a temporary password for you to give them. They'll choose their own when they first sign in.
+                </MudAlert>
+            }
+
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" DropShadow="false" OnClick="Save">
+            @(IsNew ? "Add person" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .role-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .role-option {
+        display: flex; gap: 10px; align-items: flex-start; text-align: left;
+        padding: 12px; border: 1.5px solid #e2e8f0; border-radius: 12px; background: #fff;
+        font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, background .15s;
+    }
+    .role-option:hover { border-color: #cbd5e1; }
+    .role-option.on { border-color: #006eb6; background: #f0f7ff; }
+    .role-option .mud-icon-root { color: #006eb6; flex-shrink: 0; }
+    .role-option small { display: block; color: #64748b; font-size: .75rem; line-height: 1.35; margin-top: 2px; }
+    @@media (max-width: 520px) { .role-options { grid-template-columns: 1fr; } }
+</style>
+
+@code {
+    public record PersonDialogResult(string Name, string Email, bool IsBoss);
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public bool IsNew { get; set; } = true;
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public string Email { get; set; } = "";
+    [Parameter] public bool IsBoss { get; set; }
+
+    private string _name = "";
+    private string _email = "";
+    private bool _isBoss;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _name = Name;
+        _email = Email;
+        _isBoss = IsBoss;
+    }
+
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            _error = "Enter their name.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_email) || !_email.Contains('@'))
+        {
+            _error = "Enter a valid email address.";
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(new PersonDialogResult(_name.Trim(), _email.Trim(), _isBoss)));
+    }
+}

@@ -2,7 +2,7 @@
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 
-namespace Byui.Schedule.Core.Entities.Common
+namespace Schedule.Core.Entities.Common
 {
     /// <summary>
     /// This interface provides access to our database using Entity Framework Core.  It's a half abstraction on your database, allowing you to use

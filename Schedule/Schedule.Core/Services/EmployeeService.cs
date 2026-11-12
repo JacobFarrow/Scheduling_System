@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Entities.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Entities.Common;
 using Microsoft.EntityFrameworkCore;
 
-namespace Byui.Schedule.Core.Services
+namespace Schedule.Core.Services
 {
     public class EmployeeService
     {
@@ -16,39 +16,29 @@ namespace Byui.Schedule.Core.Services
             _db = db;
         }
 
-        /// <summary>
-        /// Finds the person with this I-Number, creating them if this is their first visit.
-        /// Also keeps their name and boss status up to date with what their login says.
-        /// </summary>
-        public async Task<Employee> GetOrCreateAsync(string inumber, string name, bool isBoss)
+        /// <summary>The person linked to a sign-in account, or null.</summary>
+        public Task<Employee> GetByUserIdAsync(string userId) =>
+            _db.Employees.FirstOrDefaultAsync(e => e.UserId == userId);
+
+        public Task<Employee> GetAsync(int employeeId) =>
+            _db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+
+        /// <summary>Adds the person record for a new sign-in account.</summary>
+        public async Task<Employee> CreateAsync(string userId, string name, bool isBoss)
         {
-            Employee employee = await _db.Employees.FirstOrDefaultAsync(e => e.INumber == inumber);
-
-            if (employee == null)
-            {
-                employee = new Employee { INumber = inumber, Name = name, IsBoss = isBoss };
-                _db.Employees.Add(employee);
-                await _db.SaveChangesAsync();
-                return employee;
-            }
-
-            bool changed = false;
-            if (!string.IsNullOrWhiteSpace(name) && employee.Name != name)
-            {
-                employee.Name = name;
-                changed = true;
-            }
-            if (employee.IsBoss != isBoss)
-            {
-                employee.IsBoss = isBoss;
-                changed = true;
-            }
-            if (changed)
-            {
-                await _db.SaveChangesAsync();
-            }
-
+            var employee = new Employee { UserId = userId, Name = name.Trim(), IsBoss = isBoss };
+            _db.Employees.Add(employee);
+            await _db.SaveChangesAsync();
             return employee;
+        }
+
+        /// <summary>Changes someone's name, boss status or whether they're still on the team.</summary>
+        public async Task UpdateAsync(Employee employee, string name, bool isBoss, bool isActive)
+        {
+            employee.Name = name.Trim();
+            employee.IsBoss = isBoss;
+            employee.IsActive = isActive;
+            await _db.SaveChangesAsync();
         }
 
         /// <summary>Everyone currently on the team (not bosses), sorted by name.</summary>
@@ -59,7 +49,8 @@ namespace Byui.Schedule.Core.Services
         public Task<List<Employee>> GetAllStaffAsync() =>
             _db.Employees.Where(e => !e.IsBoss).OrderBy(e => e.Name).ToListAsync();
 
-        public Task<Employee> GetAsync(int employeeId) =>
-            _db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+        /// <summary>Everyone, bosses included (for the People page).</summary>
+        public Task<List<Employee>> GetEveryoneAsync() =>
+            _db.Employees.OrderBy(e => e.Name).ToListAsync();
     }
 }

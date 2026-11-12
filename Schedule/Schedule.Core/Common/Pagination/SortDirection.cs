@@ -1,4 +1,4 @@
-﻿namespace Byui.Schedule.Core.Common.Pagination
+﻿namespace Schedule.Core.Common.Pagination
 {
     public enum SortDirection
     {

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Byui.Schedule.Core.Entities.Common;
-using Byui.Schedule.Core.Entities.Enums;
+using Schedule.Core.Entities.Common;
+using Schedule.Core.Entities.Enums;
 
-namespace Byui.Schedule.Core.Entities
+namespace Schedule.Core.Entities
 {
     /// <summary>
     /// A meeting or event a boss adds. Shows on the schedules of the people in <see cref="Attendees"/>.

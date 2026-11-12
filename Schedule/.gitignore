@@ -1002,3 +1002,7 @@ $RECYCLE.BIN/
 /out-tsc
 wwwroot/
 !Schedule.BlazorWebApp/wwwroot/
+# SQLite database files (real data, never commit)
+*.db
+*.db-shm
+*.db-wal

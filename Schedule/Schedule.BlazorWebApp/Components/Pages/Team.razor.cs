@@ -1,17 +1,17 @@
 using System.Security.Claims;
-using Byui.Schedule.BlazorWebApp.Common;
-using Byui.Schedule.BlazorWebApp.Components.Calendar;
-using Byui.Schedule.BlazorWebApp.Components.Dialogs;
-using Byui.Schedule.Core.Common;
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Services;
+using Schedule.BlazorWebApp.Common;
+using Schedule.BlazorWebApp.Components.Calendar;
+using Schedule.BlazorWebApp.Components.Dialogs;
+using Schedule.Core.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
-using DetailLine = Byui.Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine;
+using DetailLine = Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Pages;
+namespace Schedule.BlazorWebApp.Components.Pages;
 
 public enum TeamView
 {
@@ -104,7 +104,7 @@ public partial class Team : ComponentBase
 
     protected override async Task OnInitializedAsync()
     {
-        DateTimeOffset now = Clock.RexburgNow;
+        DateTimeOffset now = Clock.Now;
         _today = DateOnly.FromDateTime(now.DateTime);
         _nowMinutes = now.Hour * 60 + now.Minute;
         _weekStart = ThisWeekStart;
@@ -112,11 +112,7 @@ public partial class Team : ComponentBase
         ClaimsPrincipal user = (await AuthState).User;
         _isBoss = (await AuthorizationService.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded;
 
-        string inumber = ClaimsHelper.ExtractInumber(user.Claims);
-        if (!string.IsNullOrWhiteSpace(inumber))
-        {
-            _me = await EmployeeService.GetOrCreateAsync(inumber, ClaimsHelper.ExtractName(user.Claims), _isBoss);
-        }
+        _me = await EmployeeService.GetByUserIdAsync(ClaimsHelper.UserId(user));
 
         await LoadWeekAsync();
     }

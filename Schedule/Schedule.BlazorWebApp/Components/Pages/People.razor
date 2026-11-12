@@ -1,0 +1,97 @@
+@page "/people"
+@attribute [Authorize(Policy = Security.Policies.Boss)]
+@using Microsoft.AspNetCore.Authorization
+
+<PageTitle>People</PageTitle>
+
+<div class="people-page">
+    <div class="page-head">
+        <div>
+            <MudText Typo="Typo.h4" Class="page-title">People</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Add coworkers and bosses, change roles, reset passwords, or disable someone who has left.
+            </MudText>
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
+                   StartIcon="@Icons.Material.Rounded.PersonAdd" OnClick="AddAsync">
+            Add person
+        </MudButton>
+    </div>
+
+    <MudPaper Elevation="0" Outlined="true" Class="card">
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+
+        <div class="table-scroll">
+            <table class="people">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th class="actions"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (PersonAccount p in _people)
+                    {
+                        <tr class="@(p.IsActive ? "" : "inactive")">
+                            <td>
+                                <span class="avatar" style="background:@(p.IsBoss ? "#334155" : PersonStyle.ColorFor(p.Employee.Id))">
+                                    @PersonStyle.Initials(p.Employee.Name)
+                                </span>
+                                <span class="name">@p.Employee.Name</span>
+                                @if (p.UserId == _currentUserId)
+                                {
+                                    <span class="you">You</span>
+                                }
+                            </td>
+                            <td class="email">@p.Email</td>
+                            <td>
+                                <span class="role @(p.IsBoss ? "boss" : "")">@(p.IsBoss ? "Boss" : "Coworker")</span>
+                            </td>
+                            <td>
+                                @if (!p.IsActive)
+                                {
+                                    <span class="status off">Disabled</span>
+                                }
+                                else if (p.MustChangePassword)
+                                {
+                                    <span class="status pending" title="They haven't signed in and chosen their own password yet">Waiting to sign in</span>
+                                }
+                                else
+                                {
+                                    <span class="status ok">Active</span>
+                                }
+                            </td>
+                            <td class="actions">
+                                <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" Dense="true"
+                                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                                         aria-label="@($"Options for {p.Employee.Name}")">
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => EditAsync(p)">Edit</MudMenuItem>
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.LockReset" OnClick="() => ResetPasswordAsync(p)">Reset password</MudMenuItem>
+                                    @if (p.UserId != _currentUserId)
+                                    {
+                                        @if (p.IsActive)
+                                        {
+                                            <MudMenuItem Icon="@Icons.Material.Rounded.Block" IconColor="Color.Error"
+                                                         OnClick="() => SetActiveAsync(p, false)">Disable</MudMenuItem>
+                                        }
+                                        else
+                                        {
+                                            <MudMenuItem Icon="@Icons.Material.Rounded.CheckCircle" IconColor="Color.Success"
+                                                         OnClick="() => SetActiveAsync(p, true)">Re-enable</MudMenuItem>
+                                        }
+                                    }
+                                </MudMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </MudPaper>
+</div>

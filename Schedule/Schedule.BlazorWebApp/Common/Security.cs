@@ -1,25 +1,24 @@
-﻿namespace Byui.Schedule.BlazorWebApp.Common;
+﻿namespace Schedule.BlazorWebApp.Common;
 
-public class Security
+public static class Security
 {
     /// <summary>
-    /// These constants must match the roles that your Azure App Registration is configured to release.
+    /// The roles an account can have. Bosses set these on the People page.
     /// </summary>
-    public static class ApplicationRoles
+    public static class Roles
     {
-        public const string Student = "Users.Student";
-        public const string Employee = "Users.Employee";
-        public const string NotAuthorized = "Users.NotAuthorized";
+        /// <summary>Coworkers: enter their own hours.</summary>
+        public const string Employee = "Employee";
 
-        public const string Admin = "Users.Admin";
+        /// <summary>Bosses: manage people and meetings, view reports. No schedule of their own.</summary>
+        public const string Boss = "Boss";
+
+        public static readonly string[] All = [Employee, Boss];
     }
 
     /// <summary>
-    /// Contains the policy names that are used in the Web Blazor App.
+    /// The permission rules pages use (see Configurer for what each one requires).
     /// </summary>
-    /// <remarks>
-    /// NOTE: If you apply more than one policy on an endpoint, then ALL policies must be satisfied.
-    /// </remarks>
     public static class Policies
     {
         /// <summary>Coworkers and bosses: can see the Team calendar.</summary>
@@ -28,7 +27,7 @@ public class Security
         /// <summary>Coworkers who aren't bosses: have their own schedule (My Schedule).</summary>
         public const string Worker = "Worker";
 
-        /// <summary>Bosses only: manage meetings and view reports. Bosses don't have a schedule.</summary>
+        /// <summary>Bosses only: People, meetings and Reports.</summary>
         public const string Boss = "Boss";
     }
 }

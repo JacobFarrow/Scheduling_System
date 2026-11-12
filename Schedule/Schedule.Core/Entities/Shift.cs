@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Byui.Schedule.Core.Entities.Common;
+using Schedule.Core.Entities.Common;
 
-namespace Byui.Schedule.Core.Entities
+namespace Schedule.Core.Entities
 {
     /// <summary>
     /// A block of working hours.

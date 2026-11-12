@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace Byui.Schedule.Core.Common.Pagination
+namespace Schedule.Core.Common.Pagination
 {
     public class PagingOptions
     {

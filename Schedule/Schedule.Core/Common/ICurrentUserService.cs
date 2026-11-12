@@ -1,11 +1,13 @@
-﻿namespace Byui.Schedule.Core.Common
+﻿namespace Schedule.Core.Common
 {
     /// <summary>
-    /// Provides us access to the current user of the system/code.
+    /// Who is using the app right now (used to record who created or changed things).
     /// </summary>
     public interface ICurrentUserService
     {
-        string Inumber { get; }
+        /// <summary>The signed-in account's id, or empty if nobody is signed in.</summary>
+        string UserId { get; }
+
         string Name { get; }
     }
 }

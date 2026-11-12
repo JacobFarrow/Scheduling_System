@@ -1,6 +1,6 @@
 ﻿using System.Security.Claims;
 
-namespace Byui.Schedule.BlazorWebApp.Common;
+namespace Schedule.BlazorWebApp.Common;
 
 /// <summary>
 /// Current user claims principal

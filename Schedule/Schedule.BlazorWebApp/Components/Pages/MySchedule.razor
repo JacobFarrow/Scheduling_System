@@ -1,11 +1,9 @@
 @page "/my-schedule"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = Security.Policies.Worker)]
 @using Microsoft.AspNetCore.Authorization
 
 <PageTitle>My Schedule</PageTitle>
 
-<MudPage>
 <div class="my-schedule">
     <div class="page-head">
         <div>
@@ -65,4 +63,3 @@
         </MudPaper>
     }
 </div>
-</MudPage>

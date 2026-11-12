@@ -1,15 +1,14 @@
-using System.Security.Claims;
-using Byui.Schedule.BlazorWebApp.Common;
-using Byui.Schedule.BlazorWebApp.Services;
-using Byui.Schedule.Core.Common;
-using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Services;
+using Schedule.BlazorWebApp.Common;
+using Schedule.BlazorWebApp.Services;
+using Schedule.Core.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using MudBlazor;
 
-namespace Byui.Schedule.BlazorWebApp.Components.Pages;
+namespace Schedule.BlazorWebApp.Components.Pages;
 
 public enum RangePreset
 {
@@ -33,7 +32,6 @@ public partial class Reports : ComponentBase
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private ILogger<Reports> Logger { get; set; } = default!;
 
-    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private DateOnly _today;
     private RangePreset _preset = RangePreset.Last4Weeks;
@@ -53,15 +51,7 @@ public partial class Reports : ComponentBase
 
     protected override async Task OnInitializedAsync()
     {
-        _today = DateOnly.FromDateTime(Clock.RexburgNow.DateTime);
-
-        // Make sure the boss viewing this is marked as a boss, so they're never counted as staff
-        ClaimsPrincipal user = (await AuthState).User;
-        string inumber = ClaimsHelper.ExtractInumber(user.Claims);
-        if (!string.IsNullOrWhiteSpace(inumber))
-        {
-            await EmployeeService.GetOrCreateAsync(inumber, ClaimsHelper.ExtractName(user.Claims), isBoss: true);
-        }
+        _today = DateOnly.FromDateTime(Clock.Now.DateTime);
 
         _staff = await EmployeeService.GetAllStaffAsync();
         SetRangeFromPreset();

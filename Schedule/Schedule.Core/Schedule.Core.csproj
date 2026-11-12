@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>Byui.Schedule.Core</RootNamespace>
+    <RootNamespace>Schedule.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Common\Models\**" />

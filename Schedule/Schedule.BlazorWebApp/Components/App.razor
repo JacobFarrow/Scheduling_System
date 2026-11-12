@@ -2,29 +2,34 @@
 <html lang="en">
 
 <head>
-    <base href="@_baseUrl" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#006EB6" />
+    <base href="/" />
 
     <ResourcePreloader />
-    <TemplateHeadComponent />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" />
-    <link rel="stylesheet" href="app.css" />
-    <link rel="stylesheet" href="Schedule.BlazorWebApp.styles.css" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["Schedule.BlazorWebApp.styles.css"]" />
     <ImportMap />
-    <HeadOutlet />
-    <TemplateTrackingComponent />
+    <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 
 <body>
-    <TemplateChatBotComponent />
-    @if (!Env.IsProduction())
-    {
-        <div id="byui-template-testing-overlay">TESTING</div>
-    }
-
-    <Routes />
+    <Routes @rendermode="PageRenderMode" />
     <ReconnectModal />
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
 </body>
 
 </html>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    // Most pages are interactive. Sign-in pages (marked [ExcludeFromInteractiveRouting]) are plain pages,
+    // because signing in has to set a cookie on a normal page load.
+    private IComponentRenderMode? PageRenderMode =>
+        HttpContext.AcceptsInteractiveRouting() ? InteractiveServer : null;
+}

@@ -1,0 +1,26 @@
+@* The main menu links. Each only shows for people allowed to use that page. *@
+
+<NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+    <MudIcon Icon="@Icons.Material.Rounded.Home" Size="Size.Small" /> Home
+</NavLink>
+
+<AuthorizeView Policy="@Security.Policies.Worker">
+    <NavLink class="nav-link" href="my-schedule">
+        <MudIcon Icon="@Icons.Material.Rounded.EditCalendar" Size="Size.Small" /> My Schedule
+    </NavLink>
+</AuthorizeView>
+
+<AuthorizeView Policy="@Security.Policies.Staff">
+    <NavLink class="nav-link" href="team">
+        <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" /> Team
+    </NavLink>
+</AuthorizeView>
+
+<AuthorizeView Policy="@Security.Policies.Boss">
+    <NavLink class="nav-link" href="reports">
+        <MudIcon Icon="@Icons.Material.Rounded.Insights" Size="Size.Small" /> Reports
+    </NavLink>
+    <NavLink class="nav-link" href="people">
+        <MudIcon Icon="@Icons.Material.Rounded.ManageAccounts" Size="Size.Small" /> People
+    </NavLink>
+</AuthorizeView>

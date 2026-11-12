@@ -1,6 +1,6 @@
 using System;
 
-namespace Byui.Schedule.Core.Entities
+namespace Schedule.Core.Entities
 {
     /// <summary>
     /// "Don't show this recurring shift on this date." Created when someone removes or changes

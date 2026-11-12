@@ -1,16 +1,15 @@
-﻿using System.Security.Claims;
-using Byui.Schedule.Core.Common;
+﻿using Schedule.Core.Common;
 
-namespace Byui.Schedule.Core.Test.Common
+namespace Schedule.Core.Test.Common
 {
     public class UnitTestCurrentUserService : ICurrentUserService
     {
-        public string Inumber { get; }
+        public string UserId { get; }
         public string Name { get; set; }
 
-        public UnitTestCurrentUserService(string iNumber = "Core Unit Tests I#", string name = "Core Unit Tests")
+        public UnitTestCurrentUserService(string userId = "unit-test-user", string name = "Core Unit Tests")
         {
-            Inumber = iNumber;
+            UserId = userId;
             Name = name;
         }
     }
