@@ -1,0 +1,267 @@
+.page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 0 20px;
+}
+
+.page-head ::deep .page-title {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+}
+
+.team ::deep .team-card {
+    overflow: hidden;
+    border-radius: 14px;
+    margin-bottom: 32px;
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.nav ::deep .week-label {
+    margin-left: 8px;
+    font-weight: 600;
+}
+
+/* ---------- people filter ---------- */
+.people {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.person {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 12px 3px 3px;
+    border: 1px solid color-mix(in srgb, var(--c) 35%, white);
+    background: color-mix(in srgb, var(--c) 10%, white);
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #0f172a;
+    cursor: pointer;
+    transition: opacity 0.15s, background 0.15s;
+}
+
+.person.off {
+    opacity: 0.45;
+    background: #fff;
+    border-color: #e2e8f0;
+}
+
+.person.off .avatar {
+    background: #cbd5e1;
+}
+
+.avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--c);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.meeting-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.meeting-key .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: #f59e0b;
+}
+
+/* ---------- roster table ---------- */
+.roster-scroll {
+    overflow-x: auto;
+}
+
+.roster {
+    width: 100%;
+    min-width: 760px;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.roster th,
+.roster td {
+    border-bottom: 1px solid #eef2f6;
+    border-left: 1px solid #eef2f6;
+    padding: 8px 6px;
+    vertical-align: top;
+}
+
+.roster th {
+    font-weight: 500;
+    padding: 10px 6px;
+}
+
+.roster .who {
+    width: 190px;
+    border-left: none;
+    position: sticky;
+    left: 0;
+    background: #fff;
+    z-index: 1;
+    vertical-align: middle;
+    padding-left: 16px;
+}
+
+.roster td.who {
+    display: table-cell;
+}
+
+.roster td.who > * {
+    vertical-align: middle;
+}
+
+.roster .name {
+    margin-left: 8px;
+    font-weight: 600;
+    font-size: 0.88rem;
+}
+
+.you {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #e0efff;
+    color: #006eb6;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.roster .total {
+    width: 72px;
+    text-align: right;
+    padding-right: 16px;
+    font-weight: 600;
+    font-size: 0.85rem;
+    vertical-align: middle;
+}
+
+.roster th .dow {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.roster th .date {
+    font-size: 1.1rem;
+}
+
+.roster th.today .dow,
+.roster th.today .date {
+    color: #006eb6;
+    font-weight: 700;
+}
+
+.roster td.today {
+    background: #f5f9fd;
+}
+
+.roster tbody tr:hover td {
+    background-color: #fafcff;
+}
+
+.roster tbody tr:hover td.who {
+    background-color: #fafcff;
+}
+
+.pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    margin-bottom: 4px;
+    padding: 4px 6px;
+    border: none;
+    border-left: 3px solid var(--c);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--c) 13%, white);
+    color: color-mix(in srgb, var(--c) 65%, black);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.pill:hover {
+    filter: brightness(0.96);
+}
+
+.pill ::deep .repeat {
+    font-size: 0.85rem;
+}
+
+.pill.meeting {
+    --c: #f59e0b;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    white-space: normal;
+    text-align: left;
+}
+
+.pill.meeting span {
+    font-weight: 500;
+    opacity: 0.85;
+}
+
+.meetings-row td {
+    background: #fffbf2;
+}
+
+.meetings-row .label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #b45309;
+}
+
+.empty {
+    text-align: center;
+    color: #94a3b8;
+    padding: 32px !important;
+}

@@ -12,7 +12,7 @@ namespace Byui.Schedule.Core.Services
     /// <summary>
     /// One shift as it appears on a specific date. A recurring shift produces one of these for every week it repeats.
     /// </summary>
-    public record ShiftOccurrence(int ShiftId, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, bool IsRecurring)
+    public record ShiftOccurrence(int ShiftId, int EmployeeId, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, bool IsRecurring)
     {
         public double Hours => (EndTime - StartTime).TotalHours;
     }
@@ -46,14 +46,22 @@ namespace Byui.Schedule.Core.Services
         /// All the shifts an employee has in the week starting <paramref name="weekStart"/>,
         /// including any recurring shifts that land in that week.
         /// </summary>
-        public async Task<List<ShiftOccurrence>> GetWeekAsync(int employeeId, DateOnly weekStart)
+        public Task<List<ShiftOccurrence>> GetWeekAsync(int employeeId, DateOnly weekStart) =>
+            GetOccurrencesAsync(_db.Shifts.Where(s => s.EmployeeId == employeeId), weekStart);
+
+        /// <summary>
+        /// Everyone's shifts (all active employees) in the week starting <paramref name="weekStart"/>.
+        /// </summary>
+        public Task<List<ShiftOccurrence>> GetTeamWeekAsync(DateOnly weekStart) =>
+            GetOccurrencesAsync(_db.Shifts.Where(s => s.Employee.IsActive), weekStart);
+
+        private async Task<List<ShiftOccurrence>> GetOccurrencesAsync(IQueryable<Shift> source, DateOnly weekStart)
         {
             weekStart = WeekStartOf(weekStart);
             DateOnly weekEnd = weekStart.AddDays(6);
 
-            List<Shift> shifts = await _db.Shifts
+            List<Shift> shifts = await source
                 .Include(s => s.Skips)
-                .Where(s => s.EmployeeId == employeeId)
                 .Where(s =>
                     // one-off shifts inside this week
                     (!s.IsRecurring && s.Date >= weekStart && s.Date <= weekEnd) ||
@@ -71,7 +79,7 @@ namespace Byui.Schedule.Core.Services
                     continue;
                 }
 
-                result.Add(new ShiftOccurrence(shift.Id, date, shift.StartTime, shift.EndTime, shift.IsRecurring));
+                result.Add(new ShiftOccurrence(shift.Id, shift.EmployeeId, date, shift.StartTime, shift.EndTime, shift.IsRecurring));
             }
 
             return result.OrderBy(o => o.Date).ThenBy(o => o.StartTime).ToList();

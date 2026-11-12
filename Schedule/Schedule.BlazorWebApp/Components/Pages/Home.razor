@@ -1,8 +1,58 @@
 ﻿@page "/"
 @rendermode InteractiveServer
 
-<PageTitle>Example Pages</PageTitle>
+<PageTitle>Schedule</PageTitle>
 
-<h1>Welcome to My Blazor Web App</h1>
+<MudPage>
+<div class="home">
+    <AuthorizeView>
+        <Authorized>
+            <MudText Typo="Typo.h4" Class="home-title">Hi, @FirstName(context.User)</MudText>
+            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">What would you like to do?</MudText>
 
-This is the new template and menu!
+            <div class="cards">
+                <a class="card" href="my-schedule">
+                    <MudAvatar Color="Color.Primary" Variant="Variant.Filled" Rounded="true">
+                        <MudIcon Icon="@Icons.Material.Rounded.EditCalendar" />
+                    </MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.h6">My Schedule</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Add and change your hours for each week.</MudText>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+                </a>
+
+                <a class="card" href="team">
+                    <MudAvatar Color="Color.Tertiary" Variant="Variant.Filled" Rounded="true">
+                        <MudIcon Icon="@Icons.Material.Rounded.Groups" />
+                    </MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.h6">Team</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">See everyone's hours and your meetings.</MudText>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+                </a>
+            </div>
+        </Authorized>
+
+        <NotAuthorized>
+            <MudText Typo="Typo.h4" Class="home-title">Team Schedule</MudText>
+            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">
+                Sign in to enter your hours and see the team's week.
+            </MudText>
+            <MudButton Href="auth/login" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
+                       StartIcon="@Icons.Material.Rounded.Login">
+                Sign in
+            </MudButton>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>
+</MudPage>
+
+@code {
+    private static string FirstName(System.Security.Claims.ClaimsPrincipal user)
+    {
+        string name = ClaimsHelper.ExtractName(user.Claims);
+        return string.IsNullOrWhiteSpace(name) ? "there" : name.Split(' ')[0];
+    }
+}

@@ -144,6 +144,17 @@
     color: #78350f;
 }
 
+/* One colour per person (set with --item-color) */
+.wc-item.custom {
+    background: color-mix(in srgb, var(--item-color) 14%, white);
+    border-color: var(--item-color);
+    color: color-mix(in srgb, var(--item-color) 65%, black);
+}
+
+.wc.readonly .wc-day {
+    cursor: default;
+}
+
 .wc-item.compact {
     padding-top: 1px;
     padding-bottom: 1px;
@@ -167,6 +178,21 @@
 .wc-item-time {
     opacity: 0.8;
     margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Squeezed beside other blocks: tighter padding, centred short label */
+.wc-item.narrow {
+    padding: 4px 2px;
+    border-left-width: 3px;
+}
+
+.wc-item.narrow .wc-item-title {
+    justify-content: center;
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
 }
 
 .wc-resize {

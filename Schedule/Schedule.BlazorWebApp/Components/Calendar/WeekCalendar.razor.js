@@ -4,7 +4,7 @@
 const DRAG_THRESHOLD_PX = 4;
 
 export function init(scrollEl, dotnet, opts) {
-    const { startHour, endHour, hourHeight, snap, scrollToHour } = opts;
+    const { startHour, endHour, hourHeight, snap, scrollToHour, readOnly } = opts;
     const content = scrollEl.querySelector('.wc-content');
     const overlay = scrollEl.querySelector('.wc-overlay');
     const minDay = startHour * 60;
@@ -88,6 +88,7 @@ export function init(scrollEl, dotnet, opts) {
                 pointer, moved: false
             };
         } else {
+            if (readOnly) return; // view-only calendars can't draw new blocks
             const anchor = clamp(snapDown(minutesAt(e.clientY)), minDay, maxDay - snap);
             drag = { mode: 'create', day: +dayEl.dataset.day, anchor, pointer, moved: false };
         }

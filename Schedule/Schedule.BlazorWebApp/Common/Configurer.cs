@@ -78,13 +78,9 @@ public static class Configurer
         // https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.dependencyinjection.policyservicecollectionextensions.addauthorizationbuilder?view=aspnetcore-10.0
         // https://learn.microsoft.com/en-us/aspnet/core/diagnostics/asp0025?view=aspnetcore-9.0
         services.AddAuthorizationBuilder()
-            .AddPolicy(Security.Policies.ViewAdmin, policy =>
-                policy.RequireRole(Security.ApplicationRoles.Student, Security.ApplicationRoles.Employee, Security.ApplicationRoles.Admin))
             .AddPolicy(Security.Policies.Staff, policy =>
                 policy.RequireRole(Security.ApplicationRoles.Employee, Security.ApplicationRoles.Admin))
             .AddPolicy(Security.Policies.Boss, policy =>
-                policy.RequireRole(Security.ApplicationRoles.Admin))
-            .AddPolicy(Security.Policies.NotAuthorized, policy =>
-                policy.RequireRole(Security.ApplicationRoles.NotAuthorized));
+                policy.RequireRole(Security.ApplicationRoles.Admin));
     }
 }

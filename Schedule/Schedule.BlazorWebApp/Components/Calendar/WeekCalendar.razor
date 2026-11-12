@@ -6,7 +6,7 @@
     The dragging itself runs in WeekCalendar.razor.js so it feels smooth.
 *@
 
-<div class="wc">
+<div class="wc @(ReadOnly ? "readonly" : "")">
     <div class="wc-header">
         <div class="wc-corner"></div>
         @for (int i = 0; i < 7; i++)
@@ -16,7 +16,10 @@
             <div class="wc-dayhead @(day == Today ? "today" : "")">
                 <span class="wc-dow">@day.ToString("ddd")</span>
                 <span class="wc-date">@day.Day</span>
-                <span class="wc-dayhours">@(dayHours > 0 ? $"{dayHours:0.##} h" : "")</span>
+                @if (ShowDayTotals)
+                {
+                    <span class="wc-dayhours">@(dayHours > 0 ? $"{dayHours:0.##} h" : "")</span>
+                }
             </div>
         }
     </div>
@@ -40,30 +43,41 @@
                         double top = Px(item.Start);
                         double height = Math.Max(Px(item.End) - top, 18);
                         bool compact = height < 44;
-                        <div class="wc-item @KindClass(item.Kind) @(compact ? "compact" : "") @(item.Editable ? "editable" : "")"
-                             style="top:@(top)px;height:@(height)px"
+                        // Squeezed in beside 2+ other blocks: show just a short label
+                        bool narrow = LaneCount(item) >= 3;
+                        <div class="wc-item @KindClass(item) @(compact ? "compact" : "") @(narrow ? "narrow" : "") @(item.Editable && !ReadOnly ? "editable" : "")"
+                             style="top:@(top)px;height:@(height)px;@(LaneStyle(item) + ColorStyle(item))"
                              data-key="@item.Key" data-day="@i"
                              data-start="@Minutes(item.Start)" data-end="@Minutes(item.End)"
-                             data-editable="@(item.Editable ? "1" : "0")"
+                             data-editable="@(item.Editable && !ReadOnly ? "1" : "0")"
                              title="@($"{item.Title} {FormatTime(item.Start)} – {FormatTime(item.End)}".Trim())">
-                            <div class="wc-item-title">
-                                @if (item.Kind == CalendarItemKind.RecurringShift)
-                                {
-                                    <MudIcon Icon="@Icons.Material.Rounded.Repeat" Size="Size.Small" Class="wc-icon" />
-                                }
-                                else if (item.Kind == CalendarItemKind.Meeting)
-                                {
-                                    <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" Class="wc-icon" />
-                                }
-                                <span>@(item.Title ?? $"{FormatTime(item.Start)} – {FormatTime(item.End)}")</span>
-                            </div>
-                            @if (!compact)
+                            @if (narrow)
+                            {
+                                <div class="wc-item-title">
+                                    <span>@(item.ShortTitle ?? item.Title ?? FormatTime(item.Start))</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="wc-item-title">
+                                    @if (item.Kind == CalendarItemKind.RecurringShift)
+                                    {
+                                        <MudIcon Icon="@Icons.Material.Rounded.Repeat" Size="Size.Small" Class="wc-icon" />
+                                    }
+                                    else if (item.Kind == CalendarItemKind.Meeting)
+                                    {
+                                        <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" Class="wc-icon" />
+                                    }
+                                    <span>@(item.Title ?? $"{FormatTime(item.Start)} – {FormatTime(item.End)}")</span>
+                                </div>
+                            }
+                            @if (!compact && !narrow)
                             {
                                 <div class="wc-item-time">
                                     @(item.Title != null ? $"{FormatTime(item.Start)} – {FormatTime(item.End)}" : $"{item.Hours:0.##} h")
                                 </div>
                             }
-                            @if (item.Editable)
+                            @if (item.Editable && !ReadOnly)
                             {
                                 <div class="wc-resize"></div>
                             }

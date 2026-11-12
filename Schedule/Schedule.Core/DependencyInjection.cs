@@ -9,6 +9,7 @@ namespace Byui.Schedule.Core
         {
             services.AddScoped<EmployeeService>();
             services.AddScoped<ScheduleService>();
+            services.AddScoped<MeetingService>();
 
             return services;
         }

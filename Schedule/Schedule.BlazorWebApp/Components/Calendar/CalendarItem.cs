@@ -20,7 +20,13 @@ public class CalendarItem
     public required TimeOnly End { get; init; }
 
     public string? Title { get; init; }
+
+    /// <summary>Very short label (e.g. initials) used when the block is squeezed next to others.</summary>
+    public string? ShortTitle { get; init; }
     public CalendarItemKind Kind { get; init; } = CalendarItemKind.Shift;
+
+    /// <summary>Optional colour (e.g. "#0EA5E9") to override the kind's colour, e.g. one colour per person.</summary>
+    public string? Color { get; init; }
 
     /// <summary>Can it be dragged and resized?</summary>
     public bool Editable { get; init; } = true;

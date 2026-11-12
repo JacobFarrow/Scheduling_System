@@ -22,13 +22,10 @@ public class Security
     /// </remarks>
     public static class Policies
     {
-        public const string ViewAdmin = "ViewAdmin";
-
         /// <summary>Coworkers and bosses: can see and edit their own schedule.</summary>
         public const string Staff = "Staff";
 
         /// <summary>Bosses only: can see everyone's schedule and manage meetings.</summary>
         public const string Boss = "Boss";
-        public const string NotAuthorized = "NotAuthorized";
     }
 }

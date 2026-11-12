@@ -34,6 +34,12 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
     /// <summary>Hour to scroll to when the calendar first shows.</summary>
     [Parameter] public int ScrollToHour { get; set; } = 7;
 
+    /// <summary>View only: no drawing, moving or resizing (clicking a block still works).</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+
+    /// <summary>Show each day's total hours under the date.</summary>
+    [Parameter] public bool ShowDayTotals { get; set; } = true;
+
     [Parameter] public EventCallback<CalendarRange> OnCreate { get; set; }
     [Parameter] public EventCallback<CalendarItemChange> OnChange { get; set; }
     [Parameter] public EventCallback<CalendarItem> OnItemClick { get; set; }
@@ -44,6 +50,75 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
     private DotNetObjectReference<WeekCalendar>? _selfRef;
 
     private int TotalHeight => (EndHour - StartHour) * HourHeight;
+
+    // Which side-by-side "lane" each block sits in when blocks overlap (lane number, number of lanes)
+    private Dictionary<string, (int Lane, int Lanes)> _lanes = [];
+
+    protected override void OnParametersSet()
+    {
+        _lanes = [];
+        foreach (IGrouping<DateOnly, CalendarItem> day in Items.GroupBy(i => i.Date))
+        {
+            AssignLanes(day.OrderBy(i => i.Start).ThenByDescending(i => i.End).ToList());
+        }
+    }
+
+    /// <summary>
+    /// Like Google Calendar: blocks that overlap are drawn next to each other instead of on top of each other.
+    /// Each group of overlapping blocks shares the day's width equally.
+    /// </summary>
+    private void AssignLanes(List<CalendarItem> dayItems)
+    {
+        var group = new List<(CalendarItem Item, int Lane)>();
+        var laneEnds = new List<TimeOnly>();
+        TimeOnly groupEnd = TimeOnly.MinValue;
+
+        void FinishGroup()
+        {
+            foreach ((CalendarItem item, int lane) in group)
+            {
+                _lanes[item.Key] = (lane, laneEnds.Count);
+            }
+            group.Clear();
+            laneEnds.Clear();
+        }
+
+        foreach (CalendarItem item in dayItems)
+        {
+            if (group.Count > 0 && item.Start >= groupEnd)
+            {
+                FinishGroup();
+            }
+
+            int lane = laneEnds.FindIndex(end => end <= item.Start);
+            if (lane == -1)
+            {
+                lane = laneEnds.Count;
+                laneEnds.Add(item.End);
+            }
+            else
+            {
+                laneEnds[lane] = item.End;
+            }
+
+            group.Add((item, lane));
+            groupEnd = group.Count == 1 || item.End > groupEnd ? item.End : groupEnd;
+        }
+
+        FinishGroup();
+    }
+
+    private int LaneCount(CalendarItem item) => _lanes.TryGetValue(item.Key, out var l) ? l.Lanes : 1;
+
+    private string LaneStyle(CalendarItem item)
+    {
+        (int lane, int lanes) = _lanes.GetValueOrDefault(item.Key, (0, 1));
+        return FormattableString.Invariant(
+            $"left:calc({lane * 100.0 / lanes:0.###}% + 2px);width:calc({100.0 / lanes:0.###}% - 5px);right:auto;");
+    }
+
+    private static string ColorStyle(CalendarItem item) =>
+        item.Color == null ? "" : $"--item-color:{item.Color};";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -60,6 +135,7 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
             endHour = EndHour,
             hourHeight = HourHeight,
             snap = SnapMinutes,
+            readOnly = ReadOnly,
             scrollToHour = ScrollToHour
         });
     }
@@ -103,10 +179,11 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
 
     private static string FormatTime(TimeOnly t) => t.Minute == 0 ? t.ToString("h tt") : t.ToString("h:mm tt");
 
-    private static string KindClass(CalendarItemKind kind) => kind switch
+    private static string KindClass(CalendarItem item) => item.Kind switch
     {
-        CalendarItemKind.RecurringShift => "recurring",
         CalendarItemKind.Meeting => "meeting",
+        _ when item.Color != null => "custom",
+        CalendarItemKind.RecurringShift => "recurring",
         _ => "shift"
     };
 

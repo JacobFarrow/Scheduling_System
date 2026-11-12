@@ -1,0 +1,165 @@
+@page "/team"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = Security.Policies.Staff)]
+@using Microsoft.AspNetCore.Authorization
+@using Byui.Schedule.Core.Entities
+@using Byui.Schedule.Core.Services
+
+<PageTitle>Team</PageTitle>
+
+<MudPage>
+<div class="team">
+    <div class="page-head">
+        <div>
+            <MudText Typo="Typo.h4" Class="page-title">Team</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Everyone's hours for the week, plus @(_isBoss ? "all meetings" : "the meetings you're in").
+            </MudText>
+        </div>
+        <MudToggleGroup T="TeamView" @bind-Value="_view" Color="Color.Primary" Size="Size.Small" Outlined="true">
+            <MudToggleItem Value="TeamView.Calendar">
+                <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@Icons.Material.Rounded.CalendarViewWeek" Size="Size.Small" /><span>Calendar</span>
+                </MudStack>
+            </MudToggleItem>
+            <MudToggleItem Value="TeamView.Roster">
+                <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@Icons.Material.Rounded.TableRows" Size="Size.Small" /><span>Roster</span>
+                </MudStack>
+            </MudToggleItem>
+        </MudToggleGroup>
+    </div>
+
+    <MudPaper Elevation="0" Outlined="true" Class="team-card">
+        <div class="toolbar">
+            <div class="nav">
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="GoToToday"
+                           Disabled="@(_weekStart == ThisWeekStart)">Today</MudButton>
+                <MudIconButton Icon="@Icons.Material.Rounded.ChevronLeft" OnClick="() => ChangeWeek(-1)"
+                               aria-label="Previous week" Size="Size.Small" />
+                <MudIconButton Icon="@Icons.Material.Rounded.ChevronRight" OnClick="() => ChangeWeek(1)"
+                               aria-label="Next week" Size="Size.Small" />
+                <MudText Typo="Typo.h6" Class="week-label">@WeekLabel</MudText>
+            </div>
+            <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
+                @($"{VisibleShifts.Sum(s => s.Hours):0.##} h scheduled")
+            </MudChip>
+        </div>
+
+        @* Click a person to hide/show them *@
+        <div class="people">
+            @foreach (Employee person in _people)
+            {
+                bool hidden = _hidden.Contains(person.Id);
+                <button class="person @(hidden ? "off" : "")" style="--c:@ColorFor(person.Id)"
+                        @onclick="() => TogglePerson(person.Id)" title="@(hidden ? "Show" : "Hide") @person.Name">
+                    <span class="avatar">@Initials(person.Name)</span>
+                    <span>@FirstName(person)@(person.Id == _me?.Id ? " (you)" : "")</span>
+                </button>
+            }
+            @if (_meetings.Count > 0)
+            {
+                <span class="meeting-key"><span class="dot"></span>Meetings</span>
+            }
+        </div>
+
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+
+        @if (_view == TeamView.Calendar)
+        {
+            <WeekCalendar WeekStart="_weekStart"
+                          Items="CalendarItems"
+                          Today="_today"
+                          NowMinutes="_nowMinutes"
+                          ReadOnly="true"
+                          ShowDayTotals="false"
+                          OnItemClick="ShowDetailsAsync" />
+        }
+        else
+        {
+            <div class="roster-scroll">
+                <table class="roster">
+                    <thead>
+                        <tr>
+                            <th class="who"></th>
+                            @for (int i = 0; i < 7; i++)
+                            {
+                                DateOnly day = _weekStart.AddDays(i);
+                                <th class="@(day == _today ? "today" : "")">
+                                    <span class="dow">@day.ToString("ddd")</span>
+                                    <span class="date">@day.Day</span>
+                                </th>
+                            }
+                            <th class="total">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_meetings.Count > 0)
+                        {
+                            <tr class="meetings-row">
+                                <td class="who"><span class="label">Meetings</span></td>
+                                @for (int i = 0; i < 7; i++)
+                                {
+                                    DateOnly day = _weekStart.AddDays(i);
+                                    <td class="@(day == _today ? "today" : "")">
+                                        @foreach (Meeting m in _meetings.Where(m => m.Date == day))
+                                        {
+                                            <button class="pill meeting" @onclick="() => ShowMeetingAsync(m)">
+                                                <b>@m.Title</b><span>@Range(m.StartTime, m.EndTime)</span>
+                                            </button>
+                                        }
+                                    </td>
+                                }
+                                <td class="total"></td>
+                            </tr>
+                        }
+
+                        @foreach (Employee person in VisiblePeople)
+                        {
+                            List<ShiftOccurrence> theirs = _shifts.Where(s => s.EmployeeId == person.Id).ToList();
+                            <tr>
+                                <td class="who">
+                                    <span class="avatar" style="--c:@ColorFor(person.Id)">@Initials(person.Name)</span>
+                                    <span class="name">
+                                        @person.Name
+                                        @if (person.Id == _me?.Id)
+                                        {
+                                            <span class="you">You</span>
+                                        }
+                                    </span>
+                                </td>
+                                @for (int i = 0; i < 7; i++)
+                                {
+                                    DateOnly day = _weekStart.AddDays(i);
+                                    <td class="@(day == _today ? "today" : "")">
+                                        @foreach (ShiftOccurrence s in theirs.Where(s => s.Date == day))
+                                        {
+                                            <button class="pill" style="--c:@ColorFor(person.Id)"
+                                                    @onclick="() => ShowShiftAsync(person, s)">
+                                                @Range(s.StartTime, s.EndTime)
+                                                @if (s.IsRecurring)
+                                                {
+                                                    <MudIcon Icon="@Icons.Material.Rounded.Repeat" Class="repeat" />
+                                                }
+                                            </button>
+                                        }
+                                    </td>
+                                }
+                                <td class="total">@($"{theirs.Sum(s => s.Hours):0.##} h")</td>
+                            </tr>
+                        }
+
+                        @if (!VisiblePeople.Any() && !_loading)
+                        {
+                            <tr><td colspan="9" class="empty">Nobody to show. Click a name above to show them.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </MudPaper>
+</div>
+</MudPage>

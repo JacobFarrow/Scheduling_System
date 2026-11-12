@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Byui.Schedule.Core.Entities;
 using Byui.Schedule.Core.Entities.Common;
@@ -36,5 +38,9 @@ namespace Byui.Schedule.Core.Services
 
             return employee;
         }
+
+        /// <summary>Everyone currently on the team, sorted by name.</summary>
+        public Task<List<Employee>> GetActiveAsync() =>
+            _db.Employees.Where(e => e.IsActive).OrderBy(e => e.Name).ToListAsync();
     }
 }
