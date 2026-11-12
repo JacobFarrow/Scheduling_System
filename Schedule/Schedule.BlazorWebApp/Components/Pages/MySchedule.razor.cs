@@ -1,10 +1,13 @@
+using System.Security.Claims;
 using Byui.Schedule.BlazorWebApp.Common;
+using Byui.Schedule.BlazorWebApp.Components.Calendar;
+using Byui.Schedule.BlazorWebApp.Components.Pages.Shifts;
 using Byui.Schedule.Core.Common;
 using Byui.Schedule.Core.Entities;
 using Byui.Schedule.Core.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
-using System.Security.Claims;
+using MudBlazor;
 
 namespace Byui.Schedule.BlazorWebApp.Components.Pages;
 
@@ -12,83 +15,240 @@ public partial class MySchedule : ComponentBase
 {
     [Inject] private EmployeeService EmployeeService { get; set; } = default!;
     [Inject] private ScheduleService ScheduleService { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private IClock Clock { get; set; } = default!;
 
     // Blazor gives every page the signed-in user through this
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
-    // Monday first, Sunday last
-    private static readonly DayOfWeek[] DaysInOrder =
-    [
-        DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
-        DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday
-    ];
-
     private Employee? _employee;
-    private List<DefaultShift> _shifts = [];
+    private DateOnly _today;
+    private int _nowMinutes;
+    private DateOnly _weekStart;
+    private List<CalendarItem> _items = [];
     private string? _loadError;
 
-    // What's typed into the "add" boxes for each day
-    private readonly Dictionary<DayOfWeek, NewBlock> _newBlocks = DaysInOrder.ToDictionary(d => d, _ => new NewBlock());
+    // Stops a second pop-up opening if someone drags again while one is already open
+    private bool _popupOpen;
+
+    private DateOnly ThisWeekStart => ScheduleService.WeekStartOf(_today);
+
+    private string WeekLabel
+    {
+        get
+        {
+            DateOnly end = _weekStart.AddDays(6);
+            return _weekStart.Month == end.Month
+                ? $"{_weekStart:MMMM d} – {end.Day}, {end.Year}"
+                : $"{_weekStart:MMM d} – {end:MMM d}, {end.Year}";
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
+        DateTimeOffset now = Clock.RexburgNow;
+        _today = DateOnly.FromDateTime(now.DateTime);
+        _nowMinutes = now.Hour * 60 + now.Minute;
+        _weekStart = ThisWeekStart;
+
         ClaimsPrincipal user = (await AuthState).User;
         string inumber = ClaimsHelper.ExtractInumber(user.Claims);
-        string name = ClaimsHelper.ExtractName(user.Claims);
-
         if (string.IsNullOrWhiteSpace(inumber))
         {
             _loadError = "We couldn't find your I-Number in your login, so we can't load your schedule.";
             return;
         }
 
-        _employee = await EmployeeService.GetOrCreateAsync(inumber, name);
-        await LoadShiftsAsync();
+        _employee = await EmployeeService.GetOrCreateAsync(inumber, ClaimsHelper.ExtractName(user.Claims));
+        await LoadWeekAsync();
     }
 
-    private async Task LoadShiftsAsync()
+    private async Task LoadWeekAsync()
     {
-        _shifts = await ScheduleService.GetDefaultShiftsAsync(_employee!.Id);
-    }
-
-    private async Task AddAsync(DayOfWeek day)
-    {
-        NewBlock block = _newBlocks[day];
-        block.Error = null;
-
-        if (block.Start == null || block.End == null)
+        if (_employee == null)
         {
-            block.Error = "Enter both a start and an end time.";
             return;
         }
 
-        Result result = await ScheduleService.AddDefaultShiftAsync(_employee!.Id, day, block.Start.Value, block.End.Value);
+        List<ShiftOccurrence> week = await ScheduleService.GetWeekAsync(_employee.Id, _weekStart);
+        _items = week.Select(o => new CalendarItem
+        {
+            Key = $"shift-{o.ShiftId}-{o.Date:yyyyMMdd}",
+            Date = o.Date,
+            Start = o.StartTime,
+            End = o.EndTime,
+            Kind = o.IsRecurring ? CalendarItemKind.RecurringShift : CalendarItemKind.Shift,
+            Tag = o
+        }).ToList();
+    }
+
+    // ---------- week navigation ----------
+
+    private async Task ChangeWeek(int weeks)
+    {
+        _weekStart = _weekStart.AddDays(7 * weeks);
+        await LoadWeekAsync();
+    }
+
+    private async Task GoToToday()
+    {
+        _weekStart = ThisWeekStart;
+        await LoadWeekAsync();
+    }
+
+    // ---------- adding ----------
+
+    private Task AddFromButton()
+    {
+        // Default to today if it's in the week being shown, otherwise that week's Monday
+        DateOnly day = _today >= _weekStart && _today < _weekStart.AddDays(7) ? _today : _weekStart;
+        return CreateAsync(new CalendarRange(day, new TimeOnly(9, 0), new TimeOnly(17, 0)));
+    }
+
+    private async Task CreateAsync(CalendarRange range)
+    {
+        if (_employee == null)
+        {
+            return;
+        }
+
+        ShiftDialogResult? choice = await OpenDialogAsync(range.Date, range.Start, range.End, isRecurring: false, existing: null);
+        if (choice == null)
+        {
+            return;
+        }
+
+        Result result = await ScheduleService.AddShiftAsync(_employee.Id, choice.Date, choice.Start, choice.End, choice.IsRecurring);
+        await AfterChangeAsync(result, "Hours added");
+    }
+
+    // ---------- editing (click a block) ----------
+
+    private async Task EditAsync(CalendarItem item)
+    {
+        if (_employee == null || item.Tag is not ShiftOccurrence occ)
+        {
+            return;
+        }
+
+        ShiftDialogResult? choice = await OpenDialogAsync(occ.Date, occ.StartTime, occ.EndTime, occ.IsRecurring, existing: occ);
+        if (choice == null)
+        {
+            return;
+        }
+
+        Result result;
+        if (choice.Action == ShiftDialogAction.Delete)
+        {
+            result = await ScheduleService.DeleteOccurrenceAsync(_employee.Id, occ.ShiftId, occ.Date, choice.Scope);
+            await AfterChangeAsync(result, "Hours removed");
+            return;
+        }
+
+        bool unchanged = choice.Date == occ.Date && choice.Start == occ.StartTime &&
+                         choice.End == occ.EndTime && choice.IsRecurring == occ.IsRecurring;
+        if (unchanged)
+        {
+            return;
+        }
+
+        result = await ScheduleService.UpdateOccurrenceAsync(_employee.Id, occ.ShiftId, occ.Date,
+            choice.Date, choice.Start, choice.End, choice.IsRecurring, choice.Scope);
+        await AfterChangeAsync(result, "Hours updated");
+    }
+
+    // ---------- dragging a block ----------
+
+    private async Task ChangeAsync(CalendarItemChange change)
+    {
+        if (_employee == null || change.Item.Tag is not ShiftOccurrence occ)
+        {
+            return;
+        }
+
+        ChangeScope scope = ChangeScope.ThisWeekOnly;
+        if (occ.IsRecurring)
+        {
+            if (_popupOpen)
+            {
+                return;
+            }
+
+            bool? onlyThisWeek;
+            _popupOpen = true;
+            try
+            {
+                onlyThisWeek = await DialogService.ShowMessageBoxAsync(
+                    "Change repeating hours",
+                    "These hours repeat every week. Which weeks should change?",
+                    yesText: "Only this week",
+                    noText: "This and following weeks",
+                    cancelText: "Cancel");
+            }
+            finally
+            {
+                _popupOpen = false;
+            }
+
+            if (onlyThisWeek == null)
+            {
+                return; // cancelled: the block snaps back
+            }
+            scope = onlyThisWeek.Value ? ChangeScope.ThisWeekOnly : ChangeScope.ThisAndFollowingWeeks;
+        }
+
+        Result result = await ScheduleService.UpdateOccurrenceAsync(_employee.Id, occ.ShiftId, occ.Date,
+            change.Date, change.Start, change.End, occ.IsRecurring, scope);
+        await AfterChangeAsync(result, successMessage: null);
+    }
+
+    // ---------- helpers ----------
+
+    private async Task<ShiftDialogResult?> OpenDialogAsync(DateOnly date, TimeOnly start, TimeOnly end, bool isRecurring,
+        ShiftOccurrence? existing)
+    {
+        var parameters = new DialogParameters<ShiftDialog>
+        {
+            { d => d.Date, date },
+            { d => d.Start, start },
+            { d => d.End, end },
+            { d => d.IsRecurring, isRecurring },
+            { d => d.IsExisting, existing != null },
+            { d => d.WasRecurring, existing?.IsRecurring ?? false }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, CloseButton = true };
+
+        if (_popupOpen)
+        {
+            return null;
+        }
+
+        _popupOpen = true;
+        try
+        {
+            IDialogReference dialog = await DialogService.ShowAsync<ShiftDialog>(null, parameters, options);
+            DialogResult? result = await dialog.Result;
+
+            return result is { Canceled: false, Data: ShiftDialogResult choice } ? choice : null;
+        }
+        finally
+        {
+            _popupOpen = false;
+        }
+    }
+
+    private async Task AfterChangeAsync(Result result, string? successMessage)
+    {
         if (!result.Success)
         {
-            block.Error = result.Error;
-            return;
+            Snackbar.Add(result.Error, Severity.Error);
+        }
+        else if (successMessage != null)
+        {
+            Snackbar.Add(successMessage, Severity.Success);
         }
 
-        // Clear the boxes and refresh the list
-        block.Start = null;
-        block.End = null;
-        await LoadShiftsAsync();
-    }
-
-    private async Task RemoveAsync(int shiftId)
-    {
-        await ScheduleService.DeleteDefaultShiftAsync(_employee!.Id, shiftId);
-        await LoadShiftsAsync();
-    }
-
-    private static string FormatTime(TimeOnly time) => time.ToString("h:mm tt");
-
-    private static string FormatHours(double hours) => hours == 0 ? "" : $"{hours:0.##} h";
-
-    private sealed class NewBlock
-    {
-        public TimeOnly? Start { get; set; }
-        public TimeOnly? End { get; set; }
-        public string? Error { get; set; }
+        await LoadWeekAsync();
     }
 }

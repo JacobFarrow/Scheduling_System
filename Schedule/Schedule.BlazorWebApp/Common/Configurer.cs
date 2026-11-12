@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.Extensions.Options;
+using MudBlazor.Services;
 
 namespace Byui.Schedule.BlazorWebApp.Common;
 
@@ -36,6 +37,9 @@ public static class Configurer
         services.AddScoped<HeaderFooterService>();
         services.AddHttpClient<HeaderFooterService>();
         services.AddMemoryCache();
+
+        // MudBlazor UI components (dialogs, snackbars, pickers, ...)
+        services.AddMudServices();
 
         // TODO: Remove this if you do not need a menu, or define your menu in Common/Menu/MenuDefault.cs
         services.AddSingleton(sp => new MenuState

@@ -22,137 +22,6 @@ namespace Byui.Schedule.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("Byui.Schedule.Core.Entities.DayOverride", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("CreatedByInumber")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("CreatedByName")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTimeOffset>("CreatedOn")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateOnly>("Date")
-                        .HasColumnType("date");
-
-                    b.Property<int>("EmployeeId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("LastUpdatedByInumber")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("LastUpdatedByName")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTimeOffset?>("LastUpdatedOn")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("Note")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmployeeId", "Date")
-                        .IsUnique();
-
-                    b.ToTable("DayOverrides");
-                });
-
-            modelBuilder.Entity("Byui.Schedule.Core.Entities.DayOverrideBlock", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("CreatedByInumber")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("CreatedByName")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTimeOffset>("CreatedOn")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("DayOverrideId")
-                        .HasColumnType("int");
-
-                    b.Property<TimeOnly>("EndTime")
-                        .HasColumnType("time");
-
-                    b.Property<string>("LastUpdatedByInumber")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("LastUpdatedByName")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTimeOffset?>("LastUpdatedOn")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<TimeOnly>("StartTime")
-                        .HasColumnType("time");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("DayOverrideId");
-
-                    b.ToTable("DayOverrideBlocks");
-                });
-
-            modelBuilder.Entity("Byui.Schedule.Core.Entities.DefaultShift", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("CreatedByInumber")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("CreatedByName")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTimeOffset>("CreatedOn")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("DayOfWeek")
-                        .HasColumnType("int");
-
-                    b.Property<int>("EmployeeId")
-                        .HasColumnType("int");
-
-                    b.Property<TimeOnly>("EndTime")
-                        .HasColumnType("time");
-
-                    b.Property<string>("LastUpdatedByInumber")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("LastUpdatedByName")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTimeOffset?>("LastUpdatedOn")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<TimeOnly>("StartTime")
-                        .HasColumnType("time");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmployeeId", "DayOfWeek");
-
-                    b.ToTable("DefaultShifts");
-                });
-
             modelBuilder.Entity("Byui.Schedule.Core.Entities.Employee", b =>
                 {
                     b.Property<int>("Id")
@@ -275,37 +144,77 @@ namespace Byui.Schedule.Infrastructure.Persistence.Migrations
                     b.ToTable("MeetingAttendees");
                 });
 
-            modelBuilder.Entity("Byui.Schedule.Core.Entities.DayOverride", b =>
+            modelBuilder.Entity("Byui.Schedule.Core.Entities.Shift", b =>
                 {
-                    b.HasOne("Byui.Schedule.Core.Entities.Employee", "Employee")
-                        .WithMany("DayOverrides")
-                        .HasForeignKey("EmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
 
-                    b.Navigation("Employee");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedByInumber")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time");
+
+                    b.Property<bool>("IsRecurring")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastUpdatedByInumber")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly?>("RepeatUntil")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "Date");
+
+                    b.ToTable("Shifts");
                 });
 
-            modelBuilder.Entity("Byui.Schedule.Core.Entities.DayOverrideBlock", b =>
+            modelBuilder.Entity("Byui.Schedule.Core.Entities.ShiftSkip", b =>
                 {
-                    b.HasOne("Byui.Schedule.Core.Entities.DayOverride", "DayOverride")
-                        .WithMany("Blocks")
-                        .HasForeignKey("DayOverrideId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
 
-                    b.Navigation("DayOverride");
-                });
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-            modelBuilder.Entity("Byui.Schedule.Core.Entities.DefaultShift", b =>
-                {
-                    b.HasOne("Byui.Schedule.Core.Entities.Employee", "Employee")
-                        .WithMany("DefaultShifts")
-                        .HasForeignKey("EmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
 
-                    b.Navigation("Employee");
+                    b.Property<int>("ShiftId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShiftId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("ShiftSkips");
                 });
 
             modelBuilder.Entity("Byui.Schedule.Core.Entities.MeetingAttendee", b =>
@@ -327,23 +236,43 @@ namespace Byui.Schedule.Infrastructure.Persistence.Migrations
                     b.Navigation("Meeting");
                 });
 
-            modelBuilder.Entity("Byui.Schedule.Core.Entities.DayOverride", b =>
+            modelBuilder.Entity("Byui.Schedule.Core.Entities.Shift", b =>
                 {
-                    b.Navigation("Blocks");
+                    b.HasOne("Byui.Schedule.Core.Entities.Employee", "Employee")
+                        .WithMany("Shifts")
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("Byui.Schedule.Core.Entities.ShiftSkip", b =>
+                {
+                    b.HasOne("Byui.Schedule.Core.Entities.Shift", "Shift")
+                        .WithMany("Skips")
+                        .HasForeignKey("ShiftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Shift");
                 });
 
             modelBuilder.Entity("Byui.Schedule.Core.Entities.Employee", b =>
                 {
-                    b.Navigation("DayOverrides");
-
-                    b.Navigation("DefaultShifts");
-
                     b.Navigation("Meetings");
+
+                    b.Navigation("Shifts");
                 });
 
             modelBuilder.Entity("Byui.Schedule.Core.Entities.Meeting", b =>
                 {
                     b.Navigation("Attendees");
+                });
+
+            modelBuilder.Entity("Byui.Schedule.Core.Entities.Shift", b =>
+                {
+                    b.Navigation("Skips");
                 });
 #pragma warning restore 612, 618
         }

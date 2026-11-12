@@ -10,7 +10,25 @@ using Microsoft.EntityFrameworkCore;
 namespace Byui.Schedule.Core.Services
 {
     /// <summary>
+    /// One shift as it appears on a specific date. A recurring shift produces one of these for every week it repeats.
+    /// </summary>
+    public record ShiftOccurrence(int ShiftId, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, bool IsRecurring)
+    {
+        public double Hours => (EndTime - StartTime).TotalHours;
+    }
+
+    /// <summary>
+    /// When changing a recurring shift: just this week, or this week and every week after it?
+    /// </summary>
+    public enum ChangeScope
+    {
+        ThisWeekOnly,
+        ThisAndFollowingWeeks
+    }
+
+    /// <summary>
     /// Everything to do with an employee's working hours.
+    /// Weeks run Monday to Sunday.
     /// </summary>
     public class ScheduleService
     {
@@ -21,44 +39,62 @@ namespace Byui.Schedule.Core.Services
             _db = db;
         }
 
+        /// <summary>The Monday of the week that <paramref name="date"/> is in.</summary>
+        public static DateOnly WeekStartOf(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+
         /// <summary>
-        /// The employee's normal weekly pattern, sorted by day then start time.
+        /// All the shifts an employee has in the week starting <paramref name="weekStart"/>,
+        /// including any recurring shifts that land in that week.
         /// </summary>
-        public async Task<List<DefaultShift>> GetDefaultShiftsAsync(int employeeId)
+        public async Task<List<ShiftOccurrence>> GetWeekAsync(int employeeId, DateOnly weekStart)
         {
-            return await _db.DefaultShifts
+            weekStart = WeekStartOf(weekStart);
+            DateOnly weekEnd = weekStart.AddDays(6);
+
+            List<Shift> shifts = await _db.Shifts
+                .Include(s => s.Skips)
                 .Where(s => s.EmployeeId == employeeId)
-                .OrderBy(s => s.DayOfWeek)
-                .ThenBy(s => s.StartTime)
+                .Where(s =>
+                    // one-off shifts inside this week
+                    (!s.IsRecurring && s.Date >= weekStart && s.Date <= weekEnd) ||
+                    // recurring shifts that have started and not yet ended
+                    (s.IsRecurring && s.Date <= weekEnd && (s.RepeatUntil == null || s.RepeatUntil >= weekStart)))
                 .ToListAsync();
+
+            var result = new List<ShiftOccurrence>();
+            foreach (Shift shift in shifts)
+            {
+                DateOnly date = shift.IsRecurring ? SameWeekdayInWeek(shift.Date, weekStart) : shift.Date;
+
+                if (shift.IsRecurring && !RecursOn(shift, date))
+                {
+                    continue;
+                }
+
+                result.Add(new ShiftOccurrence(shift.Id, date, shift.StartTime, shift.EndTime, shift.IsRecurring));
+            }
+
+            return result.OrderBy(o => o.Date).ThenBy(o => o.StartTime).ToList();
         }
 
         /// <summary>
-        /// Adds a block of hours to the employee's normal week.
+        /// Adds a new block of hours. Set <paramref name="isRecurring"/> to repeat it every week from this date on.
         /// </summary>
-        public async Task<Result> AddDefaultShiftAsync(int employeeId, DayOfWeek day, TimeOnly start, TimeOnly end)
+        public async Task<Result> AddShiftAsync(int employeeId, DateOnly date, TimeOnly start, TimeOnly end, bool isRecurring)
         {
-            if (end <= start)
+            Result check = await ValidateAsync(employeeId, date, start, end, ignore: null);
+            if (!check.Success)
             {
-                return Result.Fail("End time must be after the start time.");
+                return check;
             }
 
-            List<DefaultShift> sameDay = await _db.DefaultShifts
-                .Where(s => s.EmployeeId == employeeId && s.DayOfWeek == day)
-                .ToListAsync();
-
-            // Two blocks overlap if one starts before the other ends (and vice versa)
-            if (sameDay.Any(s => start < s.EndTime && s.StartTime < end))
-            {
-                return Result.Fail("That overlaps with hours you already have on this day.");
-            }
-
-            _db.DefaultShifts.Add(new DefaultShift
+            _db.Shifts.Add(new Shift
             {
                 EmployeeId = employeeId,
-                DayOfWeek = day,
+                Date = date,
                 StartTime = start,
-                EndTime = end
+                EndTime = end,
+                IsRecurring = isRecurring
             });
             await _db.SaveChangesAsync();
 
@@ -66,22 +102,138 @@ namespace Byui.Schedule.Core.Services
         }
 
         /// <summary>
-        /// Removes a block of hours. Only works if the shift belongs to this employee.
+        /// Changes one occurrence of a shift (the one on <paramref name="originalDate"/>): its day, times,
+        /// and whether it repeats every week. For recurring shifts, <paramref name="scope"/> decides whether
+        /// other weeks change too.
         /// </summary>
-        public async Task<Result> DeleteDefaultShiftAsync(int employeeId, int shiftId)
+        public async Task<Result> UpdateOccurrenceAsync(int employeeId, int shiftId, DateOnly originalDate,
+            DateOnly newDate, TimeOnly newStart, TimeOnly newEnd, bool isRecurring,
+            ChangeScope scope = ChangeScope.ThisWeekOnly)
         {
-            DefaultShift shift = await _db.DefaultShifts
-                .FirstOrDefaultAsync(s => s.Id == shiftId && s.EmployeeId == employeeId);
-
+            Shift shift = await FindAsync(employeeId, shiftId);
             if (shift == null)
             {
                 return Result.Fail("That shift could not be found.");
             }
 
-            _db.DefaultShifts.Remove(shift);
-            await _db.SaveChangesAsync();
+            Result check = await ValidateAsync(employeeId, newDate, newStart, newEnd, ignore: (shiftId, originalDate));
+            if (!check.Success)
+            {
+                return check;
+            }
 
+            bool isFirstWeek = originalDate <= shift.Date;
+
+            if (!shift.IsRecurring || (isFirstWeek && (!isRecurring || scope == ChangeScope.ThisAndFollowingWeeks)))
+            {
+                // A one-off (maybe being switched to recurring), or a recurring shift changed from its
+                // very first week: just change the shift itself
+                shift.Date = newDate;
+                shift.StartTime = newStart;
+                shift.EndTime = newEnd;
+                shift.IsRecurring = isRecurring;
+                if (!isRecurring)
+                {
+                    shift.RepeatUntil = null;
+                }
+            }
+            else if (!isRecurring)
+            {
+                // Stop repeating: keep earlier weeks, make this week a one-off, drop future weeks
+                shift.RepeatUntil = originalDate.AddDays(-1);
+                _db.Shifts.Add(new Shift
+                {
+                    EmployeeId = employeeId, Date = newDate, StartTime = newStart, EndTime = newEnd
+                });
+            }
+            else if (scope == ChangeScope.ThisWeekOnly)
+            {
+                // Hide the recurring shift this week and put a one-off in its place
+                shift.Skips.Add(new ShiftSkip { Date = originalDate });
+                _db.Shifts.Add(new Shift
+                {
+                    EmployeeId = employeeId, Date = newDate, StartTime = newStart, EndTime = newEnd
+                });
+            }
+            else
+            {
+                // End the old series last week, and start a new series from this week with the new times
+                _db.Shifts.Add(new Shift
+                {
+                    EmployeeId = employeeId, Date = newDate, StartTime = newStart, EndTime = newEnd,
+                    IsRecurring = true, RepeatUntil = shift.RepeatUntil
+                });
+                shift.RepeatUntil = originalDate.AddDays(-1);
+            }
+
+            await _db.SaveChangesAsync();
             return Result.Ok();
         }
+
+        /// <summary>
+        /// Removes the shift on <paramref name="date"/>. For recurring shifts, <paramref name="scope"/>
+        /// decides whether later weeks are removed too.
+        /// </summary>
+        public async Task<Result> DeleteOccurrenceAsync(int employeeId, int shiftId, DateOnly date,
+            ChangeScope scope = ChangeScope.ThisWeekOnly)
+        {
+            Shift shift = await FindAsync(employeeId, shiftId);
+            if (shift == null)
+            {
+                return Result.Fail("That shift could not be found.");
+            }
+
+            if (!shift.IsRecurring || (scope == ChangeScope.ThisAndFollowingWeeks && date <= shift.Date))
+            {
+                _db.Shifts.Remove(shift);
+            }
+            else if (scope == ChangeScope.ThisWeekOnly)
+            {
+                shift.Skips.Add(new ShiftSkip { Date = date });
+            }
+            else
+            {
+                shift.RepeatUntil = date.AddDays(-1);
+            }
+
+            await _db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        // ---------- helpers ----------
+
+        private Task<Shift> FindAsync(int employeeId, int shiftId) =>
+            _db.Shifts.Include(s => s.Skips).FirstOrDefaultAsync(s => s.Id == shiftId && s.EmployeeId == employeeId);
+
+        /// <summary>
+        /// Checks the times make sense and don't overlap anything else on that day.
+        /// <paramref name="ignore"/> is the occurrence being moved, so it doesn't clash with itself.
+        /// </summary>
+        private async Task<Result> ValidateAsync(int employeeId, DateOnly date, TimeOnly start, TimeOnly end,
+            (int ShiftId, DateOnly Date)? ignore)
+        {
+            if (end <= start)
+            {
+                return Result.Fail("End time must be after the start time.");
+            }
+
+            List<ShiftOccurrence> week = await GetWeekAsync(employeeId, WeekStartOf(date));
+            bool overlaps = week
+                .Where(o => o.Date == date)
+                .Where(o => ignore == null || o.ShiftId != ignore.Value.ShiftId || o.Date != ignore.Value.Date)
+                // Two blocks overlap if each one starts before the other ends
+                .Any(o => start < o.EndTime && o.StartTime < end);
+
+            return overlaps ? Result.Fail("That overlaps with hours you already have on that day.") : Result.Ok();
+        }
+
+        /// <summary>The date in the given week that falls on the same weekday as <paramref name="date"/>.</summary>
+        private static DateOnly SameWeekdayInWeek(DateOnly date, DateOnly weekStart) =>
+            weekStart.AddDays(((int)date.DayOfWeek + 6) % 7);
+
+        private static bool RecursOn(Shift shift, DateOnly date) =>
+            date >= shift.Date &&
+            (shift.RepeatUntil == null || date <= shift.RepeatUntil) &&
+            shift.Skips.All(k => k.Date != date);
     }
 }

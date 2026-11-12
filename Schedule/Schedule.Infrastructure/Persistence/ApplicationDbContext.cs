@@ -20,9 +20,8 @@ namespace Byui.Schedule.Infrastructure.Persistence
         private readonly ICurrentUserService _currentUserService;
 
         public DbSet<Employee> Employees { get; set; }
-        public DbSet<DefaultShift> DefaultShifts { get; set; }
-        public DbSet<DayOverride> DayOverrides { get; set; }
-        public DbSet<DayOverrideBlock> DayOverrideBlocks { get; set; }
+        public DbSet<Shift> Shifts { get; set; }
+        public DbSet<ShiftSkip> ShiftSkips { get; set; }
         public DbSet<Meeting> Meetings { get; set; }
         public DbSet<MeetingAttendee> MeetingAttendees { get; set; }
 
@@ -92,8 +91,8 @@ namespace Byui.Schedule.Infrastructure.Persistence
             // if you want to allow cascade delete from an entity to its foreign key relationships, add them here
             var entitiesThatAllowCascadeDelete = new List<IMutableEntityType>()
             {
-                // Deleting a day override also deletes its blocks
-                builder.Model.FindEntityType(typeof(DayOverrideBlock)),
+                // Deleting a shift also deletes its "skip this week" entries
+                builder.Model.FindEntityType(typeof(ShiftSkip)),
                 // Deleting a meeting also removes its attendee list
                 builder.Model.FindEntityType(typeof(MeetingAttendee))
             };

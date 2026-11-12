@@ -5,60 +5,63 @@
 
 <PageTitle>My Schedule</PageTitle>
 
-<h1>My Schedule</h1>
-<p class="intro">
-    Your <strong>normal week</strong>. These hours repeat every week.
-    You can add more than one block on the same day (e.g. a split shift).
-</p>
-
-@if (_loadError != null)
-{
-    <p class="error">@_loadError</p>
-}
-else if (_employee == null)
-{
-    <p>Loading...</p>
-}
-else
-{
-    <p class="week-total">Total per week: <strong>@FormatHours(_shifts.Sum(s => s.Hours))</strong></p>
-
-    <div class="week">
-        @foreach (DayOfWeek day in DaysInOrder)
-        {
-            List<Byui.Schedule.Core.Entities.DefaultShift> dayShifts = _shifts.Where(s => s.DayOfWeek == day).ToList();
-            NewBlock newBlock = _newBlocks[day];
-
-            <section class="day">
-                <h2>@day <span class="day-hours">@FormatHours(dayShifts.Sum(s => s.Hours))</span></h2>
-
-                @if (dayShifts.Count == 0)
-                {
-                    <p class="off">Not working</p>
-                }
-
-                <ul class="blocks">
-                    @foreach (var shift in dayShifts)
-                    {
-                        <li>
-                            <span>@FormatTime(shift.StartTime) – @FormatTime(shift.EndTime)</span>
-                            <button class="remove" title="Remove these hours" @onclick="() => RemoveAsync(shift.Id)">✕</button>
-                        </li>
-                    }
-                </ul>
-
-                <div class="add">
-                    <input type="time" @bind="newBlock.Start" aria-label="@($"{day} start time")" />
-                    <span>to</span>
-                    <input type="time" @bind="newBlock.End" aria-label="@($"{day} end time")" />
-                    <button class="byui-btn byui-btn-primary add-btn" @onclick="() => AddAsync(day)">Add</button>
-                </div>
-
-                @if (newBlock.Error != null)
-                {
-                    <p class="error">@newBlock.Error</p>
-                }
-            </section>
-        }
+<MudPage>
+<div class="my-schedule">
+    <div class="page-head">
+        <div>
+            <MudText Typo="Typo.h4" Class="page-title">My Schedule</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Drag on the calendar to add your hours. Drag a block to move it, or its bottom edge to resize.
+            </MudText>
+        </div>
+        <div class="legend">
+            <span class="dot shift"></span> This week only
+            <span class="dot recurring"></span> Repeats weekly
+        </div>
     </div>
-}
+
+    @if (_loadError != null)
+    {
+        <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+    }
+    else
+    {
+        <MudPaper Elevation="0" Outlined="true" Class="calendar-card">
+            <div class="toolbar">
+                <div class="nav">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="GoToToday"
+                               Disabled="@(_weekStart == ThisWeekStart)">Today</MudButton>
+                    <MudIconButton Icon="@Icons.Material.Rounded.ChevronLeft" OnClick="() => ChangeWeek(-1)"
+                                   aria-label="Previous week" Size="Size.Small" />
+                    <MudIconButton Icon="@Icons.Material.Rounded.ChevronRight" OnClick="() => ChangeWeek(1)"
+                                   aria-label="Next week" Size="Size.Small" />
+                    <MudText Typo="Typo.h6" Class="week-label">@WeekLabel</MudText>
+                </div>
+                <div class="nav">
+                    <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
+                        @($"{_items.Sum(i => i.Hours):0.##} h this week")
+                    </MudChip>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
+                               StartIcon="@Icons.Material.Rounded.Add" OnClick="AddFromButton"
+                               Disabled="@(_employee == null)">
+                        Add hours
+                    </MudButton>
+                </div>
+            </div>
+
+            @if (_employee == null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+
+            <WeekCalendar WeekStart="_weekStart"
+                          Items="_items"
+                          Today="_today"
+                          NowMinutes="_nowMinutes"
+                          OnCreate="CreateAsync"
+                          OnChange="ChangeAsync"
+                          OnItemClick="EditAsync" />
+        </MudPaper>
+    }
+</div>
+</MudPage>

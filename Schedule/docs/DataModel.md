@@ -1,73 +1,61 @@
 # Schedule – Data Plan
 
 This is the plan for what the scheduling system stores and how the pieces relate.
-Each **entity** below becomes a C# class in `Schedule.Core/Entities` and a table in the database.
+Each **entity** below is a C# class in `Schedule.Core/Entities` and a table in the database.
 
 ## Decisions this is based on
 
 | Question | Decision |
 |---|---|
-| Does a schedule repeat weekly? | **Default + changes**: each person has a standard weekly pattern, and can change individual days. |
+| Does a schedule repeat weekly? | **Per week by default.** Most people work different hours each week. Any block can optionally be switched to **"Repeat every week"**. |
 | More than one block of hours per day? | **Yes**: e.g. Mon 8–11am and 2–5pm. |
 | Who is a meeting for? | **Pick who attends**: the boss chooses the coworkers. |
 | Do schedule edits need approval? | **No**: coworkers edit freely; bosses can see everything. |
 
 ## Who can do what
 
-| Person | Login role (from `Security.cs`) | Can do |
-|---|---|---|
-| Coworker | `Users.Employee` | See and edit **their own** default pattern and day changes. See meetings they're invited to. |
-| Boss | `Users.Admin` | See **everyone's** schedules. Create, edit, and delete meetings/events and choose attendees. |
+| Person | Login role (from `Security.cs`) | Policy | Can do |
+|---|---|---|---|
+| Coworker | `Users.Employee` | `Staff` | See and edit **their own** hours. See meetings they're invited to. |
+| Boss | `Users.Admin` | `Staff` + `Boss` | See **everyone's** schedules. Create, edit and delete meetings/events and choose attendees. |
 
 ## The entities
 
-All entities inherit from `AuditableEntity`, so every row automatically records
+Most entities inherit from `AuditableEntity`, so every row automatically records
 **who** created/changed it and **when** (`CreatedOn`, `CreatedByName`, `LastUpdatedOn`, ...).
 
 ### 1. `Employee` – a person on the team
 | Field | Type | Notes |
 |---|---|---|
 | Id | int | Primary key (auto number) |
-| INumber | string | Comes from their login. Unique. Used to match the logged-in user to their row. |
+| INumber | string | Comes from their login. Unique. Used to match the signed-in user to their row. |
 | Name | string | Full name from their login (kept up to date each visit). |
 | IsActive | bool | Set to false when someone leaves (instead of deleting them and losing history). |
 
-> The row is created automatically the first time someone logs in.
+> The row is created automatically the first time someone opens their schedule.
 
-### 2. `DefaultShift` – the standard weekly pattern
-One row per block of hours. Multiple rows on the same day = split shift.
+### 2. `Shift` – a block of working hours
+| Field | Type | Notes |
+|---|---|---|
+| Id | int | |
+| EmployeeId | int | Whose hours they are |
+| Date | DateOnly | The day of a one-off block, or the **first** day of a repeating one |
+| StartTime | TimeOnly | e.g. 09:00 |
+| EndTime | TimeOnly | e.g. 12:00 (must be after StartTime) |
+| IsRecurring | bool | **Off (normal):** happens only on `Date`. **On:** repeats every week on the same weekday from `Date` on. |
+| RepeatUntil | DateOnly? | Last day a repeating block happens. Empty = forever. |
+
+### 3. `ShiftSkip` – "not this week"
+When someone moves or removes a repeating block for **just one week**, we don't touch the repeating block itself.
+We record a skip for that date (and, if it was moved, add a one-off block in its new spot).
 
 | Field | Type | Notes |
 |---|---|---|
 | Id | int | |
-| EmployeeId | int | Whose shift it is |
-| DayOfWeek | DayOfWeek | Monday, Tuesday, ... |
-| StartTime | TimeOnly | e.g. 08:00 |
-| EndTime | TimeOnly | e.g. 11:00 (must be after StartTime) |
+| ShiftId | int | The repeating shift being skipped |
+| Date | DateOnly | The date it doesn't happen |
 
-*Example:* Jacob works Mon 8–11 and 2–5, Tue 9–5 → three `DefaultShift` rows.
-
-### 3. `DayOverride` – "this specific date is different"
-Used when a single day doesn't follow the default pattern.
-
-| Field | Type | Notes |
-|---|---|---|
-| Id | int | |
-| EmployeeId | int | |
-| Date | DateOnly | e.g. 2026-11-25. One override per employee per date. |
-| Note | string? | Optional, e.g. "Dentist", "Thanksgiving" |
-
-### 4. `DayOverrideBlock` – the hours for that changed day
-| Field | Type | Notes |
-|---|---|---|
-| Id | int | |
-| DayOverrideId | int | Which override it belongs to |
-| StartTime | TimeOnly | |
-| EndTime | TimeOnly | |
-
-> **Zero blocks = day off.** An override with no blocks means "not working that day".
-
-### 5. `Meeting` – a meeting or event a boss adds
+### 4. `Meeting` – a meeting or event a boss adds
 | Field | Type | Notes |
 |---|---|---|
 | Id | int | |
@@ -79,7 +67,7 @@ Used when a single day doesn't follow the default pattern.
 | StartTime | TimeOnly | |
 | EndTime | TimeOnly | |
 
-### 6. `MeetingAttendee` – who is invited
+### 5. `MeetingAttendee` – who is invited
 A "joining" table: one row per person invited to a meeting.
 
 | Field | Type | Notes |
@@ -91,24 +79,33 @@ A "joining" table: one row per person invited to a meeting.
 
 ```mermaid
 erDiagram
-    Employee ||--o{ DefaultShift : "has weekly pattern"
-    Employee ||--o{ DayOverride : "changes a date"
-    DayOverride ||--o{ DayOverrideBlock : "new hours"
+    Employee ||--o{ Shift : "works"
+    Shift ||--o{ ShiftSkip : "skipped on"
     Meeting ||--o{ MeetingAttendee : "invites"
     Employee ||--o{ MeetingAttendee : "is invited to"
 ```
 
-## The key rule: "What are my hours on a given date?"
+## The key rule: "What are my hours this week?"
 
 ```
-For an employee on a date:
-  1. Is there a DayOverride for that date?
-       YES -> use its DayOverrideBlocks (none = day off)
-       NO  -> use the DefaultShifts for that day of the week
-  2. Add any Meetings on that date where they are an attendee
+For an employee and a week (Monday–Sunday):
+  1. Every one-off Shift whose Date is in that week
+  2. Every repeating Shift that has started (Date <= Sunday) and not ended (RepeatUntil empty or >= Monday),
+     placed on its weekday — unless there's a ShiftSkip for that date
+  3. Any Meetings in that week where they are an attendee
 ```
 
-Hour totals (per day / per week) are **calculated** from the blocks, not stored, so they can never get out of sync.
+This lives in `ScheduleService.GetWeekAsync`. Hour totals are **calculated**, never stored.
+
+## Changing a repeating block
+
+Like Google/Outlook Calendar, you choose what a change applies to:
+
+| Choice | What happens in the data |
+|---|---|
+| **Only this week** | Add a `ShiftSkip` for that date (+ a one-off `Shift` in the new spot if it was moved) |
+| **This and following weeks** | End the old block (`RepeatUntil` = day before) and start a new repeating block with the new times |
+| **Turn "Repeat" off** | Earlier weeks keep it, this week becomes a one-off, future weeks drop it |
 
 ## Things we're deliberately leaving out for now
 - Approval workflow (decided: not needed)

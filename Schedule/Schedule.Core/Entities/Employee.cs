@@ -22,8 +22,7 @@ namespace Byui.Schedule.Core.Entities
         /// </summary>
         public bool IsActive { get; set; } = true;
 
-        public List<DefaultShift> DefaultShifts { get; set; } = new();
-        public List<DayOverride> DayOverrides { get; set; } = new();
+        public List<Shift> Shifts { get; set; } = new();
         public List<MeetingAttendee> Meetings { get; set; } = new();
     }
 }

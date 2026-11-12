@@ -1,0 +1,66 @@
+@* Pop-up for adding or editing a block of hours. *@
+@using Byui.Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsExisting ? "Edit hours" : "Add hours")</MudText>
+    </TitleContent>
+
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="min-width: min(420px, 80vw)">
+            <MudDatePicker Label="Day" @bind-Date="_date" DateFormat="dddd, MMM d"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" FirstDayOfWeek="DayOfWeek.Monday" />
+
+            <MudStack Row Spacing="2" AlignItems="AlignItems.Center">
+                <MudTimePicker Label="Start" @bind-Time="_start" AmPm="true" MinuteSelectionStep="15"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" Color="Color.Secondary" />
+                <MudTimePicker Label="End" @bind-Time="_end" AmPm="true" MinuteSelectionStep="15"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudStack>
+
+            @if (Hours is double h && h > 0)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@($"{h:0.##} hours")</MudText>
+            }
+
+            <MudPaper Outlined="true" Class="pa-3 rounded-lg">
+                <MudSwitch @bind-Value="_recurring" Color="Color.Tertiary" Class="ma-0">
+                    <MudText Typo="Typo.body1"><b>Repeat every week</b></MudText>
+                </MudSwitch>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    @(_recurring
+                        ? $"Shows on every {_date?.DayOfWeek} from this week on."
+                        : "Only this week. Turn on if you work these hours every week.")
+                </MudText>
+
+                @if (IsExisting && WasRecurring && _recurring)
+                {
+                    <MudDivider Class="my-2" />
+                    <MudText Typo="Typo.body2" Class="mb-1">Apply changes to</MudText>
+                    <MudRadioGroup @bind-Value="_scope">
+                        <MudRadio Value="ChangeScope.ThisWeekOnly" Color="Color.Primary" Dense="true">Only this week</MudRadio>
+                        <MudRadio Value="ChangeScope.ThisAndFollowingWeeks" Color="Color.Primary" Dense="true">This and following weeks</MudRadio>
+                    </MudRadioGroup>
+                }
+            </MudPaper>
+
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+
+    <DialogActions>
+        @if (IsExisting)
+        {
+            <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.DeleteOutline"
+                       OnClick="Delete" Class="mr-auto">
+                Delete
+            </MudButton>
+        }
+        <MudButton Variant="Variant.Text" OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" DropShadow="false">Save</MudButton>
+    </DialogActions>
+</MudDialog>

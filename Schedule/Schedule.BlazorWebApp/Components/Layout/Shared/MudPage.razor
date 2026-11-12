@@ -1,0 +1,16 @@
+@*
+    Wrap an interactive page's content in <MudPage> so MudBlazor's theme, dialogs, popovers
+    and snackbars work on it. (The site layout is static, so these can't live there.)
+*@
+<MudThemeProvider Theme="AppTheme.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider CloseOnEscapeKey="true" BackdropClick="true" />
+<MudSnackbarProvider />
+
+<div class="mud-page">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -58,42 +58,17 @@ namespace Byui.Schedule.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "DayOverrides",
+                name: "Shifts",
                 columns: table => new
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     EmployeeId = table.Column<int>(type: "int", nullable: false),
                     Date = table.Column<DateOnly>(type: "date", nullable: false),
-                    Note = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    CreatedOn = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
-                    LastUpdatedOn = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
-                    CreatedByInumber = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    CreatedByName = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    LastUpdatedByInumber = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    LastUpdatedByName = table.Column<string>(type: "nvarchar(max)", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_DayOverrides", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_DayOverrides_Employees_EmployeeId",
-                        column: x => x.EmployeeId,
-                        principalTable: "Employees",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "DefaultShifts",
-                columns: table => new
-                {
-                    Id = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    EmployeeId = table.Column<int>(type: "int", nullable: false),
-                    DayOfWeek = table.Column<int>(type: "int", nullable: false),
                     StartTime = table.Column<TimeOnly>(type: "time", nullable: false),
                     EndTime = table.Column<TimeOnly>(type: "time", nullable: false),
+                    IsRecurring = table.Column<bool>(type: "bit", nullable: false),
+                    RepeatUntil = table.Column<DateOnly>(type: "date", nullable: true),
                     CreatedOn = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
                     LastUpdatedOn = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                     CreatedByInumber = table.Column<string>(type: "nvarchar(max)", nullable: true),
@@ -103,9 +78,9 @@ namespace Byui.Schedule.Infrastructure.Persistence.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_DefaultShifts", x => x.Id);
+                    table.PrimaryKey("PK_Shifts", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_DefaultShifts_Employees_EmployeeId",
+                        name: "FK_Shifts_Employees_EmployeeId",
                         column: x => x.EmployeeId,
                         principalTable: "Employees",
                         principalColumn: "Id",
@@ -137,47 +112,24 @@ namespace Byui.Schedule.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "DayOverrideBlocks",
+                name: "ShiftSkips",
                 columns: table => new
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    DayOverrideId = table.Column<int>(type: "int", nullable: false),
-                    StartTime = table.Column<TimeOnly>(type: "time", nullable: false),
-                    EndTime = table.Column<TimeOnly>(type: "time", nullable: false),
-                    CreatedOn = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
-                    LastUpdatedOn = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
-                    CreatedByInumber = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    CreatedByName = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    LastUpdatedByInumber = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    LastUpdatedByName = table.Column<string>(type: "nvarchar(max)", nullable: true)
+                    ShiftId = table.Column<int>(type: "int", nullable: false),
+                    Date = table.Column<DateOnly>(type: "date", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_DayOverrideBlocks", x => x.Id);
+                    table.PrimaryKey("PK_ShiftSkips", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_DayOverrideBlocks_DayOverrides_DayOverrideId",
-                        column: x => x.DayOverrideId,
-                        principalTable: "DayOverrides",
+                        name: "FK_ShiftSkips_Shifts_ShiftId",
+                        column: x => x.ShiftId,
+                        principalTable: "Shifts",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_DayOverrideBlocks_DayOverrideId",
-                table: "DayOverrideBlocks",
-                column: "DayOverrideId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_DayOverrides_EmployeeId_Date",
-                table: "DayOverrides",
-                columns: new[] { "EmployeeId", "Date" },
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_DefaultShifts_EmployeeId_DayOfWeek",
-                table: "DefaultShifts",
-                columns: new[] { "EmployeeId", "DayOfWeek" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Employees_INumber",
@@ -194,25 +146,33 @@ namespace Byui.Schedule.Infrastructure.Persistence.Migrations
                 name: "IX_Meetings_Date",
                 table: "Meetings",
                 column: "Date");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Shifts_EmployeeId_Date",
+                table: "Shifts",
+                columns: new[] { "EmployeeId", "Date" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ShiftSkips_ShiftId_Date",
+                table: "ShiftSkips",
+                columns: new[] { "ShiftId", "Date" },
+                unique: true);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "DayOverrideBlocks");
-
-            migrationBuilder.DropTable(
-                name: "DefaultShifts");
-
-            migrationBuilder.DropTable(
                 name: "MeetingAttendees");
 
             migrationBuilder.DropTable(
-                name: "DayOverrides");
+                name: "ShiftSkips");
 
             migrationBuilder.DropTable(
                 name: "Meetings");
+
+            migrationBuilder.DropTable(
+                name: "Shifts");
 
             migrationBuilder.DropTable(
                 name: "Employees");

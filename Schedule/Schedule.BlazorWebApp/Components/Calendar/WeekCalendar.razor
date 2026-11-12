@@ -1,0 +1,84 @@
+@*
+    A Monday–Sunday calendar grid, like Google/Outlook Calendar.
+    - Drag on an empty area (or click) to create a block  -> OnCreate
+    - Drag a block to move it, drag its bottom edge to resize -> OnChange
+    - Click a block -> OnItemClick
+    The dragging itself runs in WeekCalendar.razor.js so it feels smooth.
+*@
+
+<div class="wc">
+    <div class="wc-header">
+        <div class="wc-corner"></div>
+        @for (int i = 0; i < 7; i++)
+        {
+            DateOnly day = WeekStart.AddDays(i);
+            double dayHours = Items.Where(it => it.Date == day && it.Kind != CalendarItemKind.Meeting).Sum(it => it.Hours);
+            <div class="wc-dayhead @(day == Today ? "today" : "")">
+                <span class="wc-dow">@day.ToString("ddd")</span>
+                <span class="wc-date">@day.Day</span>
+                <span class="wc-dayhours">@(dayHours > 0 ? $"{dayHours:0.##} h" : "")</span>
+            </div>
+        }
+    </div>
+
+    <div class="wc-scroll" @ref="_scroll">
+        <div class="wc-content" style="height:@(TotalHeight)px">
+            <div class="wc-times">
+                @for (int h = StartHour + 1; h < EndHour; h++)
+                {
+                    <span class="wc-time" style="top:@((h - StartHour) * HourHeight)px">@FormatHour(h)</span>
+                }
+            </div>
+
+            @for (int i = 0; i < 7; i++)
+            {
+                DateOnly day = WeekStart.AddDays(i);
+                <div class="wc-day @(day == Today ? "today" : "")" data-day="@i"
+                     style="background-size: 100% @(HourHeight)px">
+                    @foreach (CalendarItem item in Items.Where(it => it.Date == day))
+                    {
+                        double top = Px(item.Start);
+                        double height = Math.Max(Px(item.End) - top, 18);
+                        bool compact = height < 44;
+                        <div class="wc-item @KindClass(item.Kind) @(compact ? "compact" : "") @(item.Editable ? "editable" : "")"
+                             style="top:@(top)px;height:@(height)px"
+                             data-key="@item.Key" data-day="@i"
+                             data-start="@Minutes(item.Start)" data-end="@Minutes(item.End)"
+                             data-editable="@(item.Editable ? "1" : "0")"
+                             title="@($"{item.Title} {FormatTime(item.Start)} – {FormatTime(item.End)}".Trim())">
+                            <div class="wc-item-title">
+                                @if (item.Kind == CalendarItemKind.RecurringShift)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Rounded.Repeat" Size="Size.Small" Class="wc-icon" />
+                                }
+                                else if (item.Kind == CalendarItemKind.Meeting)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" Class="wc-icon" />
+                                }
+                                <span>@(item.Title ?? $"{FormatTime(item.Start)} – {FormatTime(item.End)}")</span>
+                            </div>
+                            @if (!compact)
+                            {
+                                <div class="wc-item-time">
+                                    @(item.Title != null ? $"{FormatTime(item.Start)} – {FormatTime(item.End)}" : $"{item.Hours:0.##} h")
+                                </div>
+                            }
+                            @if (item.Editable)
+                            {
+                                <div class="wc-resize"></div>
+                            }
+                        </div>
+                    }
+
+                    @if (day == Today && NowMinutes is int now && now > StartHour * 60 && now < EndHour * 60)
+                    {
+                        <div class="wc-now" style="top:@((now - StartHour * 60) / 60.0 * HourHeight)px"></div>
+                    }
+                </div>
+            }
+
+            @* Empty on purpose: the drag preview is drawn in here by JavaScript *@
+            <div class="wc-overlay"></div>
+        </div>
+    </div>
+</div>

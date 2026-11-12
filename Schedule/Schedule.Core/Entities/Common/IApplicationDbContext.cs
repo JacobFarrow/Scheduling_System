@@ -11,9 +11,8 @@ namespace Byui.Schedule.Core.Entities.Common
     public interface IApplicationDbContext
     {
         DbSet<Employee> Employees { get; }
-        DbSet<DefaultShift> DefaultShifts { get; }
-        DbSet<DayOverride> DayOverrides { get; }
-        DbSet<DayOverrideBlock> DayOverrideBlocks { get; }
+        DbSet<Shift> Shifts { get; }
+        DbSet<ShiftSkip> ShiftSkips { get; }
         DbSet<Meeting> Meetings { get; }
         DbSet<MeetingAttendee> MeetingAttendees { get; }
 
