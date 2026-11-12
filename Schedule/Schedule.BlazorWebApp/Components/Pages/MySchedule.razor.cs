@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using Byui.Schedule.BlazorWebApp.Common;
 using Byui.Schedule.BlazorWebApp.Components.Calendar;
-using Byui.Schedule.BlazorWebApp.Components.Pages.Shifts;
+using Byui.Schedule.BlazorWebApp.Components.Dialogs;
 using Byui.Schedule.Core.Common;
 using Byui.Schedule.Core.Entities;
 using Byui.Schedule.Core.Services;
@@ -15,6 +15,7 @@ public partial class MySchedule : ComponentBase
 {
     [Inject] private EmployeeService EmployeeService { get; set; } = default!;
     [Inject] private ScheduleService ScheduleService { get; set; } = default!;
+    [Inject] private MeetingService MeetingService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
@@ -72,7 +73,9 @@ public partial class MySchedule : ComponentBase
         }
 
         List<ShiftOccurrence> week = await ScheduleService.GetWeekAsync(_employee.Id, _weekStart);
-        _items = week.Select(o => new CalendarItem
+        List<Meeting> meetings = await MeetingService.GetWeekAsync(_weekStart, _employee.Id);
+
+        IEnumerable<CalendarItem> shiftItems = week.Select(o => new CalendarItem
         {
             Key = $"shift-{o.ShiftId}-{o.Date:yyyyMMdd}",
             Date = o.Date,
@@ -80,8 +83,27 @@ public partial class MySchedule : ComponentBase
             End = o.EndTime,
             Kind = o.IsRecurring ? CalendarItemKind.RecurringShift : CalendarItemKind.Shift,
             Tag = o
-        }).ToList();
+        });
+
+        // Meetings you're invited to: shown alongside your hours, but you can't move them
+        IEnumerable<CalendarItem> meetingItems = meetings.Select(m => new CalendarItem
+        {
+            Key = $"meeting-{m.Id}",
+            Date = m.Date,
+            Start = m.StartTime,
+            End = m.EndTime,
+            Title = m.Title,
+            ShortTitle = "Mtg",
+            Kind = CalendarItemKind.Meeting,
+            Editable = false,
+            Tag = m
+        });
+
+        _items = shiftItems.Concat(meetingItems).ToList();
     }
+
+    /// <summary>Hours worked this week (meetings don't count towards the total).</summary>
+    private double WeekHours => _items.Where(i => i.Kind != CalendarItemKind.Meeting).Sum(i => i.Hours);
 
     // ---------- week navigation ----------
 
@@ -127,6 +149,12 @@ public partial class MySchedule : ComponentBase
 
     private async Task EditAsync(CalendarItem item)
     {
+        if (item.Tag is Meeting meeting)
+        {
+            await MeetingDetails.ShowAsync(DialogService, meeting);
+            return;
+        }
+
         if (_employee == null || item.Tag is not ShiftOccurrence occ)
         {
             return;

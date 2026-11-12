@@ -17,6 +17,19 @@ namespace Byui.Schedule.Core.Services
         public double Hours => (EndTime - StartTime).TotalHours;
     }
 
+    /// <summary>Is someone working during a given time?</summary>
+    public enum Availability
+    {
+        /// <summary>Their hours cover the whole time.</summary>
+        Working,
+
+        /// <summary>Their hours cover some of the time.</summary>
+        Partly,
+
+        /// <summary>They have no hours during that time.</summary>
+        NotScheduled
+    }
+
     /// <summary>
     /// When changing a recurring shift: just this week, or this week and every week after it?
     /// </summary>
@@ -54,6 +67,41 @@ namespace Byui.Schedule.Core.Services
         /// </summary>
         public Task<List<ShiftOccurrence>> GetTeamWeekAsync(DateOnly weekStart) =>
             GetOccurrencesAsync(_db.Shifts.Where(s => s.Employee.IsActive), weekStart);
+
+        /// <summary>
+        /// For everyone with hours on <paramref name="date"/>: are they working the whole of
+        /// <paramref name="start"/>–<paramref name="end"/>, part of it, or none of it?
+        /// People not in the result have no hours that day (treat as <see cref="Availability.NotScheduled"/>).
+        /// </summary>
+        public async Task<Dictionary<int, Availability>> GetAvailabilityAsync(DateOnly date, TimeOnly start, TimeOnly end)
+        {
+            List<ShiftOccurrence> week = await GetTeamWeekAsync(WeekStartOf(date));
+
+            return week
+                .Where(o => o.Date == date)
+                .GroupBy(o => o.EmployeeId)
+                .ToDictionary(g => g.Key, g => Covers(g.OrderBy(o => o.StartTime).ToList(), start, end));
+        }
+
+        private static Availability Covers(List<ShiftOccurrence> blocks, TimeOnly start, TimeOnly end)
+        {
+            if (!blocks.Any(b => b.StartTime < end && start < b.EndTime))
+            {
+                return Availability.NotScheduled;
+            }
+
+            // Walk forward from the start, extending through each block that continues without a gap
+            TimeOnly reached = start;
+            foreach (ShiftOccurrence b in blocks)
+            {
+                if (b.StartTime <= reached && b.EndTime > reached)
+                {
+                    reached = b.EndTime;
+                }
+            }
+
+            return reached >= end ? Availability.Working : Availability.Partly;
+        }
 
         private async Task<List<ShiftOccurrence>> GetOccurrencesAsync(IQueryable<Shift> source, DateOnly weekStart)
         {

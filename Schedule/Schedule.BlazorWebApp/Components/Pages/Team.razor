@@ -13,7 +13,14 @@
         <div>
             <MudText Typo="Typo.h4" Class="page-title">Team</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                Everyone's hours for the week, plus @(_isBoss ? "all meetings" : "the meetings you're in").
+                @if (_isBoss)
+                {
+                    <text>Everyone's hours plus all meetings. Drag on the calendar or press <b>New meeting</b> to add one.</text>
+                }
+                else
+                {
+                    <text>Everyone's hours for the week, plus the meetings you're in.</text>
+                }
             </MudText>
         </div>
         <MudToggleGroup T="TeamView" @bind-Value="_view" Color="Color.Primary" Size="Size.Small" Outlined="true">
@@ -41,9 +48,18 @@
                                aria-label="Next week" Size="Size.Small" />
                 <MudText Typo="Typo.h6" Class="week-label">@WeekLabel</MudText>
             </div>
-            <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
-                @($"{VisibleShifts.Sum(s => s.Hours):0.##} h scheduled")
-            </MudChip>
+            <div class="nav">
+                <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
+                    @($"{VisibleShifts.Sum(s => s.Hours):0.##} h scheduled")
+                </MudChip>
+                @if (_isBoss)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning" DropShadow="false"
+                               StartIcon="@Icons.Material.Rounded.GroupAdd" OnClick="NewMeetingFromButton">
+                        New meeting
+                    </MudButton>
+                }
+            </div>
         </div>
 
         @* Click a person to hide/show them *@
@@ -74,8 +90,9 @@
                           Items="CalendarItems"
                           Today="_today"
                           NowMinutes="_nowMinutes"
-                          ReadOnly="true"
+                          ReadOnly="@(!_isBoss)"
                           ShowDayTotals="false"
+                          OnCreate="NewMeetingAsync"
                           OnItemClick="ShowDetailsAsync" />
         }
         else

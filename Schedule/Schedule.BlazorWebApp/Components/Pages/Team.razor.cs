@@ -1,16 +1,15 @@
 using System.Security.Claims;
 using Byui.Schedule.BlazorWebApp.Common;
 using Byui.Schedule.BlazorWebApp.Components.Calendar;
-using Byui.Schedule.BlazorWebApp.Components.Pages.Shifts;
+using Byui.Schedule.BlazorWebApp.Components.Dialogs;
 using Byui.Schedule.Core.Common;
 using Byui.Schedule.Core.Entities;
-using Byui.Schedule.Core.Entities.Enums;
 using Byui.Schedule.Core.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
-using DetailLine = Byui.Schedule.BlazorWebApp.Components.Pages.Shifts.DetailsDialog.DetailLine;
+using DetailLine = Byui.Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine;
 
 namespace Byui.Schedule.BlazorWebApp.Components.Pages;
 
@@ -27,16 +26,10 @@ public partial class Team : ComponentBase
     [Inject] private MeetingService MeetingService { get; set; } = default!;
     [Inject] private IAuthorizationService AuthorizationService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
-
-    // One colour per person, picked by their Id so it stays the same every week
-    private static readonly string[] PersonColors =
-    [
-        "#0EA5E9", "#8B5CF6", "#10B981", "#F43F5E", "#F59E0B",
-        "#6366F1", "#14B8A6", "#EC4899", "#84CC16", "#EF4444"
-    ];
 
     private TeamView _view = TeamView.Calendar;
     private DateOnly _today;
@@ -44,6 +37,7 @@ public partial class Team : ComponentBase
     private DateOnly _weekStart;
     private bool _loading = true;
     private bool _isBoss;
+    private bool _popupOpen;
 
     private Employee? _me;
     private List<Employee> _people = [];
@@ -176,7 +170,98 @@ public partial class Team : ComponentBase
         }
     }
 
-    // ---------- details pop-ups ----------
+    // ---------- meetings (bosses) ----------
+
+    private Task NewMeetingFromButton()
+    {
+        DateOnly day = _today >= _weekStart && _today < _weekStart.AddDays(7) ? _today : _weekStart;
+        return NewMeetingAsync(new CalendarRange(day, new TimeOnly(10, 0), new TimeOnly(11, 0)));
+    }
+
+    /// <summary>Bosses drag on the calendar (or press New meeting) to create a meeting.</summary>
+    private async Task NewMeetingAsync(CalendarRange range)
+    {
+        if (!_isBoss)
+        {
+            return;
+        }
+
+        MeetingDialogResult? choice = await OpenMeetingDialogAsync(null, range);
+        if (choice?.Action != MeetingDialogAction.Save)
+        {
+            return;
+        }
+
+        Result result = await MeetingService.CreateAsync(choice.Input);
+        await AfterChangeAsync(result, "Meeting created");
+    }
+
+    private async Task EditMeetingAsync(Meeting meeting)
+    {
+        MeetingDialogResult? choice = await OpenMeetingDialogAsync(meeting, null);
+        if (choice == null)
+        {
+            return;
+        }
+
+        if (choice.Action == MeetingDialogAction.Delete)
+        {
+            bool? confirmed = await DialogService.ShowMessageBoxAsync(
+                "Delete meeting?",
+                $"\"{meeting.Title}\" will be removed from everyone's calendar.",
+                yesText: "Delete", cancelText: "Cancel");
+            if (confirmed != true)
+            {
+                return;
+            }
+
+            await AfterChangeAsync(await MeetingService.DeleteAsync(meeting.Id), "Meeting deleted");
+            return;
+        }
+
+        await AfterChangeAsync(await MeetingService.UpdateAsync(meeting.Id, choice.Input), "Meeting updated");
+    }
+
+    private async Task<MeetingDialogResult?> OpenMeetingDialogAsync(Meeting? existing, CalendarRange? range)
+    {
+        if (_popupOpen)
+        {
+            return null;
+        }
+
+        var parameters = new DialogParameters<MeetingDialog>
+        {
+            { d => d.People, _people },
+            { d => d.Existing, existing }
+        };
+        if (range != null)
+        {
+            parameters.Add(d => d.Date, range.Date);
+            parameters.Add(d => d.Start, range.Start);
+            parameters.Add(d => d.End, range.End);
+        }
+
+        _popupOpen = true;
+        try
+        {
+            IDialogReference dialog = await DialogService.ShowAsync<MeetingDialog>(null, parameters,
+                new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium });
+            DialogResult? result = await dialog.Result;
+            return result is { Canceled: false, Data: MeetingDialogResult choice } ? choice : null;
+        }
+        finally
+        {
+            _popupOpen = false;
+        }
+    }
+
+    private async Task AfterChangeAsync(Result result, string successMessage)
+    {
+        Snackbar.Add(result.Success ? successMessage : result.Error, result.Success ? Severity.Success : Severity.Error);
+        await LoadWeekAsync();
+    }
+
+    // ---------- clicking a block ----------
 
     private Task ShowDetailsAsync(CalendarItem item) => item.Tag switch
     {
@@ -185,63 +270,32 @@ public partial class Team : ComponentBase
         _ => Task.CompletedTask
     };
 
+    // Bosses get the edit dialog; everyone else gets read-only details
+    private Task ShowMeetingAsync(Meeting m) =>
+        _isBoss ? EditMeetingAsync(m) : MeetingDetails.ShowAsync(DialogService, m);
+
     private Task ShowShiftAsync(Employee person, ShiftOccurrence s)
     {
         var lines = new List<DetailLine>
         {
             new(Icons.Material.Rounded.Event, s.Date.ToString("dddd, MMMM d")),
-            new(Icons.Material.Rounded.Schedule, $"{Long(s.StartTime)} – {Long(s.EndTime)}  ({s.Hours:0.##} h)")
+            new(Icons.Material.Rounded.Schedule, $"{s.StartTime:h:mm tt} – {s.EndTime:h:mm tt}  ({s.Hours:0.##} h)")
         };
         if (s.IsRecurring)
         {
             lines.Add(new(Icons.Material.Rounded.Repeat, $"Repeats every {s.Date.DayOfWeek}"));
         }
 
-        return ShowDialogAsync(person.Name, ColorFor(person.Id), lines);
-    }
-
-    private Task ShowMeetingAsync(Meeting m)
-    {
-        var lines = new List<DetailLine>
-        {
-            new(Icons.Material.Rounded.Event, m.Date.ToString("dddd, MMMM d")),
-            new(Icons.Material.Rounded.Schedule, $"{Long(m.StartTime)} – {Long(m.EndTime)}")
-        };
-        if (!string.IsNullOrWhiteSpace(m.Location))
-        {
-            lines.Add(new(Icons.Material.Rounded.Place, m.Location));
-        }
-        if (!string.IsNullOrWhiteSpace(m.Description))
-        {
-            lines.Add(new(Icons.Material.Rounded.Notes, m.Description));
-        }
-        lines.Add(new(Icons.Material.Rounded.Groups,
-            string.Join(", ", m.Attendees.Select(a => a.Employee?.Name).Where(n => n != null).OrderBy(n => n))));
-
-        string title = m.Type == MeetingType.Event ? $"{m.Title} (event)" : m.Title;
-        return ShowDialogAsync(title, "#F59E0B", lines);
-    }
-
-    private async Task ShowDialogAsync(string title, string color, List<DetailLine> lines)
-    {
-        var parameters = new DialogParameters<DetailsDialog>
-        {
-            { d => d.Title, title },
-            { d => d.Color, color },
-            { d => d.Lines, lines }
-        };
-        await DialogService.ShowAsync<DetailsDialog>(null, parameters,
-            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        return MeetingDetails.ShowAsync(DialogService, person.Name, ColorFor(person.Id), lines);
     }
 
     // ---------- formatting ----------
 
-    private static string ColorFor(int employeeId) => PersonColors[employeeId % PersonColors.Length];
+    private static string ColorFor(int employeeId) => PersonStyle.ColorFor(employeeId);
 
-    private static string FirstName(Employee e) => e.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? e.Name;
+    private static string FirstName(Employee e) => PersonStyle.FirstName(e.Name);
 
-    private static string Initials(string name) =>
-        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+    private static string Initials(string name) => PersonStyle.Initials(name);
 
     /// <summary>Compact time range like "9a–12p" or "2:30–5p".</summary>
     private static string Range(TimeOnly start, TimeOnly end)
@@ -252,6 +306,4 @@ public partial class Team : ComponentBase
         bool sameHalf = start.Hour < 12 == end.Hour < 12;
         return $"{Short(start, !sameHalf)}–{Short(end, true)}";
     }
-
-    private static string Long(TimeOnly t) => t.ToString("h:mm tt");
 }

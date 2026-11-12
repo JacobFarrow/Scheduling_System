@@ -1,0 +1,97 @@
+@* Pop-up for bosses to create or edit a meeting/event and choose who's invited. *@
+@using Byui.Schedule.Core.Entities
+@using Byui.Schedule.Core.Entities.Enums
+@using Byui.Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsExisting ? "Edit meeting" : "New meeting")</MudText>
+    </TitleContent>
+
+    <DialogContent>
+        <div class="meeting-form">
+            <MudTextField @bind-Value="_title" Label="Title" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Placeholder="e.g. Staff meeting" AutoFocus="@(!IsExisting)" Immediate="true" />
+
+            <MudToggleGroup T="MeetingType" @bind-Value="_type" Color="Color.Warning" Size="Size.Small" Outlined="true" Class="type-toggle">
+                <MudToggleItem Value="MeetingType.Meeting">Meeting</MudToggleItem>
+                <MudToggleItem Value="MeetingType.Event">Event</MudToggleItem>
+            </MudToggleGroup>
+
+            <MudDatePicker Label="Day" @bind-Date="_date" @bind-Date:after="RefreshAvailabilityAsync"
+                           DateFormat="dddd, MMM d" Variant="Variant.Outlined" Margin="Margin.Dense"
+                           FirstDayOfWeek="DayOfWeek.Monday" />
+
+            <MudStack Row Spacing="2" AlignItems="AlignItems.Center">
+                <MudTimePicker Label="Start" @bind-Time="_start" @bind-Time:after="RefreshAvailabilityAsync"
+                               AmPm="true" MinuteSelectionStep="15" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" Color="Color.Secondary" />
+                <MudTimePicker Label="End" @bind-Time="_end" @bind-Time:after="RefreshAvailabilityAsync"
+                               AmPm="true" MinuteSelectionStep="15" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudStack>
+
+            <MudTextField @bind-Value="_location" Label="Location (optional)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Place" />
+
+            <MudTextField @bind-Value="_description" Label="Notes (optional)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Lines="2" Sizing="InputSizing.Auto" MaxLines="5" />
+
+            <div class="invite">
+                <div class="invite-head">
+                    <MudText Typo="Typo.subtitle2">Who's invited <span class="count">@_selected.Count of @People.Count</span></MudText>
+                    <div>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="SelectEveryone">Everyone</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="SelectWorking"
+                                   title="Everyone whose hours cover the whole meeting">Working then</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary" OnClick="() => _selected.Clear()">Clear</MudButton>
+                    </div>
+                </div>
+
+                <div class="people-list">
+                    @foreach (Employee person in People)
+                    {
+                        bool selected = _selected.Contains(person.Id);
+                        Availability status = _availability.GetValueOrDefault(person.Id, Availability.NotScheduled);
+                        <div class="person-row @(selected ? "selected" : "")" @onclick="() => Toggle(person.Id)">
+                            <span class="check @(selected ? "on" : "")">
+                                @if (selected)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />
+                                }
+                            </span>
+                            <span class="avatar" style="background:@PersonStyle.ColorFor(person.Id)">@PersonStyle.Initials(person.Name)</span>
+                            <span class="name">@person.Name</span>
+                            <span class="status @status.ToString().ToLowerInvariant()">
+                                @(status switch
+                                {
+                                    Availability.Working => "Working",
+                                    Availability.Partly => "Partly working",
+                                    _ => "Not scheduled"
+                                })
+                            </span>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </div>
+    </DialogContent>
+
+    <DialogActions>
+        @if (IsExisting)
+        {
+            <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.DeleteOutline"
+                       OnClick="Delete" Class="mr-auto">
+                Delete
+            </MudButton>
+        }
+        <MudButton Variant="Variant.Text" OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" DropShadow="false">
+            @(IsExisting ? "Save" : "Create")
+        </MudButton>
+    </DialogActions>
+</MudDialog>

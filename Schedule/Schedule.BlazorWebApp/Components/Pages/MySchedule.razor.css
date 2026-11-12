@@ -36,6 +36,10 @@
     background: #7c3aed;
 }
 
+.dot.meeting {
+    background: #f59e0b;
+}
+
 .my-schedule ::deep .calendar-card {
     overflow: hidden;
     border-radius: 14px;

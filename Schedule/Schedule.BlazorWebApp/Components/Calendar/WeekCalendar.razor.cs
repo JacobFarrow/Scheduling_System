@@ -135,7 +135,6 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
             endHour = EndHour,
             hourHeight = HourHeight,
             snap = SnapMinutes,
-            readOnly = ReadOnly,
             scrollToHour = ScrollToHour
         });
     }
