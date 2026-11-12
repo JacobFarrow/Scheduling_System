@@ -115,7 +115,7 @@ public partial class Team : ComponentBase
         string inumber = ClaimsHelper.ExtractInumber(user.Claims);
         if (!string.IsNullOrWhiteSpace(inumber))
         {
-            _me = await EmployeeService.GetOrCreateAsync(inumber, ClaimsHelper.ExtractName(user.Claims));
+            _me = await EmployeeService.GetOrCreateAsync(inumber, ClaimsHelper.ExtractName(user.Claims), _isBoss);
         }
 
         await LoadWeekAsync();
@@ -125,7 +125,7 @@ public partial class Team : ComponentBase
     {
         _loading = true;
 
-        List<Employee> everyone = await EmployeeService.GetActiveAsync();
+        List<Employee> everyone = await EmployeeService.GetTeamAsync();
         // You first, then everyone else by name
         _people = everyone.OrderBy(p => p.Id == _me?.Id ? 0 : 1).ThenBy(p => p.Name).ToList();
 

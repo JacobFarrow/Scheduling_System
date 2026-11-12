@@ -13,6 +13,7 @@ public class Settings : IHeaderFooterSettings, IAuthorizationSettings
     public bool AllowAnonymous { get; set; }
     public bool Impersonate { get; set; }
     public User? ImpersonatedUser { get; set; }
+    public List<User>? ImpersonatedUsers { get; set; }
 
     //All SOA Services
     //[Required] // TODO: Uncomment this line to enable validation of this property on application startup to avoid having missing properties when deploying to different environments.

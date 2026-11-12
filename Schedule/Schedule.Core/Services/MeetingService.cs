@@ -41,11 +41,18 @@ namespace Byui.Schedule.Core.Services
         public Task<List<Meeting>> GetWeekAsync(DateOnly weekStart, int? attendeeId)
         {
             weekStart = ScheduleService.WeekStartOf(weekStart);
-            DateOnly weekEnd = weekStart.AddDays(6);
+            return GetRangeAsync(weekStart, weekStart.AddDays(6), attendeeId);
+        }
 
+        /// <summary>
+        /// Meetings between <paramref name="from"/> and <paramref name="to"/> (both included), with attendees.
+        /// Pass <paramref name="attendeeId"/> to only get meetings that person was invited to.
+        /// </summary>
+        public Task<List<Meeting>> GetRangeAsync(DateOnly from, DateOnly to, int? attendeeId)
+        {
             IQueryable<Meeting> query = _db.Meetings
                 .Include(m => m.Attendees).ThenInclude(a => a.Employee)
-                .Where(m => m.Date >= weekStart && m.Date <= weekEnd);
+                .Where(m => m.Date >= from && m.Date <= to);
 
             if (attendeeId != null)
             {

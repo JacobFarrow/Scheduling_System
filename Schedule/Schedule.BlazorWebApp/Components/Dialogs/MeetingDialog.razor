@@ -38,7 +38,7 @@
 
             <div class="invite">
                 <div class="invite-head">
-                    <MudText Typo="Typo.subtitle2">Who's invited <span class="count">@_selected.Count of @People.Count</span></MudText>
+                    <MudText Typo="Typo.subtitle2">Who's invited <span class="count">@People.Count(p => _selected.Contains(p.Id)) of @People.Count</span></MudText>
                     <div>
                         <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="SelectEveryone">Everyone</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="SelectWorking"

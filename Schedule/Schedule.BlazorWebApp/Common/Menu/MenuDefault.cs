@@ -8,7 +8,9 @@ public static class MenuDefault
     public static List<MenuItem> GetDefaultMenu() =>
     [
         new() { Title = "Home", Url = "/" },
-        new() { Title = "My Schedule", Url = "my-schedule", RequiredPolicy = Security.Policies.Staff },
+        // Coworkers only: bosses don't keep a schedule
+        new() { Title = "My Schedule", Url = "my-schedule", RequiredPolicy = Security.Policies.Worker },
         new() { Title = "Team", Url = "team", RequiredPolicy = Security.Policies.Staff },
+        new() { Title = "Reports", Url = "reports", RequiredPolicy = Security.Policies.Boss },
     ];
 }

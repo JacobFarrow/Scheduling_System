@@ -22,7 +22,7 @@ public class AuthController(
 
     [HttpGet("login")]
     [AllowAnonymous]
-    public async Task<IActionResult> Login([FromQuery] string returnUrl = "")
+    public async Task<IActionResult> Login([FromQuery] string returnUrl = "", [FromQuery(Name = "as")] string? asInumber = null)
     {
         _logger.LogInformation("Login endpoint called. ReturnUrl: {ReturnUrl}", returnUrl ?? "null");
 
@@ -30,7 +30,7 @@ public class AuthController(
         {
             _logger.LogInformation("Handling impersonation login");
 
-            User user = _authorizationSettings?.ImpersonatedUser ?? new User();
+            User user = PickImpersonatedUser(asInumber);
             var claimsIdentity = new ClaimsIdentity(user.ToClaims(), CookieAuthenticationDefaults.AuthenticationScheme);
             var claimsPrincipal = new ClaimsPrincipal(claimsIdentity);
 
@@ -54,6 +54,33 @@ public class AuthController(
             _logger.LogInformation("Initiating external authentication challenge with callback URL: {CallbackUrl}", callbackUrl);
             return Challenge(authProperties);
         }
+    }
+
+    /// <summary>
+    /// Development only: sign in as a different pretend user (from ImpersonatedUsers in appsettings.Development.json),
+    /// so you can try the app as a boss or as a coworker without editing settings.
+    /// </summary>
+    [HttpGet("switch")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Switch([FromQuery(Name = "as")] string asInumber, [FromQuery] string? returnUrl = null)
+    {
+        if (!_hostEnvironment.IsDevelopment() || !_authorizationSettings.Impersonate)
+        {
+            return NotFound();
+        }
+
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return await Login(returnUrl ?? "/", asInumber);
+    }
+
+    private User PickImpersonatedUser(string? inumber)
+    {
+        List<User> users = _authorizationSettings.ImpersonatedUsers ?? [];
+
+        return users.FirstOrDefault(u => u.INumber == inumber)
+               ?? _authorizationSettings.ImpersonatedUser
+               ?? users.FirstOrDefault()
+               ?? new User();
     }
 
     [HttpPost("logout")]

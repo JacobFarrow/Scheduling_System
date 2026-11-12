@@ -22,10 +22,13 @@ public class Security
     /// </remarks>
     public static class Policies
     {
-        /// <summary>Coworkers and bosses: can see and edit their own schedule.</summary>
+        /// <summary>Coworkers and bosses: can see the Team calendar.</summary>
         public const string Staff = "Staff";
 
-        /// <summary>Bosses only: can see everyone's schedule and manage meetings.</summary>
+        /// <summary>Coworkers who aren't bosses: have their own schedule (My Schedule).</summary>
+        public const string Worker = "Worker";
+
+        /// <summary>Bosses only: manage meetings and view reports. Bosses don't have a schedule.</summary>
         public const string Boss = "Boss";
     }
 }

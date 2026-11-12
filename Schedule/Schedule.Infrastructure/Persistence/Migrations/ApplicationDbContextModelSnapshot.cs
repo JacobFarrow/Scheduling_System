@@ -47,6 +47,9 @@ namespace Byui.Schedule.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsBoss")
+                        .HasColumnType("bit");
+
                     b.Property<string>("LastUpdatedByInumber")
                         .HasColumnType("nvarchar(max)");
 

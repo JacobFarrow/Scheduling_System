@@ -34,6 +34,7 @@ public static class Configurer
         services.AddScoped<CircuitHandler, UserCircuitHandler>();
 
         services.AddScoped<ApplicationService>();
+        services.AddScoped<ReportExporter>();
         services.AddScoped<HeaderFooterService>();
         services.AddHttpClient<HeaderFooterService>();
         services.AddMemoryCache();
@@ -80,6 +81,11 @@ public static class Configurer
         services.AddAuthorizationBuilder()
             .AddPolicy(Security.Policies.Staff, policy =>
                 policy.RequireRole(Security.ApplicationRoles.Employee, Security.ApplicationRoles.Admin))
+            // If someone has both roles, being a boss wins (bosses don't keep a schedule)
+            .AddPolicy(Security.Policies.Worker, policy =>
+                policy.RequireAssertion(ctx =>
+                    ctx.User.IsInRole(Security.ApplicationRoles.Employee) &&
+                    !ctx.User.IsInRole(Security.ApplicationRoles.Admin)))
             .AddPolicy(Security.Policies.Boss, policy =>
                 policy.RequireRole(Security.ApplicationRoles.Admin));
     }

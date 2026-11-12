@@ -140,13 +140,22 @@
                             <tr>
                                 <td class="who">
                                     <span class="avatar" style="--c:@ColorFor(person.Id)">@Initials(person.Name)</span>
-                                    <span class="name">
-                                        @person.Name
-                                        @if (person.Id == _me?.Id)
-                                        {
-                                            <span class="you">You</span>
-                                        }
-                                    </span>
+                                    @if (_isBoss)
+                                    {
+                                        @* Bosses can jump to this person's history *@
+                                        <a class="name link" href="@($"reports/person/{person.Id}?week={_weekStart:yyyy-MM-dd}")"
+                                           title="See @person.Name's history">@person.Name</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="name">
+                                            @person.Name
+                                            @if (person.Id == _me?.Id)
+                                            {
+                                                <span class="you">You</span>
+                                            }
+                                        </span>
+                                    }
                                 </td>
                                 @for (int i = 0; i < 7; i++)
                                 {

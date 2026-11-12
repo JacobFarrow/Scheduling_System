@@ -1,0 +1,75 @@
+@page "/reports/person/{EmployeeId:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = Security.Policies.Boss)]
+@using Microsoft.AspNetCore.Authorization
+@using Byui.Schedule.Core.Entities
+
+<PageTitle>@(_person?.Name ?? "History") – Reports</PageTitle>
+
+<MudPage>
+<div class="history">
+    <MudButton Href="reports" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Rounded.ArrowBack"
+               Class="back">Reports</MudButton>
+
+    @if (_notFound)
+    {
+        <MudAlert Severity="Severity.Warning">That person couldn't be found.</MudAlert>
+    }
+    else
+    {
+        <div class="page-head">
+            <div class="who">
+                @if (_person != null)
+                {
+                    <span class="avatar" style="background:@PersonStyle.ColorFor(_person.Id)">@PersonStyle.Initials(_person.Name)</span>
+                }
+                <div>
+                    <MudText Typo="Typo.h4" Class="page-title">@_person?.Name</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Their hours and the meetings they were invited to, week by week.
+                        @if (_person is { IsActive: false })
+                        {
+                            <b>No longer on the team.</b>
+                        }
+                    </MudText>
+                </div>
+            </div>
+            <MudSelect T="int" Value="EmployeeId" ValueChanged="SwitchPerson" Label="Switch person"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="switch">
+                @foreach (Employee e in _staff)
+                {
+                    <MudSelectItem Value="e.Id">@e.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+
+        <MudPaper Elevation="0" Outlined="true" Class="card">
+            <div class="toolbar">
+                <div class="nav">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="GoToThisWeek"
+                               Disabled="@(_weekStart == ThisWeekStart)">This week</MudButton>
+                    <MudIconButton Icon="@Icons.Material.Rounded.ChevronLeft" OnClick="() => ChangeWeek(-1)"
+                                   aria-label="Previous week" Size="Size.Small" />
+                    <MudIconButton Icon="@Icons.Material.Rounded.ChevronRight" OnClick="() => ChangeWeek(1)"
+                                   aria-label="Next week" Size="Size.Small" />
+                    <MudText Typo="Typo.h6" Class="week-label">@WeekLabel</MudText>
+                </div>
+                <div class="nav">
+                    <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
+                        @($"{WeekHours:0.##} h worked")
+                    </MudChip>
+                    <MudChip T="string" Variant="Variant.Text" Color="Color.Warning" Icon="@Icons.Material.Rounded.Groups">
+                        @(MeetingCountLabel)
+                    </MudChip>
+                </div>
+            </div>
+
+            <WeekCalendar WeekStart="_weekStart"
+                          Items="_items"
+                          Today="_today"
+                          ReadOnly="true"
+                          OnItemClick="ShowDetailsAsync" />
+        </MudPaper>
+    }
+</div>
+</MudPage>

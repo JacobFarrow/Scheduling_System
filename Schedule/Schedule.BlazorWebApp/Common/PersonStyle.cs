@@ -8,7 +8,7 @@ public static class PersonStyle
     // One colour per person, picked by their Id so it stays the same every week and on every page
     private static readonly string[] Colors =
     [
-        "#0EA5E9", "#8B5CF6", "#10B981", "#F43F5E", "#F59E0B",
+        "#0EA5E9", "#8B5CF6", "#10B981", "#F43F5E", "#D946EF",
         "#6366F1", "#14B8A6", "#EC4899", "#84CC16", "#EF4444"
     ];
 

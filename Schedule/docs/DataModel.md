@@ -16,8 +16,8 @@ Each **entity** below is a C# class in `Schedule.Core/Entities` and a table in t
 
 | Person | Login role (from `Security.cs`) | Policy | Can do |
 |---|---|---|---|
-| Coworker | `Users.Employee` | `Staff` | See and edit **their own** hours. See meetings they're invited to. |
-| Boss | `Users.Admin` | `Staff` + `Boss` | See **everyone's** schedules. Create, edit and delete meetings/events and choose attendees. |
+| Coworker | `Users.Employee` | `Staff` + `Worker` | See and edit **their own** hours. See the team's hours and the meetings they're invited to. |
+| Boss | `Users.Admin` | `Staff` + `Boss` | **No schedule of their own.** See everyone's hours, create/edit/delete meetings, and look back with Reports (Excel download). If someone has both roles, boss wins. |
 
 ## The entities
 
@@ -31,6 +31,7 @@ Most entities inherit from `AuditableEntity`, so every row automatically records
 | INumber | string | Comes from their login. Unique. Used to match the signed-in user to their row. |
 | Name | string | Full name from their login (kept up to date each visit). |
 | IsActive | bool | Set to false when someone leaves (instead of deleting them and losing history). |
+| IsBoss | bool | Bosses don't keep a schedule: they're left off the team calendar, invite lists and reports. Kept in step with their login role (`Users.Admin`). |
 
 > The row is created automatically the first time someone opens their schedule.
 

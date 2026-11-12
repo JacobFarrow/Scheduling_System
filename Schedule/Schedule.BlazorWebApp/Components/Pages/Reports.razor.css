@@ -1,0 +1,215 @@
+.page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 0 20px;
+}
+
+.page-head ::deep .page-title {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+}
+
+/* ---------- filters ---------- */
+.reports ::deep .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    margin-bottom: 16px;
+}
+
+.reports ::deep .filter {
+    flex: 0 0 200px;
+    margin: 0;
+}
+
+.reports ::deep .filter.wide {
+    flex-basis: 260px;
+}
+
+.reports ::deep .range-label {
+    margin-left: auto;
+}
+
+/* ---------- summary tiles ---------- */
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.tile {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 18px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+}
+
+.tile-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.tile-value {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #0f172a;
+}
+
+/* ---------- cards & tables ---------- */
+.reports ::deep .card {
+    border-radius: 14px;
+    overflow: hidden;
+    margin-bottom: 16px;
+}
+
+.card-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.table-scroll {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+th {
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748b;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+tbody tr:last-child td {
+    border-bottom: none;
+}
+
+tr.clickable {
+    cursor: pointer;
+    transition: background 0.12s;
+}
+
+tr.clickable:hover {
+    background: #f8fafc;
+}
+
+.num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+th.num .wk {
+    display: block;
+    font-weight: 400;
+    font-size: 0.68rem;
+    color: #94a3b8;
+}
+
+td.zero {
+    color: #cbd5e1;
+}
+
+.total {
+    font-weight: 700;
+    background: #f8fafc;
+}
+
+tfoot td {
+    font-weight: 700;
+    border-top: 1px solid #e2e8f0;
+    border-bottom: none;
+    background: #f8fafc;
+}
+
+.who {
+    white-space: nowrap;
+    min-width: 200px;
+}
+
+.avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.avatar.small {
+    width: 24px;
+    height: 24px;
+    font-size: 0.62rem;
+    margin-right: -4px;
+    border: 2px solid #fff;
+}
+
+.name {
+    margin-left: 10px;
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+.left,
+.tag {
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+.left {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.tag {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+.invited {
+    white-space: nowrap;
+}
+
+.empty {
+    padding: 28px 16px;
+    text-align: center;
+    color: #94a3b8;
+}

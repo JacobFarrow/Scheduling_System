@@ -1,0 +1,191 @@
+@page "/reports"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = Security.Policies.Boss)]
+@using Microsoft.AspNetCore.Authorization
+@using Byui.Schedule.Core.Entities
+@using Byui.Schedule.Core.Services
+
+<PageTitle>Reports</PageTitle>
+
+<MudPage>
+<div class="reports">
+    <div class="page-head">
+        <div>
+            <MudText Typo="Typo.h4" Class="page-title">Reports</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Look back at hours worked and meetings. Click a person to see their weeks on the calendar.
+            </MudText>
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false"
+                   StartIcon="@Icons.Material.Rounded.Download" OnClick="DownloadAsync"
+                   Disabled="@(_report == null || _downloading)">
+            @(_downloading ? "Preparing…" : "Download Excel")
+        </MudButton>
+    </div>
+
+    @* ---------- filters ---------- *@
+    <MudPaper Elevation="0" Outlined="true" Class="filters">
+        <MudSelect T="RangePreset" Value="_preset" ValueChanged="PresetChangedAsync" Label="Dates"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="filter">
+            <MudSelectItem Value="RangePreset.ThisWeek">This week</MudSelectItem>
+            <MudSelectItem Value="RangePreset.LastWeek">Last week</MudSelectItem>
+            <MudSelectItem Value="RangePreset.Last4Weeks">Last 4 weeks</MudSelectItem>
+            <MudSelectItem Value="RangePreset.ThisMonth">This month</MudSelectItem>
+            <MudSelectItem Value="RangePreset.LastMonth">Last month</MudSelectItem>
+            <MudSelectItem Value="RangePreset.Custom">Custom…</MudSelectItem>
+        </MudSelect>
+
+        @if (_preset == RangePreset.Custom)
+        {
+            <MudDateRangePicker DateRange="_customRange" DateRangeChanged="CustomRangeChangedAsync" Label="From – to"
+                                Variant="Variant.Outlined" Margin="Margin.Dense" Class="filter wide"
+                                FirstDayOfWeek="DayOfWeek.Monday" DateFormat="MMM d, yyyy" />
+        }
+
+        <MudSelect T="int?" Value="_personId" ValueChanged="PersonChangedAsync" Label="Person"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="filter">
+            <MudSelectItem T="int?" Value="null">Everyone</MudSelectItem>
+            @foreach (Employee e in _staff)
+            {
+                <MudSelectItem T="int?" Value="e.Id">@e.Name@(e.IsActive ? "" : " (left)")</MudSelectItem>
+            }
+        </MudSelect>
+
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="range-label">@RangeLabel</MudText>
+    </MudPaper>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+    }
+
+    @if (_report != null)
+    {
+        @* ---------- summary tiles ---------- *@
+        <div class="tiles">
+            <div class="tile">
+                <span class="tile-label">Total hours</span>
+                <span class="tile-value">@Hours(_report.TotalHours)</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">People with hours</span>
+                <span class="tile-value">@_report.People.Count(p => p.Total > 0)</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">Average per week</span>
+                <span class="tile-value">@Hours(_report.Weeks.Count == 0 ? 0 : _report.TotalHours / _report.Weeks.Count)</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">Meetings</span>
+                <span class="tile-value">@_report.Meetings.Count</span>
+            </div>
+        </div>
+
+        @* ---------- hours table ---------- *@
+        <MudPaper Elevation="0" Outlined="true" Class="card">
+            <div class="card-head">
+                <MudText Typo="Typo.h6">Hours by week</MudText>
+            </div>
+            <div class="table-scroll">
+                <table class="hours">
+                    <thead>
+                        <tr>
+                            <th class="who">Person</th>
+                            @foreach (DateOnly week in _report.Weeks)
+                            {
+                                <th class="num" title="@($"Week of {week:MMMM d}")">
+                                    <span class="wk">Week of</span>@week.ToString("MMM d")
+                                </th>
+                            }
+                            <th class="num total">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (PersonHours row in _report.People)
+                        {
+                            <tr class="clickable" @onclick="() => OpenHistory(row.Employee.Id)" title="See @row.Employee.Name's weeks">
+                                <td class="who">
+                                    <span class="avatar" style="background:@PersonStyle.ColorFor(row.Employee.Id)">@PersonStyle.Initials(row.Employee.Name)</span>
+                                    <span class="name">@row.Employee.Name</span>
+                                    @if (!row.Employee.IsActive)
+                                    {
+                                        <span class="left">Left</span>
+                                    }
+                                </td>
+                                @foreach (DateOnly week in _report.Weeks)
+                                {
+                                    double h = row.HoursByWeek.GetValueOrDefault(week);
+                                    <td class="num @(h == 0 ? "zero" : "")">@(h == 0 ? "—" : Hours(h))</td>
+                                }
+                                <td class="num total">@Hours(row.Total)</td>
+                            </tr>
+                        }
+                        @if (_report.People.Count == 0)
+                        {
+                            <tr><td colspan="@(_report.Weeks.Count + 2)" class="empty">No one to show.</td></tr>
+                        }
+                    </tbody>
+                    @if (_report.People.Count > 1)
+                    {
+                        <tfoot>
+                            <tr>
+                                <td class="who">Total</td>
+                                @foreach (DateOnly week in _report.Weeks)
+                                {
+                                    <td class="num">@Hours(_report.People.Sum(p => p.HoursByWeek.GetValueOrDefault(week)))</td>
+                                }
+                                <td class="num total">@Hours(_report.TotalHours)</td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        </MudPaper>
+
+        @* ---------- meetings ---------- *@
+        <MudPaper Elevation="0" Outlined="true" Class="card">
+            <div class="card-head">
+                <MudText Typo="Typo.h6">Meetings</MudText>
+            </div>
+            @if (_report.Meetings.Count == 0)
+            {
+                <div class="empty">No meetings in these dates.</div>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="meetings">
+                        <thead>
+                            <tr><th>Date</th><th>Time</th><th>Title</th><th>Location</th><th>Invited</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (Meeting m in _report.Meetings)
+                            {
+                                <tr class="clickable" @onclick="() => MeetingDetails.ShowAsync(DialogService, m)">
+                                    <td class="nowrap">@m.Date.ToString("ddd, MMM d")</td>
+                                    <td class="nowrap">@($"{m.StartTime:h:mm tt} – {m.EndTime:h:mm tt}")</td>
+                                    <td>
+                                        <b>@m.Title</b>
+                                        @if (m.Type == Byui.Schedule.Core.Entities.Enums.MeetingType.Event)
+                                        {
+                                            <span class="tag">Event</span>
+                                        }
+                                    </td>
+                                    <td>@m.Location</td>
+                                    <td class="invited">
+                                        @foreach (MeetingAttendee a in m.Attendees.Where(a => a.Employee != null).OrderBy(a => a.Employee.Name))
+                                        {
+                                            <span class="avatar small" style="background:@PersonStyle.ColorFor(a.EmployeeId)"
+                                                  title="@a.Employee.Name">@PersonStyle.Initials(a.Employee.Name)</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </MudPaper>
+    }
+</div>
+</MudPage>

@@ -12,6 +12,7 @@
     <PackageReference Include="Byui.Extensions.Configuration.AzureAuthentication" Version="3.0.0" />
     <PackageReference Include="Byui.Extensions.Configuration.AzureKeyVault" Version="2.0.4" />
     <PackageReference Include="Byui.Extensions.Configuration.AzureTokenCredential" Version="1.0.5" />
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.6">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

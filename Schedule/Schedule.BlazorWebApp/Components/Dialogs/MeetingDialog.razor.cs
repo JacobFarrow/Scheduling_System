@@ -111,7 +111,7 @@ public partial class MeetingDialog : ComponentBase
         {
             _error = "End time must be after the start time.";
         }
-        else if (_selected.Count == 0)
+        else if (!People.Any(p => _selected.Contains(p.Id)))
         {
             _error = "Invite at least one person.";
         }

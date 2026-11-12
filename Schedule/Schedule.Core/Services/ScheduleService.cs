@@ -60,13 +60,28 @@ namespace Byui.Schedule.Core.Services
         /// including any recurring shifts that land in that week.
         /// </summary>
         public Task<List<ShiftOccurrence>> GetWeekAsync(int employeeId, DateOnly weekStart) =>
-            GetOccurrencesAsync(_db.Shifts.Where(s => s.EmployeeId == employeeId), weekStart);
+            GetRangeAsync(employeeId, WeekStartOf(weekStart), WeekStartOf(weekStart).AddDays(6));
 
         /// <summary>
-        /// Everyone's shifts (all active employees) in the week starting <paramref name="weekStart"/>.
+        /// Everyone's shifts (active team members, not bosses) in the week starting <paramref name="weekStart"/>.
         /// </summary>
         public Task<List<ShiftOccurrence>> GetTeamWeekAsync(DateOnly weekStart) =>
-            GetOccurrencesAsync(_db.Shifts.Where(s => s.Employee.IsActive), weekStart);
+            GetOccurrencesAsync(_db.Shifts.Where(s => s.Employee.IsActive && !s.Employee.IsBoss),
+                WeekStartOf(weekStart), WeekStartOf(weekStart).AddDays(6));
+
+        /// <summary>
+        /// Shifts between <paramref name="from"/> and <paramref name="to"/> (both included), for looking back.
+        /// Pass <paramref name="employeeId"/> for one person, or leave it empty for everyone who isn't a boss
+        /// (including people who have since left).
+        /// </summary>
+        public Task<List<ShiftOccurrence>> GetRangeAsync(int? employeeId, DateOnly from, DateOnly to)
+        {
+            IQueryable<Shift> source = employeeId != null
+                ? _db.Shifts.Where(s => s.EmployeeId == employeeId)
+                : _db.Shifts.Where(s => !s.Employee.IsBoss);
+
+            return GetOccurrencesAsync(source, from, to);
+        }
 
         /// <summary>
         /// For everyone with hours on <paramref name="date"/>: are they working the whole of
@@ -103,35 +118,46 @@ namespace Byui.Schedule.Core.Services
             return reached >= end ? Availability.Working : Availability.Partly;
         }
 
-        private async Task<List<ShiftOccurrence>> GetOccurrencesAsync(IQueryable<Shift> source, DateOnly weekStart)
+        /// <summary>
+        /// Turns stored shifts into the actual dated blocks between <paramref name="from"/> and <paramref name="to"/>:
+        /// one-offs as they are, and a copy of each recurring shift for every week it lands in.
+        /// </summary>
+        private async Task<List<ShiftOccurrence>> GetOccurrencesAsync(IQueryable<Shift> source, DateOnly from, DateOnly to)
         {
-            weekStart = WeekStartOf(weekStart);
-            DateOnly weekEnd = weekStart.AddDays(6);
-
             List<Shift> shifts = await source
                 .Include(s => s.Skips)
                 .Where(s =>
-                    // one-off shifts inside this week
-                    (!s.IsRecurring && s.Date >= weekStart && s.Date <= weekEnd) ||
-                    // recurring shifts that have started and not yet ended
-                    (s.IsRecurring && s.Date <= weekEnd && (s.RepeatUntil == null || s.RepeatUntil >= weekStart)))
+                    // one-off shifts inside the range
+                    (!s.IsRecurring && s.Date >= from && s.Date <= to) ||
+                    // recurring shifts that started before the range ends and hadn't ended before it began
+                    (s.IsRecurring && s.Date <= to && (s.RepeatUntil == null || s.RepeatUntil >= from)))
                 .ToListAsync();
 
             var result = new List<ShiftOccurrence>();
             foreach (Shift shift in shifts)
             {
-                DateOnly date = shift.IsRecurring ? SameWeekdayInWeek(shift.Date, weekStart) : shift.Date;
-
-                if (shift.IsRecurring && !RecursOn(shift, date))
+                if (!shift.IsRecurring)
                 {
+                    result.Add(ToOccurrence(shift, shift.Date));
                     continue;
                 }
 
-                result.Add(new ShiftOccurrence(shift.Id, shift.EmployeeId, date, shift.StartTime, shift.EndTime, shift.IsRecurring));
+                // Every matching weekday in the range, from the first week that touches it
+                for (DateOnly weekStart = WeekStartOf(from); weekStart <= to; weekStart = weekStart.AddDays(7))
+                {
+                    DateOnly date = SameWeekdayInWeek(shift.Date, weekStart);
+                    if (date >= from && date <= to && RecursOn(shift, date))
+                    {
+                        result.Add(ToOccurrence(shift, date));
+                    }
+                }
             }
 
             return result.OrderBy(o => o.Date).ThenBy(o => o.StartTime).ToList();
         }
+
+        private static ShiftOccurrence ToOccurrence(Shift shift, DateOnly date) =>
+            new(shift.Id, shift.EmployeeId, date, shift.StartTime, shift.EndTime, shift.IsRecurring);
 
         /// <summary>
         /// Adds a new block of hours. Set <paramref name="isRecurring"/> to repeat it every week from this date on.

@@ -25,17 +25,20 @@ public class UserAuthStateProvider(
     public override Task<AuthenticationState> GetAuthenticationStateAsync()
     {
         Settings settingsValue = _settings.Value;
-        
-        // In development with impersonation, never cache to avoid browser cache issues
-        if (_environment.IsDevelopment() && settingsValue.Impersonate && settingsValue.ImpersonatedUser != null)
-        {
-            _forceRefresh = true;
-            _cachedState = null; // Always clear cache in development impersonation
-        }
-        
+
         // Always check fresh state on first call or when forced
         if (!_forceRefresh && _cachedState != null)
         {
+            return Task.FromResult(_cachedState);
+        }
+
+        // Whoever is actually signed in (the login cookie) comes first. When impersonating this is the
+        // pretend user picked at sign-in, so switching between pretend users (auth/switch) works.
+        ClaimsPrincipal? signedIn = _httpContextAccessor.HttpContext?.User;
+        if (signedIn?.Identity?.IsAuthenticated == true)
+        {
+            _forceRefresh = false;
+            _cachedState = new AuthenticationState(signedIn);
             return Task.FromResult(_cachedState);
         }
 
@@ -43,6 +46,7 @@ public class UserAuthStateProvider(
 
         ClaimsPrincipal user;
 
+        // Nobody signed in yet: when impersonating, fall back to the default pretend user from settings
         if (settingsValue.Impersonate && settingsValue.ImpersonatedUser != null)
         {
             // Always create a new ClaimsPrincipal from impersonated user (no cache)

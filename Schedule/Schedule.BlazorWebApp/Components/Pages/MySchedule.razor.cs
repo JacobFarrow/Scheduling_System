@@ -61,7 +61,7 @@ public partial class MySchedule : ComponentBase
             return;
         }
 
-        _employee = await EmployeeService.GetOrCreateAsync(inumber, ClaimsHelper.ExtractName(user.Claims));
+        _employee = await EmployeeService.GetOrCreateAsync(inumber, ClaimsHelper.ExtractName(user.Claims), isBoss: false);
         await LoadWeekAsync();
     }
 
