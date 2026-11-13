@@ -10,6 +10,7 @@ namespace Schedule.Core.Entities.Common
     /// </summary>
     public interface IApplicationDbContext
     {
+        DbSet<Group> Groups { get; }
         DbSet<Employee> Employees { get; }
         DbSet<Shift> Shifts { get; }
         DbSet<ShiftSkip> ShiftSkips { get; }

@@ -244,7 +244,7 @@ namespace Schedule.Core.Test.Services
             Employee alex = await _test.AddEmployeeAsync("Alex");
             await _schedule.AddShiftAsync(alex.Id, Tuesday(Week1), T(9), T(12), isRecurring: true);
 
-            List<ShiftOccurrence> range = await _schedule.GetRangeAsync(alex.Id, Week1, Week3.AddDays(6));
+            List<ShiftOccurrence> range = await _schedule.GetRangeAsync(_test.Group.Id, alex.Id, Week1, Week3.AddDays(6));
 
             Assert.Equal(3, range.Count);
             Assert.Equal(9, range.Sum(o => o.Hours));
@@ -261,7 +261,7 @@ namespace Schedule.Core.Test.Services
                 await _schedule.AddShiftAsync(e.Id, Week1, T(9), T(12), isRecurring: false);
             }
 
-            ShiftOccurrence only = Assert.Single(await _schedule.GetTeamWeekAsync(Week1));
+            ShiftOccurrence only = Assert.Single(await _schedule.GetTeamWeekAsync(_test.Group.Id, Week1));
             Assert.Equal(alex.Id, only.EmployeeId);
         }
 
@@ -278,7 +278,7 @@ namespace Schedule.Core.Test.Services
             await _schedule.AddShiftAsync(part.Id, Week1, T(10, 30), T(17), isRecurring: false);
             await _schedule.AddShiftAsync(off.Id, Tuesday(Week1), T(9), T(17), isRecurring: false);
 
-            Dictionary<int, Availability> who = await _schedule.GetAvailabilityAsync(Week1, T(10), T(11));
+            Dictionary<int, Availability> who = await _schedule.GetAvailabilityAsync(_test.Group.Id, Week1, T(10), T(11));
 
             Assert.Equal(Availability.Working, who[full.Id]);
             Assert.Equal(Availability.Working, who[split.Id]);

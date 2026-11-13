@@ -11,7 +11,7 @@ using Schedule.Infrastructure.Persistence;
 namespace Schedule.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261112230123_InitialCreate")]
+    [Migration("20261113201110_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -163,6 +163,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedOn")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
@@ -190,10 +193,54 @@ namespace Schedule.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId")
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("UserId", "GroupId")
                         .IsUnique();
 
                     b.ToTable("Employees");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.Group", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("JoinCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JoinCode")
+                        .IsUnique();
+
+                    b.ToTable("Groups");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.Meeting", b =>
@@ -220,6 +267,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations
 
                     b.Property<TimeOnly>("EndTime")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("LastUpdatedById")
                         .HasColumnType("TEXT");
@@ -249,7 +299,7 @@ namespace Schedule.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Date");
+                    b.HasIndex("GroupId", "Date");
 
                     b.ToTable("Meetings");
                 });
@@ -349,6 +399,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("CurrentGroupId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("DisplayName")
                         .HasColumnType("TEXT");
@@ -459,6 +512,28 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.Employee", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Group", "Group")
+                        .WithMany("Members")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.Meeting", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Group", "Group")
+                        .WithMany("Meetings")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.MeetingAttendee", b =>
                 {
                     b.HasOne("Schedule.Core.Entities.Employee", "Employee")
@@ -505,6 +580,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.Navigation("Meetings");
 
                     b.Navigation("Shifts");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.Group", b =>
+                {
+                    b.Navigation("Meetings");
+
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.Meeting", b =>

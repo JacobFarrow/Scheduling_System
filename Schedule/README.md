@@ -1,12 +1,14 @@
 # Team Schedule
 
-A web app for a team to enter their weekly working hours, see each other's schedules, and for bosses to
-add meetings and look back at hours.
+A web app for teams to enter their weekly working hours, see each other's schedules, and for supervisors to
+add meetings and look back at hours. Several separate **groups** (teams) can use the same app; each group only
+ever sees its own people, hours, meetings and reports.
 
 - **Coworkers** enter their hours week by week on a calendar (drag to add). A block can be set to
-  repeat every week. They can see the whole team's hours and the meetings they're invited to.
-- **Bosses** don't keep a schedule. They add people, create meetings (and see who's working at that time),
-  and use **Reports** to look back at hours and meetings, with an Excel download.
+  repeat every week. They can see their group's hours and the meetings they're invited to. A coworker is in one group.
+- **Supervisors** don't keep a schedule. They add people, create meetings (and see who's working at that time),
+  and use **Reports** to look back at hours and meetings, with an Excel download. A supervisor can be in several
+  groups and switch between them from the header.
 
 Built with .NET 10, Blazor (interactive server), MudBlazor, Entity Framework Core and SQLite.
 Sign-in uses ASP.NET Core Identity (email + password, stored in the app's own database).
@@ -22,16 +24,32 @@ dotnet run --project Schedule.BlazorWebApp --launch-profile http
 Then open http://localhost:5048.
 
 In **Development** the app creates a local database file (`Schedule.BlazorWebApp/schedule-dev.db`) and fills it
-with sample accounts, hours and meetings. The sign-in page shows **"Testing on your PC: sign in as"** buttons so you
-can switch between a boss and coworkers without typing passwords. Delete the `.db` file to start fresh.
+with two sample groups (Front Desk and Library), their people, hours and meetings. Windy supervises both groups.
+The sign-in page shows **"Testing on your PC: sign in as"** buttons so you can switch between supervisors and
+coworkers without typing passwords. Delete the `.db` file to start fresh.
+
+To see what a **brand-new install** looks like (no accounts at all), use the `first-run` profile. It uses its own
+database file, adds no sample data, and wipes itself every time it starts:
+
+```bash
+dotnet run --project Schedule.BlazorWebApp --launch-profile first-run
+```
+
+Then open http://localhost:5049.
+
+Run the automated tests with:
+
+```bash
+dotnet test
+```
 
 ## Projects
 
 | Project | What's in it |
 |---|---|
-| `Schedule.Core` | The schedule data (people, shifts, meetings) and the rules (weeks, repeating hours, reports). |
+| `Schedule.Core` | The schedule data (groups, people, shifts, meetings) and the rules (weeks, repeating hours, reports, join codes). |
 | `Schedule.Infrastructure` | The database (SQLite via Entity Framework Core), sign-in account tables, and the clock. |
-| `Schedule.BlazorWebApp` | The website: pages, calendar, sign-in, People, Reports and Excel export. |
+| `Schedule.BlazorWebApp` | The website: pages, calendar, sign-in and sign-up, People, Reports and Excel export. |
 | `Schedule.Core.Test`, `Schedule.Infrastructure.Test` | Automated tests. |
 
 See [docs/DataModel.md](docs/DataModel.md) for how the data fits together.
@@ -40,9 +58,13 @@ See [docs/DataModel.md](docs/DataModel.md) for how the data fits together.
 
 1. Publish: `dotnet publish Schedule.BlazorWebApp -c Release -o publish`
 2. Copy the `publish` folder to the server and run `Schedule.BlazorWebApp` (or host it in IIS / as a service).
-3. Open the site. With no accounts yet, it asks you to **create the first boss account**.
-4. Sign in as that boss and add everyone else on the **People** page. Each person gets a temporary password
-   to pass on, and chooses their own the first time they sign in.
+3. Open the site and press **Create supervisor account**. Choose **Create a new group** and give it a name.
+   (On a brand-new install with no accounts, the site opens this page by itself.)
+4. Add your coworkers on the **People** page. Each person gets a temporary password to pass on, and chooses
+   their own the first time they sign in.
+5. Other supervisors: give them the group's **join code** (shown on the People page). They press
+   **Create supervisor account**, choose **Join a group** and type the code. Supervisors who already have an
+   account join from the group menu in the header instead.
 
 ### Settings (`Schedule.BlazorWebApp/appsettings.json`)
 
@@ -54,10 +76,13 @@ See [docs/DataModel.md](docs/DataModel.md) for how the data fits together.
 
 The database is created and updated automatically when the app starts.
 
-## Accounts and passwords
+## Accounts, groups and passwords
 
 - Passwords: at least 8 characters with at least one number.
 - 5 wrong passwords in a row locks the account for 10 minutes.
-- Forgotten password: a boss uses **Reset password** on the People page.
-- Someone leaving: a boss **disables** them. They can't sign in and drop off the team calendar, but their past
-  hours stay in Reports.
+- Forgotten password: a supervisor uses **Reset password** on the People page.
+- Join codes: anyone with a group's code can join it as a supervisor, so keep it private. **New code** on the
+  People page replaces it straight away (people already in the group stay in it).
+- Someone leaving: a supervisor **removes** them from the group. Their past hours stay in Reports. A coworker
+  who's removed can't sign in any more; a supervisor can still sign in if they're in other groups.
+- Sign-ins are re-checked every minute, so removing someone or changing their role takes effect almost straight away.

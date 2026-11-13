@@ -4,12 +4,16 @@ using Schedule.Core.Entities.Common;
 namespace Schedule.Core.Entities
 {
     /// <summary>
-    /// A person in the app. Created when a boss adds them (or during first-time setup),
-    /// together with their sign-in account.
+    /// A person in a group. A coworker has exactly one of these. A supervisor has one for each group they belong to
+    /// (all linked to the same sign-in account by <see cref="UserId"/>).
     /// </summary>
     public class Employee : AuditableEntity
     {
         public int Id { get; set; }
+
+        /// <summary>The group this person belongs to.</summary>
+        public int GroupId { get; set; }
+        public Group Group { get; set; }
 
         /// <summary>
         /// The id of their sign-in account. Used to match whoever is signed in to this row.
@@ -19,12 +23,12 @@ namespace Schedule.Core.Entities
         public string Name { get; set; }
 
         /// <summary>
-        /// Set to false when someone leaves (their account is disabled), instead of deleting them and losing history.
+        /// False when someone has left the group, instead of deleting them and losing history.
         /// </summary>
         public bool IsActive { get; set; } = true;
 
         /// <summary>
-        /// Bosses manage meetings and view reports but don't have a schedule of their own,
+        /// Supervisors manage people and meetings and view reports, but don't have a schedule of their own,
         /// so they're left off the team calendar, invite lists and reports.
         /// </summary>
         public bool IsBoss { get; set; }

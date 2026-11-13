@@ -20,6 +20,9 @@ public partial class MeetingDialog : ComponentBase
 
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
+    /// <summary>The group the meeting is in.</summary>
+    [Parameter] public int GroupId { get; set; }
+
     /// <summary>Everyone who could be invited.</summary>
     [Parameter] public List<Employee> People { get; set; } = [];
 
@@ -72,7 +75,7 @@ public partial class MeetingDialog : ComponentBase
     {
         if (_date is DateTime d && _start is TimeSpan s && _end is TimeSpan e && e > s)
         {
-            _availability = await ScheduleService.GetAvailabilityAsync(
+            _availability = await ScheduleService.GetAvailabilityAsync(GroupId,
                 DateOnly.FromDateTime(d), TimeOnly.FromTimeSpan(s), TimeOnly.FromTimeSpan(e));
         }
         else

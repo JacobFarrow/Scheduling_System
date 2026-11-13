@@ -30,6 +30,7 @@ public static class Configurer
         services.AddMudServices();
         services.AddScoped<ReportExporter>();
         services.AddScoped<AccountService>();
+        services.AddScoped<GroupContext>();
         services.AddScoped<DevDataSeeder>();
         services.AddMemoryCache();
         services.AddSingleton<SignInTicketService>();
@@ -78,6 +79,11 @@ public static class Configurer
             .AddSignInManager()
             .AddDefaultTokenProviders()
             .AddClaimsPrincipalFactory<AppUserClaimsPrincipalFactory>();
+
+        // Re-check sign-ins against the database every minute (the default is 30), so disabling someone,
+        // resetting their password or changing their role takes effect almost straight away
+        services.Configure<SecurityStampValidatorOptions>(options =>
+            options.ValidationInterval = TimeSpan.FromMinutes(1));
 
         services.ConfigureApplicationCookie(options =>
         {

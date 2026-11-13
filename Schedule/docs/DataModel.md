@@ -9,15 +9,18 @@ Each **entity** below is a C# class in `Schedule.Core/Entities` and a table in t
 |---|---|
 | Does a schedule repeat weekly? | **Per week by default.** Most people work different hours each week. Any block can optionally be switched to **"Repeat every week"**. |
 | More than one block of hours per day? | **Yes**: e.g. Mon 8–11am and 2–5pm. |
-| Who is a meeting for? | **Pick who attends**: the boss chooses the coworkers. |
-| Do schedule edits need approval? | **No**: coworkers edit freely; bosses can see everything. |
+| Who is a meeting for? | **Pick who attends**: a supervisor chooses the coworkers. |
+| Do schedule edits need approval? | **No**: coworkers edit freely; supervisors can see everything in their group. |
+| More than one team? | **Yes – separate groups.** Each group's data is private to it. Supervisors sign themselves up and create a group or join one with its code; they can be in several groups. Coworkers are in one group and are added by a supervisor. |
 
 ## Who can do what
 
+The supervisor role is called `Boss` in the code; the screens say "Supervisor".
+
 | Person | Account role (from `Security.cs`) | Policy | Can do |
 |---|---|---|---|
-| Coworker | `Employee` | `Staff` + `Worker` | See and edit **their own** hours. See the team's hours and the meetings they're invited to. |
-| Boss | `Boss` | `Staff` + `Boss` | **No schedule of their own.** Add/manage people (People page), see everyone's hours, create/edit/delete meetings, and look back with Reports (Excel download). If someone has both roles, boss wins. |
+| Coworker | `Employee` | `Staff` + `Worker` | See and edit **their own** hours. See their group's hours and the meetings they're invited to. |
+| Supervisor | `Boss` | `Staff` + `Boss` | **No schedule of their own.** Manage the group's people (People page), see everyone's hours, create/edit/delete meetings, look back with Reports (Excel download), switch between their groups. If someone has both roles, supervisor wins. |
 
 ## Accounts
 
@@ -28,26 +31,37 @@ email, hashed password, role, lockout. Our extra fields live on `AppUser`
 | Field | Notes |
 |---|---|
 | DisplayName | The person's name, shown in the header. |
-| MustChangePassword | True after a boss creates the account or resets the password – they must choose their own at next sign-in. |
+| MustChangePassword | True after a supervisor creates the account or resets the password – they must choose their own at next sign-in. |
+| CurrentGroupId | The group a supervisor is looking at right now (for supervisors in several groups). |
 
-Every account has exactly one `Employee` row (linked by `Employee.UserId`), created together on the People page
-(or on the first-run Setup page for the first boss).
+A coworker's account has one `Employee` row; a supervisor's account has one per group they're in
+(all linked by `Employee.UserId`).
 
 ## The entities
 
 Most entities inherit from `AuditableEntity`, so every row automatically records
 **who** created/changed it and **when** (`CreatedOn`, `CreatedByName`, `LastUpdatedOn`, ...).
 
-### 1. `Employee` – a person on the team
+### 0. `Group` – a team using the app
+| Field | Type | Notes |
+|---|---|---|
+| Id | int | Primary key |
+| Name | string | e.g. "Front Desk" (supervisors can rename it) |
+| JoinCode | string | e.g. "K7QF-2M9P". Unique. Supervisors type it to join; **New code** replaces it. No look-alike characters. |
+
+Every page and query is limited to the signed-in person's current group (see `GroupContext` in the web project).
+
+### 1. `Employee` – a person in a group
 | Field | Type | Notes |
 |---|---|---|
 | Id | int | Primary key (auto number) |
-| UserId | string | Their sign-in account's id. Unique. Used to match the signed-in person to their row. |
-| Name | string | Full name (edited on the People page). |
-| IsActive | bool | False when someone has left (their account is disabled) – kept instead of deleting so history stays in Reports. |
-| IsBoss | bool | Bosses don't keep a schedule: they're left off the team calendar, invite lists and reports. Kept in step with their account role. |
+| GroupId | int | The group they're in |
+| UserId | string | Their sign-in account's id. Unique together with GroupId (someone can be in a group only once). |
+| Name | string | Full name (edited on the People page; kept the same across all their groups). |
+| IsActive | bool | False when someone has been removed from the group – kept instead of deleting so history stays in Reports. |
+| IsBoss | bool | Supervisors don't keep a schedule: they're left off the team calendar, invite lists and reports. |
 
-> The row is created together with their account (People page, or first-run Setup).
+> Created together with their account (People page or supervisor sign-up), or when a supervisor joins/creates another group.
 
 ### 2. `Shift` – a block of working hours
 | Field | Type | Notes |
@@ -70,10 +84,11 @@ We record a skip for that date (and, if it was moved, add a one-off block in its
 | ShiftId | int | The repeating shift being skipped |
 | Date | DateOnly | The date it doesn't happen |
 
-### 4. `Meeting` – a meeting or event a boss adds
+### 4. `Meeting` – a meeting or event a supervisor adds
 | Field | Type | Notes |
 |---|---|---|
 | Id | int | |
+| GroupId | int | The group it belongs to. Only people in that group can be invited. |
 | Title | string | |
 | Description | string? | |
 | Location | string? | |
@@ -94,6 +109,8 @@ A "joining" table: one row per person invited to a meeting.
 
 ```mermaid
 erDiagram
+    Group ||--o{ Employee : "has members"
+    Group ||--o{ Meeting : "has"
     Employee ||--o{ Shift : "works"
     Shift ||--o{ ShiftSkip : "skipped on"
     Meeting ||--o{ MeetingAttendee : "invites"

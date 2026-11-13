@@ -1,0 +1,40 @@
+.group-btn,
+.group-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 220px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: #f1f5f9;
+    color: #334155;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.group-btn {
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.group-btn:hover {
+    border-color: #cbd5e1;
+    background: #e9eef5;
+}
+
+.group-btn-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.group-menu-head {
+    padding: 10px 16px 6px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #64748b;
+}

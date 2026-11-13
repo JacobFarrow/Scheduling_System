@@ -27,6 +27,8 @@
 
             <AuthorizeView>
                 <Authorized Context="auth">
+                    <GroupSwitcher />
+
                     <nav class="nav desktop" aria-label="Main">
                         <NavItems />
                     </nav>
@@ -45,7 +47,7 @@
                             <div class="menu-head">
                                 <div class="menu-name">@ClaimsHelper.DisplayName(auth.User)</div>
                                 <div class="menu-email">@auth.User.Identity?.Name</div>
-                                <span class="menu-role">@(auth.User.IsInRole(Security.Roles.Boss) ? "Boss" : "Coworker")</span>
+                                <span class="menu-role">@(auth.User.IsInRole(Security.Roles.Boss) ? "Supervisor" : "Coworker")</span>
                             </div>
                             <MudDivider />
                             <MudMenuItem Href="account/change-password" Icon="@Icons.Material.Rounded.Key" ForceLoad="true">

@@ -22,6 +22,7 @@ namespace Schedule.Infrastructure.Persistence
         private readonly IClock _clock;
         private readonly ICurrentUserService _currentUserService;
 
+        public DbSet<Group> Groups { get; set; }
         public DbSet<Employee> Employees { get; set; }
         public DbSet<Shift> Shifts { get; set; }
         public DbSet<ShiftSkip> ShiftSkips { get; set; }

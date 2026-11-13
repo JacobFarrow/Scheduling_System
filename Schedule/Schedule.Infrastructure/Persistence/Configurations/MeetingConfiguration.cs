@@ -13,7 +13,11 @@ namespace Schedule.Infrastructure.Persistence.Configurations
             builder.Property(m => m.Location).HasMaxLength(200);
             builder.Property(m => m.Type).HasConversion<string>().HasMaxLength(20);
 
-            builder.HasIndex(m => m.Date);
+            builder.HasOne(m => m.Group)
+                .WithMany(g => g.Meetings)
+                .HasForeignKey(m => m.GroupId);
+
+            builder.HasIndex(m => new { m.GroupId, m.Date });
         }
     }
 

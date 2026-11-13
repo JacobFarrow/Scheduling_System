@@ -9,14 +9,45 @@
         <div>
             <MudText Typo="Typo.h4" Class="page-title">People</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                Add coworkers and bosses, change roles, reset passwords, or disable someone who has left.
+                Add coworkers and supervisors, change roles, reset passwords, or remove someone who has left.
             </MudText>
         </div>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
-                   StartIcon="@Icons.Material.Rounded.PersonAdd" OnClick="AddAsync">
+                   StartIcon="@Icons.Material.Rounded.PersonAdd" OnClick="AddAsync" Disabled="@(_group == null)">
             Add person
         </MudButton>
     </div>
+
+    @if (_group != null)
+    {
+        @* The group's name and the code other supervisors use to join it *@
+        <MudPaper Elevation="0" Outlined="true" Class="group-card">
+            <div class="group-info">
+                <span class="group-mark"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
+                <div>
+                    <div class="group-label">Group</div>
+                    <div class="group-name">
+                        @_group.Name
+                        <MudIconButton Icon="@Icons.Material.Rounded.Edit" Size="Size.Small" OnClick="RenameGroupAsync"
+                                       aria-label="Rename group" />
+                    </div>
+                </div>
+            </div>
+            <div class="group-code">
+                <div>
+                    <div class="group-label">Supervisor join code</div>
+                    <div class="code">@_group.JoinCode</div>
+                    <div class="code-hint">Other supervisors enter this when they create an account, to join this group.</div>
+                </div>
+                <div class="code-actions">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Rounded.ContentCopy"
+                               OnClick="CopyCodeAsync">Copy</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Autorenew"
+                               OnClick="NewCodeAsync">New code</MudButton>
+                </div>
+            </div>
+        </MudPaper>
+    }
 
     <MudPaper Elevation="0" Outlined="true" Class="card">
         @if (_loading)
@@ -51,12 +82,12 @@
                             </td>
                             <td class="email">@p.Email</td>
                             <td>
-                                <span class="role @(p.IsBoss ? "boss" : "")">@(p.IsBoss ? "Boss" : "Coworker")</span>
+                                <span class="role @(p.IsBoss ? "boss" : "")">@(p.IsBoss ? "Supervisor" : "Coworker")</span>
                             </td>
                             <td>
                                 @if (!p.IsActive)
                                 {
-                                    <span class="status off">Disabled</span>
+                                    <span class="status off">Removed</span>
                                 }
                                 else if (p.MustChangePassword)
                                 {
@@ -77,13 +108,13 @@
                                     {
                                         @if (p.IsActive)
                                         {
-                                            <MudMenuItem Icon="@Icons.Material.Rounded.Block" IconColor="Color.Error"
-                                                         OnClick="() => SetActiveAsync(p, false)">Disable</MudMenuItem>
+                                            <MudMenuItem Icon="@Icons.Material.Rounded.PersonRemove" IconColor="Color.Error"
+                                                         OnClick="() => SetActiveAsync(p, false)">Remove from group</MudMenuItem>
                                         }
                                         else
                                         {
-                                            <MudMenuItem Icon="@Icons.Material.Rounded.CheckCircle" IconColor="Color.Success"
-                                                         OnClick="() => SetActiveAsync(p, true)">Re-enable</MudMenuItem>
+                                            <MudMenuItem Icon="@Icons.Material.Rounded.PersonAdd" IconColor="Color.Success"
+                                                         OnClick="() => SetActiveAsync(p, true)">Add back</MudMenuItem>
                                         }
                                     }
                                 </MudMenu>

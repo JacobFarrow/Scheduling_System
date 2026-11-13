@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Schedule.BlazorWebApp.Common.Identity;
 
 /// <summary>
-/// Every 30 minutes, checks that an open page's login is still valid. If a boss disables someone or
+/// Every 5 minutes, checks that an open page's login is still valid. If a boss disables someone or
 /// resets their password, that person is signed out (instead of staying signed in until they close the tab).
 /// </summary>
 internal sealed class IdentityRevalidatingAuthenticationStateProvider(
@@ -17,7 +17,7 @@ internal sealed class IdentityRevalidatingAuthenticationStateProvider(
     IOptions<IdentityOptions> options)
     : RevalidatingServerAuthenticationStateProvider(loggerFactory)
 {
-    protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(30);
+    protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(5);
 
     protected override async Task<bool> ValidateAuthenticationStateAsync(
         AuthenticationState authenticationState, CancellationToken cancellationToken)

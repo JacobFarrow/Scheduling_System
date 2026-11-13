@@ -53,19 +53,19 @@ namespace Schedule.Core.Services
         }
 
         /// <summary>
-        /// Hours and meetings between <paramref name="from"/> and <paramref name="to"/> (both included).
+        /// A group's hours and meetings between <paramref name="from"/> and <paramref name="to"/> (both included).
         /// Pass <paramref name="employeeId"/> to report on one person; leave it empty for everyone.
         /// </summary>
-        public async Task<HoursReport> GetAsync(DateOnly from, DateOnly to, int? employeeId)
+        public async Task<HoursReport> GetAsync(int groupId, DateOnly from, DateOnly to, int? employeeId)
         {
             if (to < from)
             {
                 (from, to) = (to, from);
             }
 
-            List<ShiftOccurrence> shifts = await _schedule.GetRangeAsync(employeeId, from, to);
-            List<Meeting> meetings = await _meetings.GetRangeAsync(from, to, employeeId);
-            List<Employee> staff = await _employees.GetAllStaffAsync();
+            List<ShiftOccurrence> shifts = await _schedule.GetRangeAsync(groupId, employeeId, from, to);
+            List<Meeting> meetings = await _meetings.GetRangeAsync(groupId, from, to, employeeId);
+            List<Employee> staff = await _employees.GetAllStaffAsync(groupId);
 
             var weeks = new List<DateOnly>();
             for (DateOnly w = ScheduleService.WeekStartOf(from); w <= to; w = w.AddDays(7))

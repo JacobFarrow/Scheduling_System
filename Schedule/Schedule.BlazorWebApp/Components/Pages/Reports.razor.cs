@@ -31,8 +31,9 @@ public partial class Reports : ComponentBase
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private ILogger<Reports> Logger { get; set; } = default!;
+    [Inject] private GroupContext Groups { get; set; } = default!;
 
-
+    private int _groupId;
     private DateOnly _today;
     private RangePreset _preset = RangePreset.Last4Weeks;
     private DateRange _customRange = new();
@@ -53,7 +54,8 @@ public partial class Reports : ComponentBase
     {
         _today = DateOnly.FromDateTime(Clock.Now.DateTime);
 
-        _staff = await EmployeeService.GetAllStaffAsync();
+        _groupId = (await Groups.GetAsync())?.Group.Id ?? 0;
+        _staff = await EmployeeService.GetAllStaffAsync(_groupId);
         SetRangeFromPreset();
         await LoadAsync();
     }
@@ -82,7 +84,7 @@ public partial class Reports : ComponentBase
     private async Task LoadAsync()
     {
         _loading = true;
-        _report = await ReportService.GetAsync(_from, _to, _personId);
+        _report = await ReportService.GetAsync(_groupId, _from, _to, _personId);
         _loading = false;
     }
 

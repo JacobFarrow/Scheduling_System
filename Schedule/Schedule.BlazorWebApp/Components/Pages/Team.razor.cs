@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Schedule.BlazorWebApp.Common;
+using Schedule.BlazorWebApp.Services;
 using Schedule.BlazorWebApp.Components.Calendar;
 using Schedule.BlazorWebApp.Components.Dialogs;
 using Schedule.Core.Common;
@@ -22,6 +23,7 @@ public enum TeamView
 public partial class Team : ComponentBase
 {
     [Inject] private EmployeeService EmployeeService { get; set; } = default!;
+    [Inject] private GroupContext Groups { get; set; } = default!;
     [Inject] private ScheduleService ScheduleService { get; set; } = default!;
     [Inject] private MeetingService MeetingService { get; set; } = default!;
     [Inject] private IAuthorizationService AuthorizationService { get; set; } = default!;
@@ -38,6 +40,7 @@ public partial class Team : ComponentBase
     private bool _loading = true;
     private bool _isBoss;
     private bool _popupOpen;
+    private int _groupId;
 
     private Employee? _me;
     private List<Employee> _people = [];
@@ -112,34 +115,37 @@ public partial class Team : ComponentBase
         ClaimsPrincipal user = (await AuthState).User;
         _isBoss = (await AuthorizationService.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded;
 
-        _me = await EmployeeService.GetByUserIdAsync(ClaimsHelper.UserId(user));
+        CurrentGroup? current = await Groups.GetAsync();
+        if (current == null)
+        {
+            _loading = false;
+            return; // not in any group: the page shows an empty team
+        }
+        _groupId = current.Group.Id;
+        _me = current.Me;
 
         await LoadWeekAsync();
     }
 
     private async Task LoadWeekAsync()
     {
+        if (_groupId == 0)
+        {
+            return;
+        }
+
         _loading = true;
 
-        List<Employee> everyone = await EmployeeService.GetTeamAsync();
+        List<Employee> everyone = await EmployeeService.GetTeamAsync(_groupId);
         // You first, then everyone else by name
         _people = everyone.OrderBy(p => p.Id == _me?.Id ? 0 : 1).ThenBy(p => p.Name).ToList();
 
-        _shifts = await ScheduleService.GetTeamWeekAsync(_weekStart);
+        _shifts = await ScheduleService.GetTeamWeekAsync(_groupId, _weekStart);
 
-        // Bosses see every meeting; everyone else sees only meetings they're invited to
-        if (_isBoss)
-        {
-            _meetings = await MeetingService.GetWeekAsync(_weekStart, attendeeId: null);
-        }
-        else if (_me != null)
-        {
-            _meetings = await MeetingService.GetWeekAsync(_weekStart, _me.Id);
-        }
-        else
-        {
-            _meetings = [];
-        }
+        // Supervisors see every meeting in the group; everyone else sees only meetings they're invited to
+        _meetings = _isBoss
+            ? await MeetingService.GetWeekAsync(_groupId, _weekStart, attendeeId: null)
+            : await MeetingService.GetWeekAsync(_groupId, _weekStart, _me!.Id);
 
         _loading = false;
     }
@@ -188,7 +194,7 @@ public partial class Team : ComponentBase
             return;
         }
 
-        Result result = await MeetingService.CreateAsync(choice.Input);
+        Result result = await MeetingService.CreateAsync(_groupId, choice.Input);
         await AfterChangeAsync(result, "Meeting created");
     }
 
@@ -211,11 +217,11 @@ public partial class Team : ComponentBase
                 return;
             }
 
-            await AfterChangeAsync(await MeetingService.DeleteAsync(meeting.Id), "Meeting deleted");
+            await AfterChangeAsync(await MeetingService.DeleteAsync(_groupId, meeting.Id), "Meeting deleted");
             return;
         }
 
-        await AfterChangeAsync(await MeetingService.UpdateAsync(meeting.Id, choice.Input), "Meeting updated");
+        await AfterChangeAsync(await MeetingService.UpdateAsync(_groupId, meeting.Id, choice.Input), "Meeting updated");
     }
 
     private async Task<MeetingDialogResult?> OpenMeetingDialogAsync(Meeting? existing, CalendarRange? range)
@@ -227,6 +233,7 @@ public partial class Team : ComponentBase
 
         var parameters = new DialogParameters<MeetingDialog>
         {
+            { d => d.GroupId, _groupId },
             { d => d.People, _people },
             { d => d.Existing, existing }
         };

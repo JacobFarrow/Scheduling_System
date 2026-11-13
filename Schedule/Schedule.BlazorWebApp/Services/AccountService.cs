@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Schedule.BlazorWebApp.Services;
 
-/// <summary>One row on the People page: the person plus their sign-in account.</summary>
+/// <summary>One row on the People page: someone in the group plus their sign-in account.</summary>
 public record PersonAccount(
     Employee Employee,
     string UserId,
@@ -18,14 +18,18 @@ public record PersonAccount(
     bool IsActive,
     bool MustChangePassword);
 
+/// <summary>What happened when a supervisor added someone on the People page.</summary>
+public record AddPersonResult(Result Result, string? TempPassword, bool AddedExistingSupervisor);
+
 /// <summary>
-/// Everything to do with sign-in accounts: adding people, roles, password resets and disabling accounts.
-/// Each account has a matching <see cref="Employee"/> row that holds their schedule.
+/// Everything to do with sign-in accounts and group membership: supervisor sign-up, adding people,
+/// roles, password resets and removing people from a group.
 /// </summary>
 public class AccountService(
     UserManager<AppUser> users,
     RoleManager<IdentityRole> roles,
-    EmployeeService employees)
+    EmployeeService employees,
+    GroupService groups)
 {
     /// <summary>Makes sure the Boss and Employee roles exist (run at startup).</summary>
     public async Task EnsureRolesAsync()
@@ -39,13 +43,120 @@ public class AccountService(
         }
     }
 
-    /// <summary>False until the very first account has been created (see the Setup page).</summary>
+    /// <summary>False until the very first account has been created.</summary>
     public Task<bool> AnyAccountsAsync() => users.Users.AnyAsync();
 
-    public async Task<List<PersonAccount>> GetPeopleAsync()
+    // ---------- supervisor sign-up ----------
+
+    /// <summary>
+    /// A new supervisor signs themselves up and either creates a new group (<paramref name="newGroupName"/>)
+    /// or joins an existing one with its code (<paramref name="joinCode"/>).
+    /// </summary>
+    public async Task<(Result Result, AppUser? User)> RegisterSupervisorAsync(
+        string name, string email, string password, string? newGroupName, string? joinCode)
+    {
+        name = name?.Trim() ?? "";
+        email = email?.Trim() ?? "";
+        if (await users.FindByEmailAsync(email) != null)
+        {
+            return (Result.Fail("There's already an account with that email. Sign in instead, then join or create a group from the group menu."), null);
+        }
+
+        // Check the group first, so we don't create an account that can't go anywhere
+        Group? existing = null;
+        if (string.IsNullOrWhiteSpace(newGroupName))
+        {
+            existing = await groups.FindByCodeAsync(joinCode ?? "");
+            if (existing == null)
+            {
+                return (Result.Fail("That group code wasn't found. Check it with a supervisor of that group."), null);
+            }
+        }
+
+        var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true, DisplayName = name };
+        IdentityResult created = await users.CreateAsync(user, password);
+        if (!created.Succeeded)
+        {
+            return (Result.Fail(Describe(created)), null);
+        }
+        await users.AddToRoleAsync(user, Security.Roles.Boss);
+
+        Group group = existing!;
+        if (existing == null)
+        {
+            (Result made, Group newGroup) = await groups.CreateAsync(newGroupName!);
+            if (!made.Success)
+            {
+                await users.DeleteAsync(user);
+                return (made, null);
+            }
+            group = newGroup;
+        }
+
+        await employees.CreateAsync(group.Id, user.Id, name, isBoss: true);
+        user.CurrentGroupId = group.Id;
+        await users.UpdateAsync(user);
+
+        return (Result.Ok(), user);
+    }
+
+    /// <summary>A signed-in supervisor joins another group with its code.</summary>
+    public async Task<(Result Result, Group? Group)> JoinGroupAsync(string userId, string joinCode)
+    {
+        AppUser? user = await users.FindByIdAsync(userId);
+        Group? group = await groups.FindByCodeAsync(joinCode);
+        if (user == null || group == null)
+        {
+            return (Result.Fail("That group code wasn't found. Check it with a supervisor of that group."), null);
+        }
+
+        Employee? membership = await employees.GetMembershipAsync(userId, group.Id);
+        if (membership is { IsActive: true })
+        {
+            return (Result.Fail($"You're already in {group.Name}."), null);
+        }
+
+        if (membership != null)
+        {
+            await employees.UpdateAsync(membership, isBoss: true, isActive: true);
+        }
+        else
+        {
+            await employees.CreateAsync(group.Id, userId, user.DisplayName, isBoss: true);
+        }
+
+        user.CurrentGroupId = group.Id;
+        await users.UpdateAsync(user);
+        return (Result.Ok(), group);
+    }
+
+    /// <summary>A signed-in supervisor creates another group (and becomes its supervisor).</summary>
+    public async Task<(Result Result, Group? Group)> CreateGroupAsync(string userId, string groupName)
+    {
+        AppUser? user = await users.FindByIdAsync(userId);
+        if (user == null)
+        {
+            return (Result.Fail("Your account could not be found."), null);
+        }
+
+        (Result made, Group group) = await groups.CreateAsync(groupName);
+        if (!made.Success)
+        {
+            return (made, null);
+        }
+
+        await employees.CreateAsync(group.Id, userId, user.DisplayName, isBoss: true);
+        user.CurrentGroupId = group.Id;
+        await users.UpdateAsync(user);
+        return (Result.Ok(), group);
+    }
+
+    // ---------- People page ----------
+
+    public async Task<List<PersonAccount>> GetPeopleAsync(int groupId)
     {
         Dictionary<string, AppUser> accounts = await users.Users.ToDictionaryAsync(u => u.Id);
-        List<Employee> everyone = await employees.GetEveryoneAsync();
+        List<Employee> everyone = await employees.GetEveryoneAsync(groupId);
 
         return everyone
             .Where(e => accounts.ContainsKey(e.UserId))
@@ -61,60 +172,70 @@ public class AccountService(
     }
 
     /// <summary>
-    /// Adds a person with a sign-in account. If no <paramref name="password"/> is given, a temporary one is
-    /// made up and returned so the boss can pass it on; the person then picks their own when they first sign in.
+    /// Adds someone to the group. A new account gets a temporary password to pass on (they pick their own when
+    /// they first sign in). Adding a supervisor who already has an account just adds them to this group.
     /// </summary>
-    public async Task<(Result Result, string? TempPassword)> CreatePersonAsync(
-        string name, string email, bool isBoss, string? password = null)
+    public async Task<AddPersonResult> CreatePersonAsync(int groupId, string name, string email, bool isBoss)
     {
         name = name?.Trim() ?? "";
         email = email?.Trim() ?? "";
 
         if (string.IsNullOrWhiteSpace(name))
         {
-            return (Result.Fail("Enter their name."), null);
+            return new AddPersonResult(Result.Fail("Enter their name."), null, false);
         }
         if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
         {
-            return (Result.Fail("Enter a valid email address."), null);
-        }
-        if (await users.FindByEmailAsync(email) != null)
-        {
-            return (Result.Fail("Someone already has an account with that email."), null);
+            return new AddPersonResult(Result.Fail("Enter a valid email address."), null, false);
         }
 
-        bool isTemporary = password == null;
-        string chosenPassword = password ?? GenerateTempPassword();
-
-        var user = new AppUser
+        AppUser? existing = await users.FindByEmailAsync(email);
+        if (existing != null)
         {
-            UserName = email,
-            Email = email,
-            EmailConfirmed = true,
-            DisplayName = name,
-            MustChangePassword = isTemporary
-        };
+            // Supervisors can be in several groups; coworkers only in one
+            bool existingIsSupervisor = await users.IsInRoleAsync(existing, Security.Roles.Boss);
+            if (!isBoss || !existingIsSupervisor)
+            {
+                return new AddPersonResult(Result.Fail("Someone already has an account with that email."), null, false);
+            }
 
-        IdentityResult created = await users.CreateAsync(user, chosenPassword);
-        if (!created.Succeeded)
-        {
-            return (Result.Fail(Describe(created)), null);
+            Employee? membership = await employees.GetMembershipAsync(existing.Id, groupId);
+            if (membership is { IsActive: true })
+            {
+                return new AddPersonResult(Result.Fail($"{existing.DisplayName} is already in this group."), null, false);
+            }
+            if (membership != null)
+            {
+                await employees.UpdateAsync(membership, isBoss: true, isActive: true);
+            }
+            else
+            {
+                await employees.CreateAsync(groupId, existing.Id, existing.DisplayName, isBoss: true);
+            }
+            return new AddPersonResult(Result.Ok(), null, true);
         }
 
-        await users.AddToRoleAsync(user, isBoss ? Security.Roles.Boss : Security.Roles.Employee);
-        await employees.CreateAsync(user.Id, name, isBoss);
+        (Result result, AppUser? user, string? temp) = await CreateAccountAsync(name, email, isBoss, password: null);
+        if (!result.Success)
+        {
+            return new AddPersonResult(result, null, false);
+        }
 
-        return (Result.Ok(), isTemporary ? chosenPassword : null);
+        await employees.CreateAsync(groupId, user!.Id, name, isBoss);
+        user.CurrentGroupId = groupId;
+        await users.UpdateAsync(user);
+
+        return new AddPersonResult(Result.Ok(), temp, false);
     }
 
     /// <summary>Changes someone's name, email or role.</summary>
-    public async Task<Result> UpdatePersonAsync(string userId, string name, string email, bool isBoss, string currentUserId)
+    public async Task<Result> UpdatePersonAsync(int groupId, string userId, string name, string email, bool isBoss, string currentUserId)
     {
         name = name?.Trim() ?? "";
         email = email?.Trim() ?? "";
 
         AppUser? user = await users.FindByIdAsync(userId);
-        Employee? employee = await employees.GetByUserIdAsync(userId);
+        Employee? employee = await employees.GetMembershipAsync(userId, groupId);
         if (user == null || employee == null)
         {
             return Result.Fail("That person could not be found.");
@@ -129,7 +250,13 @@ public class AccountService(
         }
         if (userId == currentUserId && !isBoss)
         {
-            return Result.Fail("You can't remove your own boss role. Ask another boss to do it.");
+            return Result.Fail("You can't remove your own supervisor role. Ask another supervisor to do it.");
+        }
+
+        bool roleChanged = employee.IsBoss != isBoss;
+        if (roleChanged && !isBoss && (await employees.GetMembershipsAsync(userId)).Count(m => m.IsActive) > 1)
+        {
+            return Result.Fail("They supervise other groups too, so they can't become a coworker. Remove them from the other groups first.");
         }
 
         if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
@@ -149,25 +276,25 @@ public class AccountService(
         {
             return Result.Fail(Describe(updated));
         }
+        await employees.RenameAsync(userId, name);
 
-        bool roleChanged = employee.IsBoss != isBoss;
         if (roleChanged)
         {
             await users.RemoveFromRolesAsync(user, Security.Roles.All);
             await users.AddToRoleAsync(user, isBoss ? Security.Roles.Boss : Security.Roles.Employee);
-            // Their next page load picks up the new role (they're asked to sign in again)
+            // Their next page load picks up the new role
             await users.UpdateSecurityStampAsync(user);
+            await employees.UpdateAsync(employee, isBoss, employee.IsActive);
         }
 
-        await employees.UpdateAsync(employee, name, isBoss, employee.IsActive);
         return Result.Ok();
     }
 
-    /// <summary>Gives the person a new temporary password (they choose their own at next sign-in).</summary>
-    public async Task<(Result Result, string? TempPassword)> ResetPasswordAsync(string userId)
+    /// <summary>Gives someone in the group a new temporary password (they choose their own at next sign-in).</summary>
+    public async Task<(Result Result, string? TempPassword)> ResetPasswordAsync(int groupId, string userId)
     {
         AppUser? user = await users.FindByIdAsync(userId);
-        if (user == null)
+        if (user == null || await employees.GetMembershipAsync(userId, groupId) == null)
         {
             return (Result.Fail("That person could not be found."), null);
         }
@@ -189,24 +316,27 @@ public class AccountService(
     }
 
     /// <summary>
-    /// Disables (they can't sign in, and are taken off the team) or re-enables someone.
-    /// Their past hours are kept for reports.
+    /// Removes someone from the group (or brings them back). Their past hours stay in Reports.
+    /// If they're not left in any group, their account can't sign in any more.
     /// </summary>
-    public async Task<Result> SetActiveAsync(string userId, bool active, string currentUserId)
+    public async Task<Result> SetActiveAsync(int groupId, string userId, bool active, string currentUserId)
     {
         if (userId == currentUserId && !active)
         {
-            return Result.Fail("You can't disable your own account.");
+            return Result.Fail("You can't remove yourself.");
         }
 
         AppUser? user = await users.FindByIdAsync(userId);
-        Employee? employee = await employees.GetByUserIdAsync(userId);
+        Employee? employee = await employees.GetMembershipAsync(userId, groupId);
         if (user == null || employee == null)
         {
             return Result.Fail("That person could not be found.");
         }
 
-        if (active)
+        await employees.UpdateAsync(employee, employee.IsBoss, active);
+
+        bool inAnyGroup = (await employees.GetMembershipsAsync(userId)).Any(m => m.IsActive);
+        if (inAnyGroup)
         {
             await users.SetLockoutEndDateAsync(user, null);
             await users.ResetAccessFailedCountAsync(user);
@@ -215,12 +345,39 @@ public class AccountService(
         {
             await users.SetLockoutEnabledAsync(user, true);
             await users.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
-            // Signs them out of any open pages
-            await users.UpdateSecurityStampAsync(user);
         }
 
-        await employees.UpdateAsync(employee, employee.Name, employee.IsBoss, active);
+        // Signs them out of open pages so the change takes effect straight away
+        await users.UpdateSecurityStampAsync(user);
         return Result.Ok();
+    }
+
+    // ---------- helpers ----------
+
+    /// <summary>Creates a sign-in account. With no password, makes a temporary one (returned) that must be changed.</summary>
+    public async Task<(Result Result, AppUser? User, string? TempPassword)> CreateAccountAsync(
+        string name, string email, bool isBoss, string? password)
+    {
+        bool isTemporary = password == null;
+        string chosen = password ?? GenerateTempPassword();
+
+        var user = new AppUser
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            DisplayName = name,
+            MustChangePassword = isTemporary
+        };
+
+        IdentityResult created = await users.CreateAsync(user, chosen);
+        if (!created.Succeeded)
+        {
+            return (Result.Fail(Describe(created)), null, null);
+        }
+
+        await users.AddToRoleAsync(user, isBoss ? Security.Roles.Boss : Security.Roles.Employee);
+        return (Result.Ok(), user, isTemporary ? chosen : null);
     }
 
     /// <summary>
@@ -229,9 +386,7 @@ public class AccountService(
     /// </summary>
     public static string GenerateTempPassword()
     {
-        const string letters = "abcdefghjkmnpqrstuvwxyz";
-        const string digits = "23456789";
-        const string all = letters + digits;
+        const string all = "abcdefghjkmnpqrstuvwxyz23456789";
 
         string s;
         do

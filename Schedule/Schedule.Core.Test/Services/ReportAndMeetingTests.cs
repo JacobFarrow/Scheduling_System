@@ -47,7 +47,7 @@ namespace Schedule.Core.Test.Services
             await _schedule.AddShiftAsync(alex.Id, Week2.AddDays(2), T(13), T(17), isRecurring: false); // +4 h in week 2
             await _schedule.AddShiftAsync(sam.Id, Week2, T(8), T(10), isRecurring: false);   // 2 h in week 2
 
-            HoursReport report = await _reports.GetAsync(Week1, Week2.AddDays(6), employeeId: null);
+            HoursReport report = await _reports.GetAsync(_test.Group.Id, Week1, Week2.AddDays(6), employeeId: null);
 
             Assert.Equal(new[] { Week1, Week2 }, report.Weeks);
             PersonHours alexRow = report.People.Single(p => p.Employee.Id == alex.Id);
@@ -65,7 +65,7 @@ namespace Schedule.Core.Test.Services
             await _test.AddEmployeeAsync("Gone, no hours", isActive: false);
             await _schedule.AddShiftAsync(gone.Id, Week1, T(9), T(12), isRecurring: false);
 
-            HoursReport report = await _reports.GetAsync(Week1, Week1.AddDays(6), employeeId: null);
+            HoursReport report = await _reports.GetAsync(_test.Group.Id, Week1, Week1.AddDays(6), employeeId: null);
 
             Assert.Equal(new[] { "Gone" }, report.People.Select(p => p.Employee.Name));
         }
@@ -78,7 +78,7 @@ namespace Schedule.Core.Test.Services
             await _schedule.AddShiftAsync(alex.Id, Week1.AddDays(4), T(9), T(12), isRecurring: false); // Friday
 
             // Only Wednesday to Sunday
-            HoursReport report = await _reports.GetAsync(Week1.AddDays(2), Week1.AddDays(6), employeeId: null);
+            HoursReport report = await _reports.GetAsync(_test.Group.Id, Week1.AddDays(2), Week1.AddDays(6), employeeId: null);
 
             Assert.Equal(3, report.TotalHours);
         }
@@ -90,12 +90,12 @@ namespace Schedule.Core.Test.Services
         {
             Employee alex = await _test.AddEmployeeAsync("Alex");
             Employee sam = await _test.AddEmployeeAsync("Sam");
-            await _meetings.CreateAsync(Meeting("Everyone", Week1, alex.Id, sam.Id));
-            await _meetings.CreateAsync(Meeting("Just Alex", Week1.AddDays(1), alex.Id));
+            await _meetings.CreateAsync(_test.Group.Id, Meeting("Everyone", Week1, alex.Id, sam.Id));
+            await _meetings.CreateAsync(_test.Group.Id, Meeting("Just Alex", Week1.AddDays(1), alex.Id));
 
-            Assert.Equal(2, (await _meetings.GetWeekAsync(Week1, alex.Id)).Count);
-            Assert.Equal("Everyone", Assert.Single(await _meetings.GetWeekAsync(Week1, sam.Id)).Title);
-            Assert.Equal(2, (await _meetings.GetWeekAsync(Week1, attendeeId: null)).Count); // bosses see all
+            Assert.Equal(2, (await _meetings.GetWeekAsync(_test.Group.Id, Week1, alex.Id)).Count);
+            Assert.Equal("Everyone", Assert.Single(await _meetings.GetWeekAsync(_test.Group.Id, Week1, sam.Id)).Title);
+            Assert.Equal(2, (await _meetings.GetWeekAsync(_test.Group.Id, Week1, attendeeId: null)).Count); // bosses see all
         }
 
         [Fact]
@@ -103,9 +103,9 @@ namespace Schedule.Core.Test.Services
         {
             Employee alex = await _test.AddEmployeeAsync("Alex");
 
-            Assert.False((await _meetings.CreateAsync(Meeting("", Week1, alex.Id))).Success);
-            Assert.False((await _meetings.CreateAsync(Meeting("No one", Week1))).Success);
-            Assert.False((await _meetings.CreateAsync(
+            Assert.False((await _meetings.CreateAsync(_test.Group.Id, Meeting("", Week1, alex.Id))).Success);
+            Assert.False((await _meetings.CreateAsync(_test.Group.Id, Meeting("No one", Week1))).Success);
+            Assert.False((await _meetings.CreateAsync(_test.Group.Id, 
                 new MeetingInput("Backwards", "", "", MeetingType.Meeting, Week1, T(11), T(10), new[] { alex.Id }))).Success);
         }
 
@@ -115,13 +115,13 @@ namespace Schedule.Core.Test.Services
             Employee alex = await _test.AddEmployeeAsync("Alex");
             Employee sam = await _test.AddEmployeeAsync("Sam");
             Employee priya = await _test.AddEmployeeAsync("Priya");
-            await _meetings.CreateAsync(Meeting("Check-in", Week1, alex.Id, priya.Id));
-            Meeting meeting = Assert.Single(await _meetings.GetWeekAsync(Week1, null));
+            await _meetings.CreateAsync(_test.Group.Id, Meeting("Check-in", Week1, alex.Id, priya.Id));
+            Meeting meeting = Assert.Single(await _meetings.GetWeekAsync(_test.Group.Id, Week1, null));
 
-            Result result = await _meetings.UpdateAsync(meeting.Id, Meeting("Check-in", Week1, sam.Id, priya.Id));
+            Result result = await _meetings.UpdateAsync(_test.Group.Id, meeting.Id, Meeting("Check-in", Week1, sam.Id, priya.Id));
 
             Assert.True(result.Success);
-            Meeting updated = Assert.Single(await _meetings.GetWeekAsync(Week1, null));
+            Meeting updated = Assert.Single(await _meetings.GetWeekAsync(_test.Group.Id, Week1, null));
             Assert.Equal(new[] { priya.Id, sam.Id }.OrderBy(i => i), updated.Attendees.Select(a => a.EmployeeId).OrderBy(i => i));
         }
 
@@ -129,12 +129,12 @@ namespace Schedule.Core.Test.Services
         public async Task Deleting_a_meeting_also_removes_its_invite_list()
         {
             Employee alex = await _test.AddEmployeeAsync("Alex");
-            await _meetings.CreateAsync(Meeting("Check-in", Week1, alex.Id));
-            Meeting meeting = Assert.Single(await _meetings.GetWeekAsync(Week1, null));
+            await _meetings.CreateAsync(_test.Group.Id, Meeting("Check-in", Week1, alex.Id));
+            Meeting meeting = Assert.Single(await _meetings.GetWeekAsync(_test.Group.Id, Week1, null));
 
-            await _meetings.DeleteAsync(meeting.Id);
+            await _meetings.DeleteAsync(_test.Group.Id, meeting.Id);
 
-            Assert.Empty(await _meetings.GetWeekAsync(Week1, null));
+            Assert.Empty(await _meetings.GetWeekAsync(_test.Group.Id, Week1, null));
             Assert.Empty(_test.Db.MeetingAttendees);
         }
     }

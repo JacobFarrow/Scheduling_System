@@ -15,5 +15,11 @@ namespace Schedule.Infrastructure.Identity
         /// their own password the next time they sign in.
         /// </summary>
         public bool MustChangePassword { get; set; }
+
+        /// <summary>
+        /// The group the person is looking at right now. Only matters for supervisors in more than one group
+        /// (they switch with the group menu in the header).
+        /// </summary>
+        public int? CurrentGroupId { get; set; }
     }
 }

@@ -1,0 +1,114 @@
+@* Shows which group you're in. Supervisors can switch groups, join another group, or create a new one. *@
+@using Schedule.Core.Entities
+@inject GroupContext Groups
+@inject AccountService Accounts
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+@if (_current != null)
+{
+    <AuthorizeView Policy="@Security.Policies.Boss">
+        <Authorized>
+            <MudMenu AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true">
+                <ActivatorContent Context="menu">
+                    <button class="group-btn" @onclick="menu.OpenAsync" aria-label="Switch group">
+                        <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" />
+                        <span class="group-btn-name">@_current.Group.Name</span>
+                        <MudIcon Icon="@Icons.Material.Rounded.UnfoldMore" Size="Size.Small" />
+                    </button>
+                </ActivatorContent>
+                <ChildContent>
+                    <div class="group-menu-head">Your groups</div>
+                    @foreach (Group g in _current.MyGroups)
+                    {
+                        bool isCurrent = g.Id == _current.Group.Id;
+                        <MudMenuItem OnClick="() => SwitchAsync(g.Id)" Disabled="isCurrent"
+                                     Icon="@(isCurrent ? Icons.Material.Rounded.Check : Icons.Material.Rounded.SwapHoriz)"
+                                     IconColor="@(isCurrent ? Color.Primary : Color.Default)">
+                            @g.Name
+                        </MudMenuItem>
+                    }
+                    <MudDivider />
+                    <MudMenuItem Icon="@Icons.Material.Rounded.GroupAdd" OnClick="JoinAsync">Join another group</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Rounded.AddCircleOutline" OnClick="CreateAsync">Create a new group</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Rounded.Key" Href="people">See this group's code</MudMenuItem>
+                </ChildContent>
+            </MudMenu>
+        </Authorized>
+        <NotAuthorized>
+            <span class="group-chip">
+                <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" />
+                @_current.Group.Name
+            </span>
+        </NotAuthorized>
+    </AuthorizeView>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private CurrentGroup? _current;
+
+    protected override async Task OnInitializedAsync() => _current = await Groups.GetAsync();
+
+    private async Task SwitchAsync(int groupId)
+    {
+        if (await Groups.SwitchAsync(groupId))
+        {
+            // Reload so every part of the page shows the newly chosen group
+            Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+        }
+    }
+
+    private async Task JoinAsync()
+    {
+        string? code = await PromptAsync("Join another group", "Group code", "e.g. K7QF-2M9P", "Join",
+            "Ask a supervisor of that group for its code. They'll find it on their People page.");
+        if (code == null)
+        {
+            return;
+        }
+
+        var (result, group) = await Accounts.JoinGroupAsync(ClaimsHelper.UserId((await AuthState).User), code);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Error);
+            return;
+        }
+        Navigation.NavigateTo("team", forceLoad: true);
+    }
+
+    private async Task CreateAsync()
+    {
+        string? name = await PromptAsync("Create a new group", "Group name", "e.g. Front Desk", "Create group",
+            "You'll be its supervisor. Then add your coworkers from the People page.");
+        if (name == null)
+        {
+            return;
+        }
+
+        var (result, group) = await Accounts.CreateGroupAsync(ClaimsHelper.UserId((await AuthState).User), name);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Error);
+            return;
+        }
+        Navigation.NavigateTo("people", forceLoad: true);
+    }
+
+    private async Task<string?> PromptAsync(string title, string label, string placeholder, string confirm, string message)
+    {
+        var parameters = new DialogParameters<TextPromptDialog>
+        {
+            { d => d.Title, title },
+            { d => d.Label, label },
+            { d => d.Placeholder, placeholder },
+            { d => d.ConfirmText, confirm },
+            { d => d.Message, message }
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<TextPromptDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        return await dialog.Result is { Canceled: false, Data: string value } ? value : null;
+    }
+}

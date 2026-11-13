@@ -6,6 +6,12 @@
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "Schedule.BlazorWebApp", "--launch-profile", "http"],
       "port": 5048
+    },
+    {
+      "name": "Schedule (first run)",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "Schedule.BlazorWebApp", "--launch-profile", "first-run"],
+      "port": 5049
     }
   ]
 }

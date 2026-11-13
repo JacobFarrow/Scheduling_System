@@ -1,0 +1,59 @@
+@* A small pop-up that asks for one piece of text (e.g. a group name or a join code). *@
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2" Class="pt-1">
+            @if (!string.IsNullOrWhiteSpace(Message))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@Message</MudText>
+            }
+            <MudTextField @bind-Value="_value" Label="@Label" Placeholder="@Placeholder" Variant="Variant.Outlined"
+                          AutoFocus="true" Immediate="true" OnKeyDown="KeyDown" />
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Confirm">@ConfirmText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string ConfirmText { get; set; } = "OK";
+
+    private string _value = "";
+    private string? _error;
+
+    protected override void OnInitialized() => _value = Value;
+
+    private void KeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            Confirm();
+        }
+    }
+
+    private void Confirm()
+    {
+        if (string.IsNullOrWhiteSpace(_value))
+        {
+            _error = $"Enter the {Label.ToLowerInvariant()}.";
+            return;
+        }
+        MudDialog.Close(DialogResult.Ok(_value.Trim()));
+    }
+}

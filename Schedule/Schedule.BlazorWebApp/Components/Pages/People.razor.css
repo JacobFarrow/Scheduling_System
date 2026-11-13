@@ -134,3 +134,74 @@ tr.inactive .avatar {
     width: 56px;
     text-align: right;
 }
+
+/* ---------- group card ---------- */
+.people-page ::deep .group-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 32px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    border-radius: 14px;
+}
+
+.group-info {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.group-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: #e6f1fa;
+    color: #006eb6;
+}
+
+.group-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.group-name {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.group-code {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+}
+
+.code {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #006eb6;
+}
+
+.code-hint {
+    font-size: 0.78rem;
+    color: #64748b;
+    max-width: 300px;
+}
+
+.code-actions {
+    display: flex;
+    gap: 6px;
+}

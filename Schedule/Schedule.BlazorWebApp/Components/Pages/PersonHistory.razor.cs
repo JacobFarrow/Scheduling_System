@@ -1,4 +1,5 @@
 using Schedule.BlazorWebApp.Common;
+using Schedule.BlazorWebApp.Services;
 using Schedule.BlazorWebApp.Components.Calendar;
 using Schedule.BlazorWebApp.Components.Dialogs;
 using Schedule.Core.Common;
@@ -21,8 +22,11 @@ public partial class PersonHistory : ComponentBase
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
+    [Inject] private GroupContext Groups { get; set; } = default!;
 
     [Parameter] public int EmployeeId { get; set; }
+
+    private int _groupId;
 
     /// <summary>Which week to start on, e.g. ?week=2026-11-02</summary>
     [SupplyParameterFromQuery(Name = "week")] public string? Week { get; set; }
@@ -61,7 +65,8 @@ public partial class PersonHistory : ComponentBase
     protected override async Task OnInitializedAsync()
     {
         _today = DateOnly.FromDateTime(Clock.Now.DateTime);
-        _staff = await EmployeeService.GetAllStaffAsync();
+        _groupId = (await Groups.GetAsync())?.Group.Id ?? 0;
+        _staff = await EmployeeService.GetAllStaffAsync(_groupId);
     }
 
     // Runs on first load and whenever the person or ?week= in the address changes
@@ -69,7 +74,8 @@ public partial class PersonHistory : ComponentBase
     {
         _weekStart = DateOnly.TryParse(Week, out DateOnly w) ? ScheduleService.WeekStartOf(w) : ThisWeekStart;
 
-        _person = await EmployeeService.GetAsync(EmployeeId);
+        // Only people in your current group (someone from another group counts as "not found")
+        _person = await EmployeeService.GetAsync(_groupId, EmployeeId);
         _notFound = _person == null || _person.IsBoss;
         if (!_notFound)
         {
@@ -80,7 +86,7 @@ public partial class PersonHistory : ComponentBase
     private async Task LoadWeekAsync()
     {
         List<ShiftOccurrence> shifts = await ScheduleService.GetWeekAsync(EmployeeId, _weekStart);
-        List<Meeting> meetings = await MeetingService.GetWeekAsync(_weekStart, EmployeeId);
+        List<Meeting> meetings = await MeetingService.GetWeekAsync(_groupId, _weekStart, EmployeeId);
         string color = PersonStyle.ColorFor(EmployeeId);
 
         _items = shifts.Select(s => new CalendarItem

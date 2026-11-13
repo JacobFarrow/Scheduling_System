@@ -47,9 +47,23 @@
     </MudStack>
 </EditForm>
 
-<MudText Typo="Typo.body2" Color="Color.Secondary" Align="Align.Center" Class="mt-5">
-    Forgot your password? Ask one of the bosses to reset it.
-</MudText>
+<div class="auth-divider"><span>New here?</span></div>
+
+<MudButton Href="account/register" Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Large"
+           FullWidth="true" StartIcon="@Icons.Material.Rounded.AdminPanelSettings">
+    Create supervisor account
+</MudButton>
+
+<div class="auth-help">
+    <div>
+        <MudIcon Icon="@Icons.Material.Rounded.Person" Size="Size.Small" />
+        <span><b>Coworker?</b> You don't need to sign up. Your supervisor adds you and gives you a temporary password.</span>
+    </div>
+    <div>
+        <MudIcon Icon="@Icons.Material.Rounded.LockReset" Size="Size.Small" />
+        <span><b>Forgot your password?</b> Ask a supervisor to reset it.</span>
+    </div>
+</div>
 
 @if (Env.IsDevelopment() && _devAccounts.Count > 0)
 {
@@ -60,10 +74,13 @@
             {
                 <a class="dev-user" data-enhance-nav="false"
                    href="@($"account/dev-login?email={Uri.EscapeDataString(a.Email)}&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}")">
-                    @a.Name <span class="dev-role @(a.IsBoss ? "boss" : "")">@(a.IsBoss ? "Boss" : "Coworker")</span>
+                    @a.Name <span class="dev-role @(a.IsBoss ? "boss" : "")">@(a.IsBoss ? "Supervisor" : "Coworker")</span>
                 </a>
             }
         </div>
+        <p class="dev-note">
+            To try a brand-new install with no accounts at all, run the <b>first-run</b> launch profile.
+        </p>
     </div>
 }
 
@@ -84,6 +101,8 @@
 
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     private readonly LoginInput _input = new();
     private bool _showPassword;
     private bool _busy;
@@ -94,10 +113,17 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // Brand-new install with no accounts yet: go and create the first boss account
+        // Brand-new install with no accounts yet: go straight to supervisor sign-up
         if (!await UserManager.Users.AnyAsync())
         {
-            Navigation.NavigateTo("account/setup");
+            Navigation.NavigateTo("account/register");
+            return;
+        }
+
+        // Already signed in: no need to sign in again
+        if ((await AuthState).User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo(SafeReturnUrl);
             return;
         }
 
@@ -139,7 +165,7 @@
         }
 
         _error = result.IsLockedOut
-            ? "This account is locked. If you typed the wrong password too many times, wait 10 minutes and try again. Otherwise, ask one of the bosses."
+            ? "This account is locked. If you typed the wrong password too many times, wait 10 minutes and try again. Otherwise, ask one of your supervisors."
             : "That email and password don't match. Please try again.";
         _busy = false;
     }

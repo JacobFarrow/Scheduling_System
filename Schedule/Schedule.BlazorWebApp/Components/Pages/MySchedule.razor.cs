@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Schedule.BlazorWebApp.Common;
+using Schedule.BlazorWebApp.Services;
 using Schedule.BlazorWebApp.Components.Calendar;
 using Schedule.BlazorWebApp.Components.Dialogs;
 using Schedule.Core.Common;
@@ -13,7 +14,7 @@ namespace Schedule.BlazorWebApp.Components.Pages;
 
 public partial class MySchedule : ComponentBase
 {
-    [Inject] private EmployeeService EmployeeService { get; set; } = default!;
+    [Inject] private GroupContext Groups { get; set; } = default!;
     [Inject] private ScheduleService ScheduleService { get; set; } = default!;
     [Inject] private MeetingService MeetingService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
@@ -53,11 +54,11 @@ public partial class MySchedule : ComponentBase
         _nowMinutes = now.Hour * 60 + now.Minute;
         _weekStart = ThisWeekStart;
 
-        ClaimsPrincipal user = (await AuthState).User;
-        _employee = await EmployeeService.GetByUserIdAsync(ClaimsHelper.UserId(user));
+        // Coworkers are in exactly one group; this is them in it
+        _employee = (await Groups.GetAsync())?.Me;
         if (_employee == null)
         {
-            _loadError = "Your account isn't linked to a schedule. Ask one of the bosses to check it on the People page.";
+            _loadError = "Your account isn't in a group. Ask one of your supervisors to check it on the People page.";
             return;
         }
 
@@ -72,7 +73,7 @@ public partial class MySchedule : ComponentBase
         }
 
         List<ShiftOccurrence> week = await ScheduleService.GetWeekAsync(_employee.Id, _weekStart);
-        List<Meeting> meetings = await MeetingService.GetWeekAsync(_weekStart, _employee.Id);
+        List<Meeting> meetings = await MeetingService.GetWeekAsync(_employee.GroupId, _weekStart, _employee.Id);
 
         IEnumerable<CalendarItem> shiftItems = week.Select(o => new CalendarItem
         {

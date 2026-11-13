@@ -11,6 +11,7 @@ namespace Schedule.Core
             services.AddScoped<ScheduleService>();
             services.AddScoped<MeetingService>();
             services.AddScoped<ReportService>();
+            services.AddScoped<GroupService>();
 
             return services;
         }
