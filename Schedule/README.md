@@ -23,19 +23,23 @@ dotnet run --project Schedule.BlazorWebApp --launch-profile http
 
 Then open http://localhost:5048.
 
-In **Development** the app creates a local database file (`Schedule.BlazorWebApp/schedule-dev.db`) and fills it
-with two sample groups (Front Desk and Library), their people, hours and meetings. Windy supervises both groups.
-The sign-in page shows **"Testing on your PC: sign in as"** buttons so you can switch between supervisors and
-coworkers without typing passwords. Delete the `.db` file to start fresh.
+The app creates an empty local database file (`Schedule.BlazorWebApp/schedule-local.db`). With no accounts yet,
+the sign-in page goes straight to **Create supervisor account**. Delete the `.db` file to start fresh.
 
-To see what a **brand-new install** looks like (no accounts at all), use the `first-run` profile. It uses its own
-database file, adds no sample data, and wipes itself every time it starts:
+## Branches
+
+- **`main`**: the real app, with no test accounts or sample data. This is what gets hosted.
+- **`testing`**: the same app plus testing helpers: sample groups and people, the **"Testing on your PC: sign in as"**
+  buttons, and a `first-run` launch profile that wipes its database on every start.
+
+Build new features on `testing`, then bring them into `main`:
 
 ```bash
-dotnet run --project Schedule.BlazorWebApp --launch-profile first-run
+git switch main
+git merge testing
 ```
 
-Then open http://localhost:5049.
+If the merge brings back any testing helpers (or reports a conflict in those files), keep `main`'s version without them.
 
 Run the automated tests with:
 

@@ -8,7 +8,6 @@
 @inject UserManager<AppUser> UserManager
 @inject SignInTicketService Tickets
 @inject NavigationManager Navigation
-@inject IHostEnvironment Env
 
 <PageTitle>Sign in</PageTitle>
 
@@ -65,28 +64,8 @@
     </div>
 </div>
 
-@if (Env.IsDevelopment() && _devAccounts.Count > 0)
-{
-    <div class="dev-box">
-        <p class="dev-title">Testing on your PC: sign in as</p>
-        <div class="dev-users">
-            @foreach (DevAccount a in _devAccounts)
-            {
-                <a class="dev-user" data-enhance-nav="false"
-                   href="@($"account/dev-login?email={Uri.EscapeDataString(a.Email)}&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}")">
-                    @a.Name <span class="dev-role @(a.IsBoss ? "boss" : "")">@(a.IsBoss ? "Supervisor" : "Coworker")</span>
-                </a>
-            }
-        </div>
-        <p class="dev-note">
-            To try a brand-new install with no accounts at all, run the <b>first-run</b> launch profile.
-        </p>
-    </div>
-}
 
 @code {
-    private sealed record DevAccount(string Name, string Email, bool IsBoss);
-
     private sealed class LoginInput
     {
         [Required(ErrorMessage = "Enter your email.")]
@@ -107,7 +86,6 @@
     private bool _showPassword;
     private bool _busy;
     private string? _error;
-    private List<DevAccount> _devAccounts = [];
 
     private string SafeReturnUrl => AccountEndpoints.SafeLocalUrl(ReturnUrl);
 
@@ -127,15 +105,6 @@
             return;
         }
 
-        if (Env.IsDevelopment())
-        {
-            var accounts = new List<DevAccount>();
-            foreach (AppUser u in await UserManager.Users.OrderBy(u => u.DisplayName).ToListAsync())
-            {
-                accounts.Add(new DevAccount(u.DisplayName, u.Email ?? "", await UserManager.IsInRoleAsync(u, Security.Roles.Boss)));
-            }
-            _devAccounts = accounts.OrderByDescending(a => a.IsBoss).ToList();
-        }
     }
 
     private async Task SignInAsync()

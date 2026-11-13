@@ -44,26 +44,6 @@ public static class AccountEndpoints
                 ? $"/account/change-password?returnUrl={Uri.EscapeDataString(next)}"
                 : next);
         });
-
-        // Development only: sign in as one of the sample accounts without typing a password
-        if (app.Environment.IsDevelopment())
-        {
-            account.MapGet("/dev-login", async (
-                [FromQuery] string email,
-                [FromQuery] string? returnUrl,
-                UserManager<AppUser> userManager,
-                SignInManager<AppUser> signInManager) =>
-            {
-                AppUser? user = await userManager.FindByEmailAsync(email);
-                if (user == null)
-                {
-                    return Results.NotFound();
-                }
-
-                await signInManager.SignInAsync(user, isPersistent: false);
-                return Results.LocalRedirect(SafeLocalUrl(returnUrl));
-            });
-        }
     }
 
     /// <summary>Only allow redirects back into this app (never to another website).</summary>

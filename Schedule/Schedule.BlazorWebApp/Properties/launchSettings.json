@@ -9,18 +9,6 @@
       "dotnetRunMessages": true,
       "applicationUrl": "http://localhost:5048"
     },
-    "first-run": {
-      "commandName": "Project",
-      "launchBrowser": true,
-      "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "ConnectionStrings__ConnectionString": "Data Source=schedule-first-run.db",
-        "DevSeed__Enabled": "false",
-        "DevSeed__ResetDatabase": "true"
-      },
-      "dotnetRunMessages": true,
-      "applicationUrl": "http://localhost:5049"
-    },
     "https": {
       "commandName": "Project",
       "launchBrowser": true,
