@@ -1,54 +1,40 @@
 @page "/account/setup"
-@attribute [ExcludeFromInteractiveRouting]
 @layout AccountLayout
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Identity
 @using Schedule.Infrastructure.Identity
 @inject AccountService Accounts
-@inject SignInManager<AppUser> SignInManager
 @inject UserManager<AppUser> UserManager
+@inject SignInTicketService Tickets
 @inject NavigationManager Navigation
 
 <PageTitle>Set up</PageTitle>
 
-<h1 class="auth-title">Let's get set up</h1>
-<p class="auth-sub">
+<MudText Typo="Typo.h5" Class="auth-title">Let's get set up</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="auth-sub">
     Create the first <b>boss</b> account. You'll use it to add everyone else from the People page.
-</p>
+</MudText>
 
 @if (_error != null)
 {
-    <div class="auth-error">@_error</div>
+    <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="mb-4">@_error</MudAlert>
 }
 
-<EditForm Model="Input" method="post" OnValidSubmit="CreateAsync" FormName="setup" class="auth-form">
+<EditForm Model="_input" OnValidSubmit="CreateAsync">
     <DataAnnotationsValidator />
+    <MudStack Spacing="3">
+        <MudTextField @bind-Value="_input.Name" For="() => _input.Name" Label="Your name" Variant="Variant.Outlined" AutoFocus="true" />
+        <MudTextField @bind-Value="_input.Email" For="() => _input.Email" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" />
+        <MudTextField @bind-Value="_input.Password" For="() => _input.Password" Label="Password" InputType="InputType.Password"
+                      Variant="Variant.Outlined" HelperText="At least 8 characters, with at least one number." />
+        <MudTextField @bind-Value="_input.ConfirmPassword" For="() => _input.ConfirmPassword" Label="Type the password again"
+                      InputType="InputType.Password" Variant="Variant.Outlined" />
 
-    <label class="auth-field">
-        Your name
-        <InputText @bind-Value="Input.Name" autocomplete="name" autofocus />
-        <ValidationMessage For="() => Input.Name" />
-    </label>
-
-    <label class="auth-field">
-        Email
-        <InputText @bind-Value="Input.Email" type="email" autocomplete="username" />
-        <ValidationMessage For="() => Input.Email" />
-    </label>
-
-    <label class="auth-field">
-        Password
-        <InputText @bind-Value="Input.Password" type="password" autocomplete="new-password" />
-        <ValidationMessage For="() => Input.Password" />
-    </label>
-
-    <label class="auth-field">
-        Type the password again
-        <InputText @bind-Value="Input.ConfirmPassword" type="password" autocomplete="new-password" />
-        <ValidationMessage For="() => Input.ConfirmPassword" />
-    </label>
-
-    <button type="submit" class="auth-btn">Create account</button>
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                   DropShadow="false" FullWidth="true" Disabled="_busy">
+            Create account
+        </MudButton>
+    </MudStack>
 </EditForm>
 
 @code {
@@ -63,20 +49,19 @@
 
         [Required(ErrorMessage = "Choose a password.")]
         [MinLength(8, ErrorMessage = "Use at least 8 characters.")]
+        [RegularExpression(".*[0-9].*", ErrorMessage = "Include at least one number.")]
         public string Password { get; set; } = "";
 
         [Compare(nameof(Password), ErrorMessage = "The two passwords don't match.")]
         public string ConfirmPassword { get; set; } = "";
     }
 
-    [SupplyParameterFromForm] private SetupInput Input { get; set; } = default!;
-
+    private readonly SetupInput _input = new();
+    private bool _busy;
     private string? _error;
 
     protected override async Task OnInitializedAsync()
     {
-        Input ??= new();
-
         // Setup is only for the very first account
         if (await Accounts.AnyAccountsAsync())
         {
@@ -86,24 +71,32 @@
 
     private async Task CreateAsync()
     {
+        _busy = true;
+        _error = null;
+
         if (await Accounts.AnyAccountsAsync())
         {
             Navigation.NavigateTo("account/login");
             return;
         }
 
-        var (result, _) = await Accounts.CreatePersonAsync(Input.Name, Input.Email, isBoss: true, Input.Password);
+        var (result, _) = await Accounts.CreatePersonAsync(_input.Name, _input.Email, isBoss: true, _input.Password);
         if (!result.Success)
         {
             _error = result.Error;
+            _busy = false;
             return;
         }
 
-        AppUser? user = await UserManager.FindByEmailAsync(Input.Email.Trim());
-        if (user != null)
+        AppUser? user = await UserManager.FindByEmailAsync(_input.Email.Trim());
+        if (user == null)
         {
-            await SignInManager.SignInAsync(user, isPersistent: false);
+            _error = "Something went wrong creating the account. Please try again.";
+            _busy = false;
+            return;
         }
-        Navigation.NavigateTo("people");
+
+        string ticket = Tickets.Create(user.Id, rememberMe: false);
+        Navigation.NavigateTo($"account/complete-login?ticket={ticket}&returnUrl={Uri.EscapeDataString("/people")}", forceLoad: true);
     }
 }

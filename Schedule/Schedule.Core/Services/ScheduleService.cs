@@ -184,6 +184,51 @@ namespace Schedule.Core.Services
         }
 
         /// <summary>
+        /// Copies the employee's one-off hours from the week before <paramref name="weekStart"/> into that week,
+        /// on the same weekdays. Repeating hours are left out (they already show every week), and so is anything
+        /// that would overlap hours already in the target week.
+        /// </summary>
+        /// <returns>How many blocks were copied, and how many were skipped because they'd overlap.</returns>
+        public async Task<(int Copied, int Skipped)> CopyPreviousWeekAsync(int employeeId, DateOnly weekStart)
+        {
+            weekStart = WeekStartOf(weekStart);
+            DateOnly previousStart = weekStart.AddDays(-7);
+
+            List<ShiftOccurrence> previous = await GetWeekAsync(employeeId, previousStart);
+            List<ShiftOccurrence> target = await GetWeekAsync(employeeId, weekStart);
+
+            int copied = 0, skipped = 0;
+            foreach (ShiftOccurrence old in previous.Where(o => !o.IsRecurring))
+            {
+                DateOnly date = old.Date.AddDays(7);
+                bool overlaps = target.Any(t => t.Date == date && old.StartTime < t.EndTime && t.StartTime < old.EndTime);
+                if (overlaps)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                _db.Shifts.Add(new Shift
+                {
+                    EmployeeId = employeeId,
+                    Date = date,
+                    StartTime = old.StartTime,
+                    EndTime = old.EndTime
+                });
+                // Count it as there now, so two copied blocks can't overlap each other either
+                target.Add(old with { ShiftId = 0, Date = date });
+                copied++;
+            }
+
+            if (copied > 0)
+            {
+                await _db.SaveChangesAsync();
+            }
+
+            return (copied, skipped);
+        }
+
+        /// <summary>
         /// Changes one occurrence of a shift (the one on <paramref name="originalDate"/>): its day, times,
         /// and whether it repeats every week. For recurring shifts, <paramref name="scope"/> decides whether
         /// other weeks change too.

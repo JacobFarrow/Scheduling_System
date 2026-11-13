@@ -1,3 +1,4 @@
+using Schedule.BlazorWebApp.Services;
 using Schedule.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,31 @@ public static class AccountEndpoints
         {
             await signInManager.SignOutAsync();
             return TypedResults.LocalRedirect("~/account/login");
+        });
+
+        // Finishes a sign-in started on a live page (sign-in, choose password, setup): swaps the one-time
+        // ticket for the login cookie, then goes on to the next page.
+        account.MapGet("/complete-login", async (
+            [FromQuery] string ticket,
+            [FromQuery] string? returnUrl,
+            SignInTicketService tickets,
+            UserManager<AppUser> userManager,
+            SignInManager<AppUser> signInManager) =>
+        {
+            SignInTicketService.Ticket? redeemed = tickets.Redeem(ticket);
+            AppUser? user = redeemed == null ? null : await userManager.FindByIdAsync(redeemed.UserId);
+            if (redeemed == null || user == null)
+            {
+                // Expired or already used: just sign in again
+                return Results.LocalRedirect("~/account/login");
+            }
+
+            await signInManager.SignInAsync(user, isPersistent: redeemed.RememberMe);
+
+            string next = SafeLocalUrl(returnUrl);
+            return Results.LocalRedirect(user.MustChangePassword
+                ? $"/account/change-password?returnUrl={Uri.EscapeDataString(next)}"
+                : next);
         });
 
         // Development only: sign in as one of the sample accounts without typing a password

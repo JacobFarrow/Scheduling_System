@@ -40,6 +40,13 @@
                     <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
                         @($"{WeekHours:0.##} h this week")
                     </MudChip>
+                    <MudTooltip Text="Copy last week's hours into this week (repeating hours already show)">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Rounded.ContentCopy" OnClick="CopyLastWeekAsync"
+                                   Disabled="@(_employee == null || _copying)">
+                            Copy last week
+                        </MudButton>
+                    </MudTooltip>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
                                StartIcon="@Icons.Material.Rounded.Add" OnClick="AddFromButton"
                                Disabled="@(_employee == null)">

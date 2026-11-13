@@ -118,6 +118,63 @@ public partial class MySchedule : ComponentBase
         await LoadWeekAsync();
     }
 
+    // ---------- copy last week ----------
+
+    private bool _copying;
+
+    private async Task CopyLastWeekAsync()
+    {
+        if (_employee == null)
+        {
+            return;
+        }
+
+        // If this week already has hours of its own, check first (overlapping blocks are skipped either way)
+        bool hasOwnHours = _items.Any(i => i.Kind == CalendarItemKind.Shift);
+        if (hasOwnHours)
+        {
+            bool? go = await DialogService.ShowMessageBoxAsync(
+                "Copy last week?",
+                "This week already has some hours. Last week's hours will be added alongside them, " +
+                "skipping any that would overlap.",
+                yesText: "Copy", cancelText: "Cancel");
+            if (go != true)
+            {
+                return;
+            }
+        }
+
+        _copying = true;
+        try
+        {
+            var (copied, skipped) = await ScheduleService.CopyPreviousWeekAsync(_employee.Id, _weekStart);
+
+            if (copied == 0 && skipped == 0)
+            {
+                Snackbar.Add("Last week had no one-off hours to copy. (Repeating hours already show every week.)", Severity.Info);
+            }
+            else if (copied == 0)
+            {
+                Snackbar.Add($"Nothing copied: last week's hours would overlap hours already in this week.", Severity.Warning);
+            }
+            else
+            {
+                string message = $"Copied {copied} block{(copied == 1 ? "" : "s")} from last week";
+                if (skipped > 0)
+                {
+                    message += $" ({skipped} skipped because they'd overlap)";
+                }
+                Snackbar.Add(message, copied > 0 ? Severity.Success : Severity.Warning);
+            }
+
+            await LoadWeekAsync();
+        }
+        finally
+        {
+            _copying = false;
+        }
+    }
+
     // ---------- adding ----------
 
     private Task AddFromButton()

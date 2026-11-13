@@ -1,49 +1,55 @@
 @page "/account/login"
-@attribute [ExcludeFromInteractiveRouting]
 @layout AccountLayout
 @using System.ComponentModel.DataAnnotations
-@using Microsoft.AspNetCore.Authentication
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.EntityFrameworkCore
 @using Schedule.Infrastructure.Identity
 @inject SignInManager<AppUser> SignInManager
 @inject UserManager<AppUser> UserManager
+@inject SignInTicketService Tickets
 @inject NavigationManager Navigation
 @inject IHostEnvironment Env
 
 <PageTitle>Sign in</PageTitle>
 
-<h1 class="auth-title">Welcome back</h1>
-<p class="auth-sub">Sign in with the email and password for your account.</p>
+<MudText Typo="Typo.h5" Class="auth-title">Welcome back</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="auth-sub">
+    Sign in with the email and password for your account.
+</MudText>
 
 @if (_error != null)
 {
-    <div class="auth-error">@_error</div>
+    <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="mb-4">@_error</MudAlert>
 }
 
-<EditForm Model="Input" method="post" OnValidSubmit="SignInAsync" FormName="login" class="auth-form">
+<EditForm Model="_input" OnValidSubmit="SignInAsync">
     <DataAnnotationsValidator />
+    <MudStack Spacing="3">
+        <MudTextField @bind-Value="_input.Email" For="() => _input.Email" Label="Email" InputType="InputType.Email"
+                      Variant="Variant.Outlined" AutoFocus="true" UserAttributes="@(new() { ["autocomplete"] = "username" })" />
 
-    <label class="auth-field">
-        Email
-        <InputText @bind-Value="Input.Email" type="email" autocomplete="username" autofocus placeholder="you@example.com" />
-        <ValidationMessage For="() => Input.Email" />
-    </label>
+        <MudTextField @bind-Value="_input.Password" For="() => _input.Password" Label="Password"
+                      InputType="@(_showPassword ? InputType.Text : InputType.Password)" Variant="Variant.Outlined"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@(_showPassword ? Icons.Material.Rounded.VisibilityOff : Icons.Material.Rounded.Visibility)"
+                      AdornmentAriaLabel="Show password" OnAdornmentClick="() => _showPassword = !_showPassword" />
 
-    <label class="auth-field">
-        Password
-        <InputText @bind-Value="Input.Password" type="password" autocomplete="current-password" />
-        <ValidationMessage For="() => Input.Password" />
-    </label>
+        <MudCheckBox @bind-Value="_input.RememberMe" Label="Keep me signed in on this device" Dense="true" Color="Color.Primary" />
 
-    <label class="auth-check">
-        <InputCheckbox @bind-Value="Input.RememberMe" /> Keep me signed in on this device
-    </label>
-
-    <button type="submit" class="auth-btn">Sign in</button>
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                   DropShadow="false" FullWidth="true" Disabled="_busy">
+            @if (_busy)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Sign in
+        </MudButton>
+    </MudStack>
 </EditForm>
 
-<p class="auth-hint">Forgot your password? Ask one of the bosses to reset it.</p>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Align="Align.Center" Class="mt-5">
+    Forgot your password? Ask one of the bosses to reset it.
+</MudText>
 
 @if (Env.IsDevelopment() && _devAccounts.Count > 0)
 {
@@ -52,7 +58,8 @@
         <div class="dev-users">
             @foreach (DevAccount a in _devAccounts)
             {
-                <a class="dev-user" href="@($"account/dev-login?email={Uri.EscapeDataString(a.Email)}&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}")">
+                <a class="dev-user" data-enhance-nav="false"
+                   href="@($"account/dev-login?email={Uri.EscapeDataString(a.Email)}&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}")">
                     @a.Name <span class="dev-role @(a.IsBoss ? "boss" : "")">@(a.IsBoss ? "Boss" : "Coworker")</span>
                 </a>
             }
@@ -75,12 +82,11 @@
         public bool RememberMe { get; set; }
     }
 
-    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
-
-    [SupplyParameterFromForm] private LoginInput Input { get; set; } = default!;
-
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
 
+    private readonly LoginInput _input = new();
+    private bool _showPassword;
+    private bool _busy;
     private string? _error;
     private List<DevAccount> _devAccounts = [];
 
@@ -88,8 +94,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        Input ??= new();
-
         // Brand-new install with no accounts yet: go and create the first boss account
         if (!await UserManager.Users.AnyAsync())
         {
@@ -97,41 +101,46 @@
             return;
         }
 
-        if (HttpMethods.IsGet(HttpContext.Request.Method))
-        {
-            // Clear any half-finished external sign-in
-            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
-        }
-
         if (Env.IsDevelopment())
         {
+            var accounts = new List<DevAccount>();
             foreach (AppUser u in await UserManager.Users.OrderBy(u => u.DisplayName).ToListAsync())
             {
-                _devAccounts.Add(new DevAccount(u.DisplayName, u.Email ?? "", await UserManager.IsInRoleAsync(u, Security.Roles.Boss)));
+                accounts.Add(new DevAccount(u.DisplayName, u.Email ?? "", await UserManager.IsInRoleAsync(u, Security.Roles.Boss)));
             }
-            _devAccounts = _devAccounts.OrderByDescending(a => a.IsBoss).ToList();
+            _devAccounts = accounts.OrderByDescending(a => a.IsBoss).ToList();
         }
     }
 
     private async Task SignInAsync()
     {
-        string email = Input.Email.Trim();
-        SignInResult result = await SignInManager.PasswordSignInAsync(email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
+        _busy = true;
+        _error = null;
+
+        AppUser? user = await UserManager.FindByEmailAsync(_input.Email.Trim());
+        if (user == null)
+        {
+            _error = "That email and password don't match. Please try again.";
+            _busy = false;
+            return;
+        }
+
+        // Checks the password and counts wrong attempts towards the lockout, without setting the cookie yet
+        SignInResult result = await SignInManager.CheckPasswordSignInAsync(user, _input.Password, lockoutOnFailure: true);
 
         if (result.Succeeded)
         {
-            AppUser? user = await UserManager.FindByEmailAsync(email);
-            Navigation.NavigateTo(user?.MustChangePassword == true
-                ? $"account/change-password?returnUrl={Uri.EscapeDataString(SafeReturnUrl)}"
-                : SafeReturnUrl);
+            // Hand over to a normal page load, which sets the login cookie (see SignInTicketService)
+            string ticket = Tickets.Create(user.Id, _input.RememberMe);
+            Navigation.NavigateTo(
+                $"account/complete-login?ticket={ticket}&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}",
+                forceLoad: true);
+            return;
         }
-        else if (result.IsLockedOut)
-        {
-            _error = "This account is locked. If you typed the wrong password too many times, wait 10 minutes and try again. Otherwise, ask one of the bosses.";
-        }
-        else
-        {
-            _error = "That email and password don't match. Please try again.";
-        }
+
+        _error = result.IsLockedOut
+            ? "This account is locked. If you typed the wrong password too many times, wait 10 minutes and try again. Otherwise, ask one of the bosses."
+            : "That email and password don't match. Please try again.";
+        _busy = false;
     }
 }

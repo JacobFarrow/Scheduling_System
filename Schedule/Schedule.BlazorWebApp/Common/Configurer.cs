@@ -31,6 +31,8 @@ public static class Configurer
         services.AddScoped<ReportExporter>();
         services.AddScoped<AccountService>();
         services.AddScoped<DevDataSeeder>();
+        services.AddMemoryCache();
+        services.AddSingleton<SignInTicketService>();
 
         services.AddApplicationCore();
         services.AddInfrastructure(config);
