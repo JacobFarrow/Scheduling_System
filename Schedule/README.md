@@ -37,6 +37,22 @@ dotnet run --project Schedule.BlazorWebApp --launch-profile first-run
 
 Then open http://localhost:5049.
 
+## Branches
+
+- **`main`**: the real app, with no test accounts or sample data. This is what gets hosted.
+- **`testing`** (this branch): the same app plus the testing helpers above: sample groups and people, the
+  quick sign-in buttons, and the `first-run` profile.
+
+Build new features here on `testing`, then bring them into `main`:
+
+```bash
+git switch main
+git merge testing
+```
+
+If the merge brings back any testing helpers (or reports a conflict in those files), keep `main`'s version without them.
+Never merge `main` into `testing`, because that would delete the helpers here.
+
 Run the automated tests with:
 
 ```bash
