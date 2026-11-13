@@ -8,6 +8,7 @@ using Schedule.Core.Entities;
 using Schedule.Core.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace Schedule.BlazorWebApp.Components.Pages;
@@ -15,6 +16,7 @@ namespace Schedule.BlazorWebApp.Components.Pages;
 public partial class MySchedule : ComponentBase
 {
     [Inject] private GroupContext Groups { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private ScheduleService ScheduleService { get; set; } = default!;
     [Inject] private MeetingService MeetingService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
@@ -118,6 +120,37 @@ public partial class MySchedule : ComponentBase
         _weekStart = ThisWeekStart;
         await LoadWeekAsync();
     }
+
+    // ---------- calendar or list ----------
+
+    private bool _listView;
+
+    // Phones start in the list view (dragging on a calendar is awkward on a touchscreen)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && await DeviceIsNarrowAsync())
+        {
+            _listView = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<bool> DeviceIsNarrowAsync()
+    {
+        try
+        {
+            await using IJSObjectReference device = await JS.InvokeAsync<IJSObjectReference>("import", "./js/device.js");
+            return await device.InvokeAsync<bool>("isNarrow", 700);
+        }
+        catch (JSDisconnectedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The "+" on a day in the list view: add 9–5 that day (changeable in the pop-up).</summary>
+    private Task AddOnDayAsync(DateOnly day) =>
+        CreateAsync(new CalendarRange(day, new TimeOnly(9, 0), new TimeOnly(17, 0)));
 
     // ---------- copy last week ----------
 

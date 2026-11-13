@@ -89,6 +89,30 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
+        /// <summary>
+        /// Deletes a group and everything in it: its people's hours, its meetings and its memberships.
+        /// All or nothing. Returns the sign-in account ids of everyone who was in it (so their accounts can be tidied up).
+        /// </summary>
+        public async Task<List<string>> DeleteAsync(int groupId)
+        {
+            await using var transaction = await _db.Database.BeginTransactionAsync();
+
+            List<string> userIds = await _db.Employees
+                .Where(e => e.GroupId == groupId)
+                .Select(e => e.UserId)
+                .ToListAsync();
+
+            await _db.ShiftSkips.Where(k => k.Shift.Employee.GroupId == groupId).ExecuteDeleteAsync();
+            await _db.Shifts.Where(s => s.Employee.GroupId == groupId).ExecuteDeleteAsync();
+            await _db.MeetingAttendees.Where(a => a.Meeting.GroupId == groupId).ExecuteDeleteAsync();
+            await _db.Meetings.Where(m => m.GroupId == groupId).ExecuteDeleteAsync();
+            await _db.Employees.Where(e => e.GroupId == groupId).ExecuteDeleteAsync();
+            await _db.Groups.Where(g => g.Id == groupId).ExecuteDeleteAsync();
+
+            await transaction.CommitAsync();
+            return userIds;
+        }
+
         // ---------- join codes ----------
 
         // No look-alike characters (0/O, 1/I/L) so codes are easy to read out and type

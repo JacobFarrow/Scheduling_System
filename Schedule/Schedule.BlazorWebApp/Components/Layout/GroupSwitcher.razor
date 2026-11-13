@@ -6,19 +6,19 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 
-@if (_current != null)
-{
-    <AuthorizeView Policy="@Security.Policies.Boss">
-        <Authorized>
-            <MudMenu AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true">
-                <ActivatorContent Context="menu">
-                    <button class="group-btn" @onclick="menu.OpenAsync" aria-label="Switch group">
-                        <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" />
-                        <span class="group-btn-name">@_current.Group.Name</span>
-                        <MudIcon Icon="@Icons.Material.Rounded.UnfoldMore" Size="Size.Small" />
-                    </button>
-                </ActivatorContent>
-                <ChildContent>
+<AuthorizeView Policy="@Security.Policies.Boss">
+    <Authorized>
+        <MudMenu AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true">
+            <ActivatorContent Context="menu">
+                <button class="group-btn @(_current == null ? "empty" : "")" @onclick="menu.OpenAsync" aria-label="Switch group">
+                    <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" />
+                    <span class="group-btn-name">@(_current?.Group.Name ?? "Choose a group")</span>
+                    <MudIcon Icon="@Icons.Material.Rounded.UnfoldMore" Size="Size.Small" />
+                </button>
+            </ActivatorContent>
+            <ChildContent>
+                @if (_current != null)
+                {
                     <div class="group-menu-head">Your groups</div>
                     @foreach (Group g in _current.MyGroups)
                     {
@@ -30,20 +30,28 @@
                         </MudMenuItem>
                     }
                     <MudDivider />
-                    <MudMenuItem Icon="@Icons.Material.Rounded.GroupAdd" OnClick="JoinAsync">Join another group</MudMenuItem>
-                    <MudMenuItem Icon="@Icons.Material.Rounded.AddCircleOutline" OnClick="CreateAsync">Create a new group</MudMenuItem>
+                }
+                <MudMenuItem Icon="@Icons.Material.Rounded.GroupAdd" OnClick="JoinAsync">
+                    @(_current == null ? "Join a group" : "Join another group")
+                </MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Rounded.AddCircleOutline" OnClick="CreateAsync">Create a new group</MudMenuItem>
+                @if (_current != null)
+                {
                     <MudMenuItem Icon="@Icons.Material.Rounded.Key" Href="people">See this group's code</MudMenuItem>
-                </ChildContent>
-            </MudMenu>
-        </Authorized>
-        <NotAuthorized>
+                }
+            </ChildContent>
+        </MudMenu>
+    </Authorized>
+    <NotAuthorized>
+        @if (_current != null)
+        {
             <span class="group-chip">
                 <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" />
                 @_current.Group.Name
             </span>
-        </NotAuthorized>
-    </AuthorizeView>
-}
+        }
+    </NotAuthorized>
+</AuthorizeView>
 
 @code {
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;

@@ -9,13 +9,34 @@
         <div>
             <MudText Typo="Typo.h4" Class="page-title">My Schedule</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                Drag on the calendar to add your hours. Drag a block to move it, or its bottom edge to resize.
+                @if (_listView)
+                {
+                    <text>Tap <b>+</b> on a day to add hours, or tap a block to change it.</text>
+                }
+                else
+                {
+                    <text>Drag on the calendar to add your hours. Drag a block to move it, or its bottom edge to resize.</text>
+                }
             </MudText>
         </div>
-        <div class="legend">
-            <span class="dot shift"></span> This week only
-            <span class="dot recurring"></span> Repeats weekly
-            <span class="dot meeting"></span> Meeting
+        <div class="head-right">
+            <div class="legend">
+                <span class="dot shift"></span> This week only
+                <span class="dot recurring"></span> Repeats weekly
+                <span class="dot meeting"></span> Meeting
+            </div>
+            <MudToggleGroup T="bool" @bind-Value="_listView" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                <MudToggleItem Value="false">
+                    <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                        <MudIcon Icon="@Icons.Material.Rounded.CalendarViewWeek" Size="Size.Small" /><span>Calendar</span>
+                    </MudStack>
+                </MudToggleItem>
+                <MudToggleItem Value="true">
+                    <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                        <MudIcon Icon="@Icons.Material.Rounded.ViewAgenda" Size="Size.Small" /><span>List</span>
+                    </MudStack>
+                </MudToggleItem>
+            </MudToggleGroup>
         </div>
     </div>
 
@@ -36,7 +57,7 @@
                                    aria-label="Next week" Size="Size.Small" />
                     <MudText Typo="Typo.h6" Class="week-label">@WeekLabel</MudText>
                 </div>
-                <div class="nav">
+                <div class="nav actions">
                     <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
                         @($"{WeekHours:0.##} h this week")
                     </MudChip>
@@ -60,13 +81,25 @@
                 <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
             }
 
-            <WeekCalendar WeekStart="_weekStart"
-                          Items="_items"
-                          Today="_today"
-                          NowMinutes="_nowMinutes"
-                          OnCreate="CreateAsync"
-                          OnChange="ChangeAsync"
-                          OnItemClick="EditAsync" />
+            @if (_listView)
+            {
+                <DayList WeekStart="_weekStart"
+                         Items="_items"
+                         Today="_today"
+                         EmptyText="Not working"
+                         OnAdd="AddOnDayAsync"
+                         OnItemClick="EditAsync" />
+            }
+            else
+            {
+                <WeekCalendar WeekStart="_weekStart"
+                              Items="_items"
+                              Today="_today"
+                              NowMinutes="_nowMinutes"
+                              OnCreate="CreateAsync"
+                              OnChange="ChangeAsync"
+                              OnItemClick="EditAsync" />
+            }
         </MudPaper>
     }
 </div>

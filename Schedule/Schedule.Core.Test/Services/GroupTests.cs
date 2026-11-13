@@ -161,6 +161,34 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
+        public async Task Deleting_a_group_removes_everything_in_it_and_nothing_else()
+        {
+            Group doomed = await _test.AddGroupAsync("Old team");
+            Employee goner = await _test.AddEmployeeAsync("Gone", group: doomed);
+            Employee keeper = await _test.AddEmployeeAsync("Alex");
+            await _schedule.AddShiftAsync(goner.Id, Week1, T(9), T(12), isRecurring: true);
+            await _schedule.AddShiftAsync(keeper.Id, Week1, T(9), T(12), isRecurring: true);
+            ShiftOccurrence repeat = Assert.Single(await _schedule.GetWeekAsync(goner.Id, Week1.AddDays(7)));
+            await _schedule.DeleteOccurrenceAsync(goner.Id, repeat.ShiftId, repeat.Date); // creates a "skip" row too
+            var input = new MeetingInput("Meeting", "", "", MeetingType.Meeting, Week1, T(10), T(11), new[] { goner.Id });
+            await _meetings.CreateAsync(doomed.Id, input);
+            await _meetings.CreateAsync(_test.Group.Id, input with { AttendeeIds = new[] { keeper.Id } });
+
+            System.Collections.Generic.List<string> members = await _groups.DeleteAsync(doomed.Id);
+
+            Assert.Equal(new[] { goner.UserId }, members);
+            Assert.Null(await _groups.GetAsync(doomed.Id));
+            Assert.DoesNotContain(_test.Db.Employees, e => e.GroupId == doomed.Id);
+            Assert.DoesNotContain(_test.Db.Shifts, s => s.EmployeeId == goner.Id);
+            Assert.Empty(_test.Db.ShiftSkips);
+            Assert.DoesNotContain(_test.Db.Meetings, m => m.GroupId == doomed.Id);
+
+            // The other group is untouched
+            Assert.Single(await _schedule.GetWeekAsync(keeper.Id, Week1));
+            Assert.Single(await _meetings.GetWeekAsync(_test.Group.Id, Week1, null));
+        }
+
+        [Fact]
         public async Task Looking_up_someone_from_another_group_finds_nothing()
         {
             Group other = await _test.AddGroupAsync("Library");

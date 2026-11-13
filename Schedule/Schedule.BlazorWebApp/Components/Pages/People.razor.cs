@@ -36,6 +36,7 @@ public partial class People : ComponentBase
     {
         _currentUserId = ClaimsHelper.UserId((await AuthState).User);
         _group = (await Groups.GetAsync())?.Group;
+        _loading = false;
         await LoadAsync();
     }
 
@@ -107,6 +108,63 @@ public partial class People : ComponentBase
         {
             Snackbar.Add(result.Error, Severity.Error);
         }
+    }
+
+    private async Task LeaveGroupAsync()
+    {
+        if (_group == null)
+        {
+            return;
+        }
+
+        bool? confirmed = await DialogService.ShowMessageBoxAsync(
+            $"Leave {_group.Name}?",
+            "You'll stop seeing this group. Another supervisor can add you back later.",
+            yesText: "Leave group", cancelText: "Cancel");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        Result result = await Accounts.LeaveGroupAsync(_group.Id, _currentUserId);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+            return;
+        }
+        Navigation.NavigateTo("", forceLoad: true);
+    }
+
+    private async Task DeleteGroupAsync()
+    {
+        if (_group == null)
+        {
+            return;
+        }
+
+        var parameters = new DialogParameters<TextPromptDialog>
+        {
+            { d => d.Title, $"Delete {_group.Name}?" },
+            { d => d.Message, "This permanently deletes the group and everything in it: everyone's hours, all meetings and reports, " +
+                              "and the coworkers' accounts. Supervisors keep their accounts. This can't be undone. " +
+                              $"To confirm, type the group's name: {_group.Name}" },
+            { d => d.Label, "Group name" },
+            { d => d.ConfirmText, "Delete forever" }
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<TextPromptDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is not { Canceled: false, Data: string typed })
+        {
+            return;
+        }
+
+        Result result = await Accounts.DeleteGroupAsync(_group.Id, _currentUserId, typed);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Error);
+            return;
+        }
+        Navigation.NavigateTo("", forceLoad: true);
     }
 
     // ---------- people ----------

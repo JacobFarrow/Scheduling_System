@@ -1,13 +1,24 @@
 ﻿@page "/"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject GroupContext Groups
 
 <PageTitle>Home</PageTitle>
 
 <div class="home">
     <AuthorizeView>
         <MudText Typo="Typo.h4" Class="home-title">Hi, @ClaimsHelper.FirstName(context.User)</MudText>
-        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">What would you like to do?</MudText>
+        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">
+            @(_group != null ? $"{_group.Name} · What would you like to do?" : "What would you like to do?")
+        </MudText>
     </AuthorizeView>
+
+    @if (_loaded && _group == null)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-6">
+            You're not in a group right now. Use the <b>Choose a group</b> menu at the top to create a new group,
+            or join one with the code another supervisor gives you.
+        </MudAlert>
+    }
 
     <div class="cards">
         <AuthorizeView Policy="@Security.Policies.Worker">
@@ -57,3 +68,14 @@
         </AuthorizeView>
     </div>
 </div>
+
+@code {
+    private Schedule.Core.Entities.Group? _group;
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _group = (await Groups.GetAsync())?.Group;
+        _loaded = true;
+    }
+}

@@ -11,7 +11,11 @@
         <div>
             <MudText Typo="Typo.h4" Class="page-title">Team</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                @if (_isBoss)
+                @if (_isBoss && _view == TeamView.List)
+                {
+                    <text>Everyone's hours plus all meetings. Tap <b>+</b> on a day or press <b>New meeting</b> to add one.</text>
+                }
+                else if (_isBoss)
                 {
                     <text>Everyone's hours plus all meetings. Drag on the calendar or press <b>New meeting</b> to add one.</text>
                 }
@@ -30,6 +34,11 @@
             <MudToggleItem Value="TeamView.Roster">
                 <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
                     <MudIcon Icon="@Icons.Material.Rounded.TableRows" Size="Size.Small" /><span>Roster</span>
+                </MudStack>
+            </MudToggleItem>
+            <MudToggleItem Value="TeamView.List">
+                <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@Icons.Material.Rounded.ViewAgenda" Size="Size.Small" /><span>List</span>
                 </MudStack>
             </MudToggleItem>
         </MudToggleGroup>
@@ -81,6 +90,12 @@
         {
             <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
         }
+        else if (_groupId == 0)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Square="true" Class="empty-team">
+                You're not in a group right now. Use the group menu at the top to create a new group or join one with its code.
+            </MudAlert>
+        }
         else if (_people.Count == 0)
         {
             <MudAlert Severity="Severity.Info" Variant="Variant.Text" Square="true" Class="empty-team">
@@ -105,6 +120,16 @@
                           ShowDayTotals="false"
                           OnCreate="NewMeetingAsync"
                           OnItemClick="ShowDetailsAsync" />
+        }
+        else if (_view == TeamView.List)
+        {
+            <DayList WeekStart="_weekStart"
+                     Items="CalendarItems"
+                     Today="_today"
+                     EmptyText="No one scheduled"
+                     ShowDayTotals="false"
+                     OnAdd="@(_isBoss ? EventCallback.Factory.Create<DateOnly>(this, NewMeetingOnDayAsync) : default)"
+                     OnItemClick="ShowDetailsAsync" />
         }
         else
         {

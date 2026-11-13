@@ -151,6 +151,100 @@ public class AccountService(
         return (Result.Ok(), group);
     }
 
+    /// <summary>
+    /// A supervisor leaves a group. A group can't be left without a supervisor while it still has people in it.
+    /// </summary>
+    public async Task<Result> LeaveGroupAsync(int groupId, string userId)
+    {
+        Employee? me = await employees.GetMembershipAsync(userId, groupId);
+        if (me is not { IsActive: true, IsBoss: true })
+        {
+            return Result.Fail("You're not a supervisor of that group.");
+        }
+
+        List<Employee> everyone = await employees.GetEveryoneAsync(groupId);
+        bool otherSupervisors = everyone.Any(e => e.IsActive && e.IsBoss && e.UserId != userId);
+        bool otherPeople = everyone.Any(e => e.IsActive && e.UserId != userId);
+
+        if (!otherSupervisors && otherPeople)
+        {
+            return Result.Fail("You're the only supervisor of this group. Add another supervisor on the People page first, or delete the group.");
+        }
+        if (!otherPeople)
+        {
+            return Result.Fail("You're the only one in this group. Delete the group instead.");
+        }
+
+        await employees.UpdateAsync(me, isBoss: true, isActive: false);
+        await PointAtAnotherGroupAsync(userId);
+        return Result.Ok();
+    }
+
+    /// <summary>
+    /// Deletes a group and everything in it. To make sure it's on purpose, the supervisor must type the group's name.
+    /// Coworkers' accounts go too (a coworker only belongs to one group). Supervisors keep their accounts.
+    /// </summary>
+    public async Task<Result> DeleteGroupAsync(int groupId, string currentUserId, string typedName)
+    {
+        Employee? me = await employees.GetMembershipAsync(currentUserId, groupId);
+        Group? group = await groups.GetAsync(groupId);
+        if (group == null || me is not { IsActive: true, IsBoss: true })
+        {
+            return Result.Fail("You're not a supervisor of that group.");
+        }
+        if (!string.Equals(typedName?.Trim(), group.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Fail($"The name didn't match. Type \"{group.Name}\" exactly to delete it.");
+        }
+
+        List<string> memberIds = await groups.DeleteAsync(groupId);
+
+        foreach (string userId in memberIds.Distinct())
+        {
+            AppUser? user = await users.FindByIdAsync(userId);
+            if (user == null)
+            {
+                continue;
+            }
+
+            bool isSupervisor = await users.IsInRoleAsync(user, Security.Roles.Boss);
+            bool inOtherGroups = (await employees.GetMembershipsAsync(userId)).Count > 0;
+
+            if (!isSupervisor && !inOtherGroups)
+            {
+                await users.DeleteAsync(user);
+            }
+            else
+            {
+                await PointAtAnotherGroupAsync(userId);
+                if (userId != currentUserId)
+                {
+                    // Make their open pages notice the change
+                    await users.UpdateSecurityStampAsync(user);
+                }
+            }
+        }
+
+        return Result.Ok();
+    }
+
+    /// <summary>After leaving or deleting a group, show the person one of their other groups (or none).</summary>
+    private async Task PointAtAnotherGroupAsync(string userId)
+    {
+        AppUser? user = await users.FindByIdAsync(userId);
+        if (user == null)
+        {
+            return;
+        }
+
+        user.CurrentGroupId = (await employees.GetMembershipsAsync(userId))
+            .Where(m => m.IsActive)
+            .OrderBy(m => m.Group.Name)
+            .Select(m => (int?)m.GroupId)
+            .FirstOrDefault();
+        await users.UpdateAsync(user);
+    }
+
     // ---------- People page ----------
 
     public async Task<List<PersonAccount>> GetPeopleAsync(int groupId)

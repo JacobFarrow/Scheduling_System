@@ -25,6 +25,11 @@
     background: #e9eef5;
 }
 
+.group-btn.empty {
+    background: #fef3c7;
+    color: #92400e;
+}
+
 .group-btn-name {
     overflow: hidden;
     text-overflow: ellipsis;

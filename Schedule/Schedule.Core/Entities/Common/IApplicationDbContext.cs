@@ -18,5 +18,8 @@ namespace Schedule.Core.Entities.Common
         DbSet<MeetingAttendee> MeetingAttendees { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = new CancellationToken());
+
+        /// <summary>Lets a service run several changes as one all-or-nothing transaction.</summary>
+        Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade Database { get; }
     }
 }

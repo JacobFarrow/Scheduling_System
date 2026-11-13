@@ -44,9 +44,22 @@
                                OnClick="CopyCodeAsync">Copy</MudButton>
                     <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Autorenew"
                                OnClick="NewCodeAsync">New code</MudButton>
+                    <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" Dense="true"
+                             AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="More group options">
+                        <MudMenuItem Icon="@Icons.Material.Rounded.Logout" OnClick="LeaveGroupAsync">Leave group</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Rounded.DeleteForever" IconColor="Color.Error" OnClick="DeleteGroupAsync">
+                            Delete group…
+                        </MudMenuItem>
+                    </MudMenu>
                 </div>
             </div>
         </MudPaper>
+    }
+    else if (!_loading)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            You're not in a group right now. Use the group menu at the top to create a new group or join one with its code.
+        </MudAlert>
     }
 
     <MudPaper Elevation="0" Outlined="true" Class="card">

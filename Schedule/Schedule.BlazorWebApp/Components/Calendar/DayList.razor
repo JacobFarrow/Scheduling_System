@@ -1,0 +1,111 @@
+@*
+    A phone-friendly alternative to the WeekCalendar grid: one card per day listing its blocks.
+    Tap a block -> OnItemClick. If OnAdd is set, each day gets a "+" button -> OnAdd(that day).
+*@
+
+<div class="dl">
+    @for (int i = 0; i < 7; i++)
+    {
+        DateOnly day = WeekStart.AddDays(i);
+        List<CalendarItem> dayItems = Items.Where(it => it.Date == day).OrderBy(it => it.Start).ThenBy(it => it.Title).ToList();
+        double hours = dayItems.Where(it => it.Kind != CalendarItemKind.Meeting).Sum(it => it.Hours);
+        bool isToday = day == Today;
+
+        <section class="dl-day @(isToday ? "today" : "")">
+            <div class="dl-head">
+                <div class="dl-date">
+                    <span class="dl-dow">@day.ToString("ddd")</span>
+                    <span class="dl-num">@day.Day</span>
+                </div>
+                <div class="dl-label">
+                    @day.ToString("MMMM d")
+                    @if (isToday)
+                    {
+                        <span class="dl-today">Today</span>
+                    }
+                </div>
+                @if (ShowDayTotals && hours > 0)
+                {
+                    <span class="dl-total">@($"{hours:0.##} h")</span>
+                }
+                @if (OnAdd.HasDelegate)
+                {
+                    <MudIconButton Icon="@Icons.Material.Rounded.Add" Size="Size.Small" Color="Color.Primary"
+                                   Variant="Variant.Outlined" OnClick="() => OnAdd.InvokeAsync(day)"
+                                   aria-label="@($"Add hours on {day:dddd}")" Class="dl-add" />
+                }
+            </div>
+
+            @if (dayItems.Count == 0)
+            {
+                <div class="dl-empty">@EmptyText</div>
+            }
+            else
+            {
+                <div class="dl-items">
+                    @foreach (CalendarItem item in dayItems)
+                    {
+                        <button class="dl-item @KindClass(item)" style="@ColorStyle(item)" @onclick="() => OnItemClick.InvokeAsync(item)">
+                            <span class="dl-bar"></span>
+                            <span class="dl-main">
+                                <span class="dl-time">@Range(item)</span>
+                                @if (item.Title != null)
+                                {
+                                    <span class="dl-title">
+                                        @if (item.Kind == CalendarItemKind.Meeting)
+                                        {
+                                            <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" />
+                                        }
+                                        @item.Title
+                                    </span>
+                                }
+                            </span>
+                            @if (item.Kind == CalendarItemKind.RecurringShift)
+                            {
+                                <MudIcon Icon="@Icons.Material.Rounded.Repeat" Size="Size.Small" Class="dl-repeat" title="Repeats every week" />
+                            }
+                            @if (item.Kind != CalendarItemKind.Meeting)
+                            {
+                                <span class="dl-hours">@($"{item.Hours:0.##} h")</span>
+                            }
+                            <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Size="Size.Small" Class="dl-chevron" />
+                        </button>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    /// <summary>The Monday of the week to show.</summary>
+    [Parameter, EditorRequired] public DateOnly WeekStart { get; set; }
+
+    [Parameter] public IReadOnlyList<CalendarItem> Items { get; set; } = [];
+
+    [Parameter] public DateOnly? Today { get; set; }
+
+    /// <summary>What to show on a day with nothing on it.</summary>
+    [Parameter] public string EmptyText { get; set; } = "Nothing";
+
+    [Parameter] public bool ShowDayTotals { get; set; } = true;
+
+    [Parameter] public EventCallback<CalendarItem> OnItemClick { get; set; }
+
+    /// <summary>Set this to show a "+" on each day.</summary>
+    [Parameter] public EventCallback<DateOnly> OnAdd { get; set; }
+
+    private static string Range(CalendarItem item) => $"{Time(item.Start)} – {Time(item.End)}";
+
+    private static string Time(TimeOnly t) => t.Minute == 0 ? t.ToString("h tt") : t.ToString("h:mm tt");
+
+    private static string KindClass(CalendarItem item) => item.Kind switch
+    {
+        CalendarItemKind.Meeting => "meeting",
+        _ when item.Color != null => "custom",
+        CalendarItemKind.RecurringShift => "recurring",
+        _ => "shift"
+    };
+
+    private static string ColorStyle(CalendarItem item) => item.Color == null ? "" : $"--item-color:{item.Color}";
+}

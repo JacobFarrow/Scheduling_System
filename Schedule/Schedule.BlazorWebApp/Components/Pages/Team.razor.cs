@@ -9,6 +9,7 @@ using Schedule.Core.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.JSInterop;
 using MudBlazor;
 using DetailLine = Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine;
 
@@ -17,13 +18,15 @@ namespace Schedule.BlazorWebApp.Components.Pages;
 public enum TeamView
 {
     Calendar,
-    Roster
+    Roster,
+    List
 }
 
 public partial class Team : ComponentBase
 {
     [Inject] private EmployeeService EmployeeService { get; set; } = default!;
     [Inject] private GroupContext Groups { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private ScheduleService ScheduleService { get; set; } = default!;
     [Inject] private MeetingService MeetingService { get; set; } = default!;
     [Inject] private IAuthorizationService AuthorizationService { get; set; } = default!;
@@ -173,6 +176,33 @@ public partial class Team : ComponentBase
     }
 
     // ---------- meetings (bosses) ----------
+
+    /// <summary>The "+" on a day in the list view: a new meeting that day, 10–11 to start with.</summary>
+    private Task NewMeetingOnDayAsync(DateOnly day) =>
+        NewMeetingAsync(new CalendarRange(day, new TimeOnly(10, 0), new TimeOnly(11, 0)));
+
+    // Phones start in the list view (the calendar and roster are cramped on a small screen)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            await using IJSObjectReference device = await JS.InvokeAsync<IJSObjectReference>("import", "./js/device.js");
+            if (await device.InvokeAsync<bool>("isNarrow", 700))
+            {
+                _view = TeamView.List;
+                StateHasChanged();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page was closed; nothing to do
+        }
+    }
 
     private Task NewMeetingFromButton()
     {
