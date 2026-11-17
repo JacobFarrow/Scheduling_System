@@ -11,8 +11,9 @@ public static class AppTheme
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#006EB6",     // BYU-I blue
-            Secondary = "#64748B",   // slate grey for secondary text/buttons
+            Primary = "#006EB6",     // the app's blue
+            Secondary = "#EC4899",   // pink, used for meetings (e.g. the New meeting button: Color.Secondary)
+            SecondaryContrastText = "#FFFFFF",
             Tertiary = "#7C3AED",    // purple, used for repeating shifts
             Background = "#F8FAFC",
             Surface = "#FFFFFF",

@@ -8,7 +8,7 @@
         <MudStack Spacing="2" Class="pt-1">
             @if (!string.IsNullOrWhiteSpace(Message))
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@Message</MudText>
+                <MudText Class="mud-text-secondary" Typo="Typo.body2">@Message</MudText>
             }
             <MudTextField @bind-Value="_value" Label="@Label" Placeholder="@Placeholder" Variant="Variant.Outlined"
                           AutoFocus="true" Immediate="true" OnKeyDown="KeyDown" />

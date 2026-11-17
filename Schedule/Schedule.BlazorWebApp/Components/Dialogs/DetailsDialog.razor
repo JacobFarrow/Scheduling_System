@@ -15,7 +15,7 @@
             @foreach (DetailLine line in Lines)
             {
                 <MudStack Row AlignItems="AlignItems.Start" Spacing="3">
-                    <MudIcon Icon="@line.Icon" Size="Size.Small" Color="MudBlazor.Color.Secondary" Class="mt-1" />
+                    <MudIcon Icon="@line.Icon" Size="Size.Small" Class="mud-text-secondary mt-1" />
                     <MudText Typo="Typo.body1" Style="white-space: pre-line">@line.Text</MudText>
                 </MudStack>
             }

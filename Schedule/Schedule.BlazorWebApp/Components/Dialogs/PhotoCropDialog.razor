@@ -1,0 +1,105 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Crop your photo</MudText>
+    </TitleContent>
+
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Drag the photo to position it, then use the slider to zoom.
+        </MudText>
+        <div class="photo-crop-area">
+            <canvas @ref="_canvas" width="320" height="320" aria-label="Photo crop preview"></canvas>
+        </div>
+        <div class="crop-zoom-row">
+            <MudIcon Icon="@Icons.Material.Rounded.ZoomOut" Size="Size.Small" />
+            <input class="crop-zoom" type="range" min="1" max="3" step="0.05" value="@_zoom"
+                   aria-label="Zoom" @oninput="OnZoomInput" />
+            <MudIcon Icon="@Icons.Material.Rounded.ZoomIn" Size="Size.Small" />
+        </div>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!_ready)" OnClick="SaveAsync">
+            Use photo
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .photo-crop-area {
+        width: min(320px, 75vw);
+        aspect-ratio: 1;
+        margin: 0 auto;
+        overflow: hidden;
+        border-radius: 50%;
+        background: #e2e8f0;
+        touch-action: none;
+    }
+    .photo-crop-area canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+        touch-action: none;
+    }
+    .photo-crop-area canvas:active { cursor: grabbing; }
+    .crop-zoom-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: 320px;
+        margin: 16px auto 0;
+    }
+    .crop-zoom { flex: 1; accent-color: #006eb6; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public byte[] ImageBytes { get; set; } = [];
+
+    private ElementReference _canvas;
+    private double _zoom = 1;
+    private bool _ready;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("profileCropper.create", _canvas, ImageBytes);
+            _ready = true;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task OnZoomInput(ChangeEventArgs args)
+    {
+        if (double.TryParse(args.Value?.ToString(), out double zoom))
+        {
+            _zoom = zoom;
+            await JS.InvokeVoidAsync("profileCropper.setZoom", _canvas, _zoom);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        string base64 = await JS.InvokeAsync<string>("profileCropper.crop", _canvas);
+        MudDialog.Close(DialogResult.Ok(Convert.FromBase64String(base64)));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("profileCropper.dispose", _canvas);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is already gone.
+        }
+    }
+}

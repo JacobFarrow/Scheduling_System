@@ -7,7 +7,7 @@
 <div class="home">
     <AuthorizeView>
         <MudText Typo="Typo.h4" Class="home-title">Hi, @ClaimsHelper.FirstName(context.User)</MudText>
-        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">
+        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
             @(_group != null ? $"{_group.Name} · What would you like to do?" : "What would you like to do?")
         </MudText>
     </AuthorizeView>
@@ -26,7 +26,7 @@
                 <span class="card-icon" style="--c:#006eb6"><MudIcon Icon="@Icons.Material.Rounded.EditCalendar" /></span>
                 <div>
                     <MudText Typo="Typo.h6">My Schedule</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">Add and change your hours for each week.</MudText>
+                    <MudText Class="mud-text-secondary" Typo="Typo.body2">Add and change your hours for each week.</MudText>
                 </div>
                 <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
             </a>
@@ -37,7 +37,7 @@
                 <span class="card-icon" style="--c:#7c3aed"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
                 <div>
                     <MudText Typo="Typo.h6">Team</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    <MudText Class="mud-text-secondary" Typo="Typo.body2">
                         See everyone's week and add meetings.
                     </MudText>
                 </div>
@@ -50,7 +50,7 @@
                 <span class="card-icon" style="--c:#16a34a"><MudIcon Icon="@Icons.Material.Rounded.Insights" /></span>
                 <div>
                     <MudText Typo="Typo.h6">Reports</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">Look back at hours and meetings, and download to Excel.</MudText>
+                    <MudText Class="mud-text-secondary" Typo="Typo.body2">Look back at hours and meetings, and download to Excel.</MudText>
                 </div>
                 <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
             </a>
@@ -61,7 +61,7 @@
                 <span class="card-icon" style="--c:#334155"><MudIcon Icon="@Icons.Material.Rounded.ManageAccounts" /></span>
                 <div>
                     <MudText Typo="Typo.h6">People</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    <MudText Class="mud-text-secondary" Typo="Typo.body2">
                         <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
                             <Authorized>Add people, set roles and reset passwords.</Authorized>
                             <NotAuthorized>See who's in your group and add meeting places.</NotAuthorized>

@@ -3,6 +3,7 @@
 @using Schedule.Core.Common
 @inject ProfileService Profiles
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 
 <PageTitle>My profile</PageTitle>
 
@@ -10,7 +11,7 @@
     <div class="page-head">
         <div>
             <MudText Typo="Typo.h4" Class="page-title">My profile</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">
                 How you show up to everyone else, and how your pages open.
             </MudText>
         </div>
@@ -26,7 +27,7 @@
             @* ---------- photo and colour ---------- *@
             <MudPaper Elevation="0" Outlined="true" Class="card look">
                 <MudText Typo="Typo.h6">Photo and colour</MudText>
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
                     Your colour is used for your hours on the calendars. Your photo shows wherever your initials would.
                 </MudText>
 
@@ -122,7 +123,7 @@
             @* ---------- default views ---------- *@
             <MudPaper Elevation="0" Outlined="true" Class="card views">
                 <MudText Typo="Typo.h6">How pages open</MudText>
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
                     You can still switch views on the page. <b>Automatic</b> uses the list on phones and the calendar on bigger screens.
                 </MudText>
 
@@ -203,17 +204,25 @@
         _busy = true;
         try
         {
-            // The browser shrinks the picture to a small JPEG before sending it, so big phone photos are fine
-            IBrowserFile small = await file.RequestImageFileAsync("image/jpeg", 320, 320);
+            // Read the original first so the person can choose the part of the photo to keep.
             using var memory = new MemoryStream();
-            await using (Stream stream = small.OpenReadStream(ProfileService.MaxPhotoBytes))
+            await using (Stream stream = file.OpenReadStream(12 * 1024 * 1024))
             {
                 await stream.CopyToAsync(memory);
             }
 
-            await ReportAsync(await Profiles.SetPhotoAsync(memory.ToArray()), "Photo saved");
+            var parameters = new DialogParameters<PhotoCropDialog>
+            {
+                { d => d.ImageBytes, memory.ToArray() }
+            };
+            IDialogReference dialog = await DialogService.ShowAsync<PhotoCropDialog>(null, parameters,
+                new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+            if (await dialog.Result is { Canceled: false, Data: byte[] cropped })
+            {
+                await ReportAsync(await Profiles.SetPhotoAsync(cropped), "Photo saved");
+            }
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or JSException)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or JSException)
         {
             Snackbar.Add("That picture couldn't be used. Try a JPG or PNG photo.", Severity.Error);
         }

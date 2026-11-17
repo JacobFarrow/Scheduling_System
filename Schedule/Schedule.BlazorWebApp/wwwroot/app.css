@@ -45,16 +45,6 @@ a {
     object-fit: cover;
 }
 
-/* The pink "New meeting" button */
-.mud-button-filled.meeting-btn:not(:disabled) {
-    background-color: #ec4899;
-    color: #fff;
-}
-
-.mud-button-filled.meeting-btn:not(:disabled):hover {
-    background-color: #db2777;
-}
-
 h1:focus {
     outline: none;
 }
