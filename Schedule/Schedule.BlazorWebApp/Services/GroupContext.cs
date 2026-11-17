@@ -11,7 +11,7 @@ namespace Schedule.BlazorWebApp.Services;
 public record CurrentGroup(Group Group, Employee Me, IReadOnlyList<Group> MyGroups);
 
 /// <summary>
-/// Works out the signed-in person's current group. Coworkers have just one. Supervisors can be in several and
+/// Works out the signed-in person's current group. Employees have just one. Supervisors can be in several and
 /// switch between them (the choice is remembered on their account, so it's the same on every device).
 /// Every page uses this so it only ever shows its own group's data.
 /// </summary>

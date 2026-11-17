@@ -182,7 +182,7 @@ public class AccountService(
 
     /// <summary>
     /// Deletes a group and everything in it. To make sure it's on purpose, the supervisor must type the group's name.
-    /// Coworkers' accounts go too (a coworker only belongs to one group). Supervisors keep their accounts.
+    /// Employees' accounts go too (an employee only belongs to one group). Supervisors keep their accounts.
     /// </summary>
     public async Task<Result> DeleteGroupAsync(int groupId, string currentUserId, string typedName)
     {
@@ -286,7 +286,7 @@ public class AccountService(
         AppUser? existing = await users.FindByEmailAsync(email);
         if (existing != null)
         {
-            // Supervisors can be in several groups; coworkers only in one
+            // Supervisors can be in several groups; employees only in one
             bool existingIsSupervisor = await users.IsInRoleAsync(existing, Security.Roles.Boss);
             if (!isBoss || !existingIsSupervisor)
             {
@@ -350,7 +350,7 @@ public class AccountService(
         bool roleChanged = employee.IsBoss != isBoss;
         if (roleChanged && !isBoss && (await employees.GetMembershipsAsync(userId)).Count(m => m.IsActive) > 1)
         {
-            return Result.Fail("They supervise other groups too, so they can't become a coworker. Remove them from the other groups first.");
+            return Result.Fail("They supervise other groups too, so they can't become an employee. Remove them from the other groups first.");
         }
 
         if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))

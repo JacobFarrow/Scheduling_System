@@ -6,9 +6,9 @@ ever sees its own people, hours, meetings and reports.
 
 - **Everyone** enters their hours week by week on a calendar (drag to add). A block can be set to
   repeat every week. Everyone can see their group's hours and add meetings (and see who's working at that time).
-- **Coworkers** see the meetings they're invited to or created, and can change only meetings they created.
+- **Employees** see the meetings they're invited to or created, and can change only meetings they created.
   They can see who's in their group on the People page and add saved meeting locations.
-  A coworker is in one group.
+  An employee is in one group.
 - **Supervisors** also see and change every meeting, add people, and use **Reports** to look back at hours and
   meetings, with an Excel download. A supervisor can be in several groups and switch between them from the header.
 - **My profile** (from the account menu): change your name, email, colour and photo, and choose whether
@@ -69,7 +69,7 @@ See [docs/DataModel.md](docs/DataModel.md) for how the data fits together.
 2. Copy the `publish` folder to the server and run `Schedule.BlazorWebApp` (or host it in IIS / as a service).
 3. Open the site and press **Create supervisor account**. Choose **Create a new group** and give it a name.
    (On a brand-new install with no accounts, the site opens this page by itself.)
-4. Add your coworkers on the **People** page. Each person gets a temporary password to pass on, and chooses
+4. Add your employees on the **People** page. Each person gets a temporary password to pass on, and chooses
    their own the first time they sign in.
 5. Other supervisors: give them the group's **join code** (shown on the People page). They press
    **Create supervisor account**, choose **Join a group** and type the code. Supervisors who already have an
@@ -92,6 +92,6 @@ The database is created and updated automatically when the app starts.
 - Forgotten password: a supervisor uses **Reset password** on the People page.
 - Join codes: anyone with a group's code can join it as a supervisor, so keep it private. **New code** on the
   People page replaces it straight away (people already in the group stay in it).
-- Someone leaving: a supervisor **removes** them from the group. Their past hours stay in Reports. A coworker
+- Someone leaving: a supervisor **removes** them from the group. Their past hours stay in Reports. An employee
   who's removed can't sign in any more; a supervisor can still sign in if they're in other groups.
 - Sign-ins are re-checked every minute, so removing someone or changing their role takes effect almost straight away.

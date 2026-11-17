@@ -10,7 +10,7 @@
 
 <MudText Typo="Typo.h5" Class="auth-title">Create a supervisor account</MudText>
 <MudText Typo="Typo.body2" Color="Color.Secondary" Class="auth-sub">
-    For supervisors. Coworkers don't sign up here; a supervisor adds them from the People page.
+    For supervisors. Employees don't sign up here; a supervisor adds them from the People page.
 </MudText>
 
 @if (_error != null)
@@ -37,7 +37,7 @@
             <div class="choice-grid">
                 <button type="button" class="choice @(_creating ? "on" : "")" @onclick="() => _creating = true">
                     <MudIcon Icon="@Icons.Material.Rounded.AddCircleOutline" />
-                    <span><b>Create a new group</b><small>Start a new team and add your coworkers.</small></span>
+                    <span><b>Create a new group</b><small>Start a new team and add your employees.</small></span>
                 </button>
                 <button type="button" class="choice @(!_creating ? "on" : "")" @onclick="() => _creating = false">
                     <MudIcon Icon="@Icons.Material.Rounded.GroupAdd" />
