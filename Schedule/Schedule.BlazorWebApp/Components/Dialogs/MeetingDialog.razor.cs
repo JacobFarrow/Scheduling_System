@@ -17,6 +17,7 @@ public record MeetingDialogResult(MeetingDialogAction Action, MeetingInput Input
 public partial class MeetingDialog : ComponentBase
 {
     [Inject] private ScheduleService ScheduleService { get; set; } = default!;
+    [Inject] private LocationService LocationService { get; set; } = default!;
 
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
@@ -49,9 +50,12 @@ public partial class MeetingDialog : ComponentBase
     private HashSet<int> _selected = [];
     private Dictionary<int, Availability> _availability = [];
     private string? _error;
+    private List<string> _savedLocations = [];
 
     protected override async Task OnInitializedAsync()
     {
+        _savedLocations = (await LocationService.GetAsync(GroupId)).Select(l => l.Name).ToList();
+
         if (Existing != null)
         {
             _title = Existing.Title;
@@ -75,6 +79,20 @@ public partial class MeetingDialog : ComponentBase
         }
 
         await RefreshAvailabilityAsync();
+    }
+
+    /// <summary>
+    /// The saved places that match what's typed (all of them when the box is empty or shows a saved place).
+    /// Whatever is typed is kept even if it isn't on the list.
+    /// </summary>
+    private Task<IEnumerable<string>> SearchLocationsAsync(string? typed, CancellationToken cancellationToken)
+    {
+        bool showAll = string.IsNullOrWhiteSpace(typed) ||
+                       _savedLocations.Contains(typed.Trim(), StringComparer.OrdinalIgnoreCase);
+        IEnumerable<string> matches = showAll
+            ? _savedLocations
+            : _savedLocations.Where(l => l.Contains(typed!.Trim(), StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(matches);
     }
 
     /// <summary>Works out who's working at the chosen day and time (re-run whenever they change).</summary>

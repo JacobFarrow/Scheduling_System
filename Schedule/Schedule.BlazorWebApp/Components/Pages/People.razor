@@ -136,4 +136,9 @@
             </table>
         </div>
     </MudPaper>
+
+    @if (_group != null)
+    {
+        <MeetingLocationsCard GroupId="_group.Id" />
+    }
 </div>

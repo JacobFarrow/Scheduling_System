@@ -324,6 +324,28 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.ToTable("MeetingAttendees");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.MeetingLocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("MeetingLocations");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.Shift", b =>
                 {
                     b.Property<int>("Id")
@@ -565,6 +587,17 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.Navigation("Employee");
 
                     b.Navigation("Meeting");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.MeetingLocation", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.Shift", b =>

@@ -90,7 +90,7 @@ namespace Schedule.Core.Services
         }
 
         /// <summary>
-        /// Deletes a group and everything in it: its people's hours, its meetings and its memberships.
+        /// Deletes a group and everything in it: its people's hours, its meetings, saved locations and memberships.
         /// All or nothing. Returns the sign-in account ids of everyone who was in it (so their accounts can be tidied up).
         /// </summary>
         public async Task<List<string>> DeleteAsync(int groupId)
@@ -106,6 +106,7 @@ namespace Schedule.Core.Services
             await _db.Shifts.Where(s => s.Employee.GroupId == groupId).ExecuteDeleteAsync();
             await _db.MeetingAttendees.Where(a => a.Meeting.GroupId == groupId).ExecuteDeleteAsync();
             await _db.Meetings.Where(m => m.GroupId == groupId).ExecuteDeleteAsync();
+            await _db.MeetingLocations.Where(l => l.GroupId == groupId).ExecuteDeleteAsync();
             await _db.Employees.Where(e => e.GroupId == groupId).ExecuteDeleteAsync();
             await _db.Groups.Where(g => g.Id == groupId).ExecuteDeleteAsync();
 

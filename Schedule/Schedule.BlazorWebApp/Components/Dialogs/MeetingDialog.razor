@@ -30,8 +30,12 @@
                                AmPm="true" MinuteSelectionStep="15" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudStack>
 
-            <MudTextField @bind-Value="_location" Label="Location (optional)" Variant="Variant.Outlined" Margin="Margin.Dense"
-                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Place" />
+            @* Pick one of the group's saved places, or type any other *@
+            <MudAutocomplete T="string" @bind-Value="_location" Label="Location (optional)" Variant="Variant.Outlined"
+                             Margin="Margin.Dense" SearchFunc="SearchLocationsAsync" CoerceValue="true" CoerceText="false"
+                             OpenOnFocus="true" MaxItems="null" Clearable="true" ResetValueOnEmptyText="true"
+                             Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Place"
+                             HelperText="@(_savedLocations.Count > 0 ? "Pick a saved place or type your own" : null)" />
 
             <MudTextField @bind-Value="_description" Label="Notes (optional)" Variant="Variant.Outlined" Margin="Margin.Dense"
                           Lines="2" Sizing="InputSizing.Auto" MaxLines="5" />
