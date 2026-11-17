@@ -7,10 +7,10 @@ public static class Security
     /// </summary>
     public static class Roles
     {
-        /// <summary>Coworkers: enter their own hours and add meetings.</summary>
+        /// <summary>Employees: enter their own hours and add meetings.</summary>
         public const string Employee = "Employee";
 
-        /// <summary>Supervisors: everything coworkers can do, plus manage people and all meetings, and view reports.</summary>
+        /// <summary>Supervisors: everything employees can do, plus manage people and all meetings, and view reports.</summary>
         public const string Boss = "Boss";
 
         public static readonly string[] All = [Employee, Boss];
@@ -21,7 +21,7 @@ public static class Security
     /// </summary>
     public static class Policies
     {
-        /// <summary>Coworkers and supervisors: their own schedule, the Team calendar and meetings.</summary>
+        /// <summary>Employees and supervisors: their own schedule, the Team calendar and meetings.</summary>
         public const string Staff = "Staff";
 
         /// <summary>Supervisors only: People and Reports, and changing any meeting.</summary>

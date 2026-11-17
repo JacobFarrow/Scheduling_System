@@ -90,7 +90,7 @@
     private async Task CreateAsync()
     {
         string? name = await PromptAsync("Create a new group", "Group name", "e.g. Front Desk", "Create group",
-            "You'll be its supervisor. Then add your coworkers from the People page.");
+            "You'll be its supervisor. Then add your employees from the People page.");
         if (name == null)
         {
             return;

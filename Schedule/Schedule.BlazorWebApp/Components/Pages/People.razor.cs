@@ -55,7 +55,7 @@ public partial class People : ComponentBase
     {
         _loading = true;
         List<PersonAccount> everyone = _group == null ? [] : await Accounts.GetPeopleAsync(_group.Id);
-        // Coworkers just see who's in the group now (not people who were removed)
+        // Employees just see who's in the group now (not people who were removed)
         _people = _isBoss ? everyone : everyone.Where(p => p.IsActive).ToList();
         _loading = false;
     }
@@ -164,7 +164,7 @@ public partial class People : ComponentBase
         {
             { d => d.Title, $"Delete {_group.Name}?" },
             { d => d.Message, "This permanently deletes the group and everything in it: everyone's hours, all meetings and reports, " +
-                              "and the coworkers' accounts. Supervisors keep their accounts. This can't be undone. " +
+                              "and the employees' accounts. Supervisors keep their accounts. This can't be undone. " +
                               $"To confirm, type the group's name: {_group.Name}" },
             { d => d.Label, "Group name" },
             { d => d.ConfirmText, "Delete forever" }

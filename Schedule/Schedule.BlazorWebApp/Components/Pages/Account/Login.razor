@@ -57,7 +57,7 @@
 <div class="auth-help">
     <div>
         <MudIcon Icon="@Icons.Material.Rounded.Person" Size="Size.Small" />
-        <span><b>Coworker?</b> You don't need to sign up. Your supervisor adds you and gives you a temporary password.</span>
+        <span><b>Employee?</b> You don't need to sign up. Your supervisor adds you and gives you a temporary password.</span>
     </div>
     <div>
         <MudIcon Icon="@Icons.Material.Rounded.LockReset" Size="Size.Small" />
@@ -74,7 +74,7 @@
             {
                 <a class="dev-user" data-enhance-nav="false"
                    href="@($"account/dev-login?email={Uri.EscapeDataString(a.Email)}&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}")">
-                    @a.Name <span class="dev-role @(a.IsBoss ? "boss" : "")">@(a.IsBoss ? "Supervisor" : "Coworker")</span>
+                    @a.Name <span class="dev-role @(a.IsBoss ? "boss" : "")">@(a.IsBoss ? "Supervisor" : "Employee")</span>
                 </a>
             }
         </div>

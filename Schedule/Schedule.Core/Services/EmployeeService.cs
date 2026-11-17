@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Schedule.Core.Services
 {
     /// <summary>
-    /// People in groups. A coworker is in one group; a supervisor can be in several
+    /// People in groups. An employee is in one group; a supervisor can be in several
     /// (one <see cref="Employee"/> row per group, all with the same <see cref="Employee.UserId"/>).
     /// </summary>
     public class EmployeeService
@@ -24,7 +24,7 @@ namespace Schedule.Core.Services
         public Task<Employee> GetMembershipAsync(string userId, int groupId) =>
             _db.Employees.FirstOrDefaultAsync(e => e.UserId == userId && e.GroupId == groupId);
 
-        /// <summary>All the groups' rows for one account (a coworker has one; a supervisor may have several).</summary>
+        /// <summary>All the groups' rows for one account (an employee has one; a supervisor may have several).</summary>
         public Task<List<Employee>> GetMembershipsAsync(string userId) =>
             _db.Employees.Include(e => e.Group).Where(e => e.UserId == userId).ToListAsync();
 

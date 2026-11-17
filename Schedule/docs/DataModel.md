@@ -9,9 +9,9 @@ Each **entity** below is a C# class in `Schedule.Core/Entities` and a table in t
 |---|---|
 | Does a schedule repeat weekly? | **Per week by default.** Most people work different hours each week. Any block can optionally be switched to **"Repeat every week"**. |
 | More than one block of hours per day? | **Yes**: e.g. Mon 8–11am and 2–5pm. |
-| Who is a meeting for? | **Pick who attends**: a supervisor chooses the coworkers. |
-| Do schedule edits need approval? | **No**: coworkers edit freely; supervisors can see everything in their group. |
-| More than one team? | **Yes – separate groups.** Each group's data is private to it. Supervisors sign themselves up and create a group or join one with its code; they can be in several groups. Coworkers are in one group and are added by a supervisor. |
+| Who is a meeting for? | **Pick who attends**: a supervisor chooses the employees. |
+| Do schedule edits need approval? | **No**: employees edit freely; supervisors can see everything in their group. |
+| More than one team? | **Yes – separate groups.** Each group's data is private to it. Supervisors sign themselves up and create a group or join one with its code; they can be in several groups. Employees are in one group and are added by a supervisor. |
 
 ## Who can do what
 
@@ -19,8 +19,8 @@ The supervisor role is called `Boss` in the code; the screens say "Supervisor".
 
 | Person | Account role (from `Security.cs`) | Policy | Can do |
 |---|---|---|---|
-| Coworker | `Employee` | `Staff` | See and edit **their own** hours. See their group's hours and the meetings they're invited to or created. Create meetings; change or delete only meetings they created. See who's in their group on the People page (no join code, no changes) and add saved meeting locations. |
-| Supervisor | `Boss` | `Staff` + `Boss` | Everything a coworker can do (including their own hours), plus: manage the group's people (People page), see and change every meeting, look back with Reports (Excel download), switch between their groups. |
+| Employee | `Employee` | `Staff` | See and edit **their own** hours. See their group's hours and the meetings they're invited to or created. Create meetings; change or delete only meetings they created. See who's in their group on the People page (no join code, no changes) and add saved meeting locations. |
+| Supervisor | `Boss` | `Staff` + `Boss` | Everything an employee can do (including their own hours), plus: manage the group's people (People page), see and change every meeting, look back with Reports (Excel download), switch between their groups. |
 
 ## Accounts
 
@@ -36,7 +36,7 @@ email, hashed password, role, lockout. Our extra fields live on `AppUser`
 | Photo | Their profile photo: a small JPEG, shrunk in the browser before upload (empty = none). |
 | MyScheduleView / TeamView | How My Schedule and Team open for them ("Calendar", "Roster", "List"), or empty for automatic (list on phones). |
 
-A coworker's account has one `Employee` row; a supervisor's account has one per group they're in
+An employee's account has one `Employee` row; a supervisor's account has one per group they're in
 (all linked by `Employee.UserId`).
 
 ## The entities

@@ -11,7 +11,7 @@
             <MudText Typo="Typo.body2" Color="Color.Secondary">
                 @if (_isBoss)
                 {
-                    <text>Add coworkers and supervisors, change roles, reset passwords, or remove someone who has left.</text>
+                    <text>Add employees and supervisors, change roles, reset passwords, or remove someone who has left.</text>
                 }
                 else
                 {
@@ -30,7 +30,7 @@
 
     @if (_group != null && !_isBoss)
     {
-        @* Coworkers: just the group's name (the join code and group settings are for supervisors) *@
+        @* Employees: just the group's name (the join code and group settings are for supervisors) *@
         <MudPaper Elevation="0" Outlined="true" Class="group-card">
             <div class="group-info">
                 <span class="group-mark"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
@@ -119,7 +119,7 @@
                             </td>
                             <td class="email">@p.Email</td>
                             <td>
-                                <span class="role @(p.IsBoss ? "boss" : "")">@(p.IsBoss ? "Supervisor" : "Coworker")</span>
+                                <span class="role @(p.IsBoss ? "boss" : "")">@(p.IsBoss ? "Supervisor" : "Employee")</span>
                             </td>
                             @if (_isBoss)
                             {

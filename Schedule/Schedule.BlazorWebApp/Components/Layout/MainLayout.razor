@@ -48,7 +48,7 @@
                             <div class="menu-head">
                                 <div class="menu-name">@MyName(auth.User)</div>
                                 <div class="menu-email">@(_profile?.Email ?? auth.User.Identity?.Name)</div>
-                                <span class="menu-role">@(auth.User.IsInRole(Security.Roles.Boss) ? "Supervisor" : "Coworker")</span>
+                                <span class="menu-role">@(auth.User.IsInRole(Security.Roles.Boss) ? "Supervisor" : "Employee")</span>
                             </div>
                             <MudDivider />
                             <MudMenuItem Href="profile" Icon="@Icons.Material.Rounded.AccountCircle">

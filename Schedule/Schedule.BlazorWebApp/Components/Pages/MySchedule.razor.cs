@@ -67,7 +67,7 @@ public partial class MySchedule : ComponentBase
         if (_employee == null)
         {
             _loadError = "You're not in a group right now, so there's nowhere to add hours. " +
-                         "Coworkers: ask a supervisor to check your account. Supervisors: create or join a group from the group menu at the top.";
+                         "Employees: ask a supervisor to check your account. Supervisors: create or join a group from the group menu at the top.";
             return;
         }
 

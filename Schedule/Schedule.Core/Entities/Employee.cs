@@ -4,7 +4,7 @@ using Schedule.Core.Entities.Common;
 namespace Schedule.Core.Entities
 {
     /// <summary>
-    /// A person in a group. A coworker has exactly one of these. A supervisor has one for each group they belong to
+    /// A person in a group. An employee has exactly one of these. A supervisor has one for each group they belong to
     /// (all linked to the same sign-in account by <see cref="UserId"/>).
     /// </summary>
     public class Employee : AuditableEntity
