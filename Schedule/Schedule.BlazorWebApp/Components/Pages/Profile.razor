@@ -1,0 +1,275 @@
+@page "/profile"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Schedule.Core.Common
+@inject ProfileService Profiles
+@inject ISnackbar Snackbar
+
+<PageTitle>My profile</PageTitle>
+
+<div class="profile">
+    <div class="page-head">
+        <div>
+            <MudText Typo="Typo.h4" Class="page-title">My profile</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                How you show up to everyone else, and how your pages open.
+            </MudText>
+        </div>
+    </div>
+
+    @if (_profile == null)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else
+    {
+        <div class="grid">
+            @* ---------- photo and colour ---------- *@
+            <MudPaper Elevation="0" Outlined="true" Class="card look">
+                <MudText Typo="Typo.h6">Photo and colour</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                    Your colour is used for your hours on the calendars. Your photo shows wherever your initials would.
+                </MudText>
+
+                <div class="photo-row">
+                    <span class="big-avatar" style="background:@PreviewColor">
+                        @if (PhotoUrl != null)
+                        {
+                            <img class="avatar-photo" src="@PhotoUrl" alt="Your photo" />
+                        }
+                        else
+                        {
+                            @PersonStyle.Initials(_name.Length > 0 ? _name : "?")
+                        }
+                    </span>
+                    <div class="photo-actions">
+                        <MudFileUpload T="IBrowserFile" Accept="image/*" FilesChanged="UploadPhotoAsync" Disabled="_busy">
+                            <CustomContent Context="upload">
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy"
+                                           StartIcon="@Icons.Material.Rounded.PhotoCamera" OnClick="upload.OpenFilePickerAsync">
+                                    @(PhotoUrl == null ? "Add a photo" : "Change photo")
+                                </MudButton>
+                            </CustomContent>
+                            <SelectedTemplate Context="chosen"></SelectedTemplate>
+                        </MudFileUpload>
+                        @if (PhotoUrl != null)
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Error" Disabled="_busy"
+                                       StartIcon="@Icons.Material.Rounded.DeleteOutline" OnClick="RemovePhotoAsync">
+                                Remove photo
+                            </MudButton>
+                        }
+                        @if (_busy)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        }
+                    </div>
+                </div>
+
+                <MudText Typo="Typo.subtitle2" Class="mt-5 mb-2">Your colour</MudText>
+                <div class="swatches" role="radiogroup" aria-label="Your colour">
+                    <button class="swatch auto @(_profile.Color == null ? "on" : "")" role="radio"
+                            aria-checked="@(_profile.Color == null ? "true" : "false")"
+                            title="Automatic" @onclick="() => SetColorAsync(null)">
+                        <span style="background-color:@AutoColor"></span>
+                        <small>Auto</small>
+                    </button>
+                    @foreach (string color in PersonStyle.Palette)
+                    {
+                        bool on = string.Equals(_profile.Color, color, StringComparison.OrdinalIgnoreCase);
+                        <button class="swatch @(on ? "on" : "")" role="radio" aria-checked="@(on ? "true" : "false")"
+                                title="@color" @onclick="() => SetColorAsync(color)">
+                            <span style="background:@color">
+                                @if (on)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />
+                                }
+                            </span>
+                        </button>
+                    }
+                </div>
+            </MudPaper>
+
+            @* ---------- name and email ---------- *@
+            <MudPaper Elevation="0" Outlined="true" Class="card">
+                <MudText Typo="Typo.h6" Class="mb-3">Your details</MudText>
+                <MudStack Spacing="3">
+                    <MudTextField @bind-Value="_name" Label="Your name" Variant="Variant.Outlined" Immediate="true" />
+                    <MudTextField @bind-Value="_email" Label="Email (what you sign in with)" Variant="Variant.Outlined"
+                                  InputType="InputType.Email" Immediate="true" />
+                    @if (EmailChanged)
+                    {
+                        <MudTextField @bind-Value="_password" Label="Current password" Variant="Variant.Outlined"
+                                      InputType="InputType.Password" HelperText="Needed to change the email you sign in with."
+                                      UserAttributes="@(new() { ["autocomplete"] = "current-password" })" />
+                    }
+                    @if (_detailsError != null)
+                    {
+                        <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true">@_detailsError</MudAlert>
+                    }
+                    <div class="actions">
+                        <MudButton Href="account/change-password" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Rounded.Key">
+                            Change password
+                        </MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
+                                   Disabled="@(_busy || !DetailsChanged)" OnClick="SaveDetailsAsync">
+                            Save details
+                        </MudButton>
+                    </div>
+                </MudStack>
+            </MudPaper>
+
+            @* ---------- default views ---------- *@
+            <MudPaper Elevation="0" Outlined="true" Class="card views">
+                <MudText Typo="Typo.h6">How pages open</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                    You can still switch views on the page. <b>Automatic</b> uses the list on phones and the calendar on bigger screens.
+                </MudText>
+
+                <MudText Typo="Typo.subtitle2" Class="mb-2">My Schedule</MudText>
+                <MudToggleGroup T="string" Value="_myScheduleView" ValueChanged="SetMyScheduleViewAsync"
+                                Color="Color.Primary" Size="Size.Small" Outlined="true" Class="mb-5">
+                    <MudToggleItem Value="@Automatic">Automatic</MudToggleItem>
+                    <MudToggleItem Value="@("Calendar")">Calendar</MudToggleItem>
+                    <MudToggleItem Value="@("List")">List</MudToggleItem>
+                </MudToggleGroup>
+
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Team</MudText>
+                <MudToggleGroup T="string" Value="_teamView" ValueChanged="SetTeamViewAsync"
+                                Color="Color.Primary" Size="Size.Small" Outlined="true">
+                    <MudToggleItem Value="@Automatic">Automatic</MudToggleItem>
+                    <MudToggleItem Value="@("Calendar")">Calendar</MudToggleItem>
+                    <MudToggleItem Value="@("Roster")">Roster</MudToggleItem>
+                    <MudToggleItem Value="@("List")">List</MudToggleItem>
+                </MudToggleGroup>
+            </MudPaper>
+        </div>
+    }
+</div>
+
+@code {
+    // The toggle groups need a non-null value for "automatic"
+    private const string Automatic = "Automatic";
+
+    private MyProfile? _profile;
+    private string _name = "";
+    private string _email = "";
+    private string _password = "";
+    private string _myScheduleView = Automatic;
+    private string _teamView = Automatic;
+    private string? _detailsError;
+    private bool _busy;
+
+    private bool EmailChanged => _profile != null && !string.Equals(_email.Trim(), _profile.Email, StringComparison.OrdinalIgnoreCase);
+
+    private bool DetailsChanged => _profile != null && (_name.Trim() != _profile.Name || EmailChanged);
+
+    private string AutoColor => _profile?.Me != null ? PersonStyle.AutoColorFor(_profile.Me.Id) : PersonStyle.Palette[0];
+
+    private string PreviewColor => _profile?.Color ?? AutoColor;
+
+    private string? PhotoUrl => _profile?.Me is { } me ? PersonStyle.PhotoUrl(me) : null;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _profile = await Profiles.GetAsync();
+        if (_profile == null)
+        {
+            return;
+        }
+
+        _name = _profile.Name;
+        _email = _profile.Email;
+        _password = "";
+        _myScheduleView = _profile.MyScheduleView ?? Automatic;
+        _teamView = _profile.TeamView ?? Automatic;
+    }
+
+    private async Task SetColorAsync(string? color)
+    {
+        await ReportAsync(await Profiles.SetColorAsync(color), "Colour saved");
+        await LoadAsync();
+    }
+
+    private async Task UploadPhotoAsync(IBrowserFile? file)
+    {
+        if (file == null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            // The browser shrinks the picture to a small JPEG before sending it, so big phone photos are fine
+            IBrowserFile small = await file.RequestImageFileAsync("image/jpeg", 320, 320);
+            using var memory = new MemoryStream();
+            await using (Stream stream = small.OpenReadStream(ProfileService.MaxPhotoBytes))
+            {
+                await stream.CopyToAsync(memory);
+            }
+
+            await ReportAsync(await Profiles.SetPhotoAsync(memory.ToArray()), "Photo saved");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JSException)
+        {
+            Snackbar.Add("That picture couldn't be used. Try a JPG or PNG photo.", Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task RemovePhotoAsync()
+    {
+        _busy = true;
+        await ReportAsync(await Profiles.RemovePhotoAsync(), "Photo removed");
+        _busy = false;
+        await LoadAsync();
+    }
+
+    private async Task SaveDetailsAsync()
+    {
+        _busy = true;
+        _detailsError = null;
+        Result result = await Profiles.SaveDetailsAsync(_name, _email, EmailChanged ? _password : null);
+        _busy = false;
+
+        if (!result.Success)
+        {
+            _detailsError = result.Error;
+            return;
+        }
+
+        Snackbar.Add("Details saved", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task SetMyScheduleViewAsync(string view)
+    {
+        _myScheduleView = view;
+        await SaveViewsAsync();
+    }
+
+    private async Task SetTeamViewAsync(string view)
+    {
+        _teamView = view;
+        await SaveViewsAsync();
+    }
+
+    private async Task SaveViewsAsync() =>
+        await ReportAsync(await Profiles.SetDefaultViewsAsync(
+            _myScheduleView == Automatic ? null : _myScheduleView,
+            _teamView == Automatic ? null : _teamView), "Saved");
+
+    private Task ReportAsync(Result result, string successMessage)
+    {
+        Snackbar.Add(result.Success ? successMessage : result.Error, result.Success ? Severity.Success : Severity.Error);
+        return Task.CompletedTask;
+    }
+}

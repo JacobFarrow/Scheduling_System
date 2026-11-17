@@ -28,10 +28,22 @@ namespace Schedule.Core.Entities
         public bool IsActive { get; set; } = true;
 
         /// <summary>
-        /// Supervisors manage people and meetings and view reports, but don't have a schedule of their own,
-        /// so they're left off the team calendar, invite lists and reports.
+        /// Supervisors also manage people, see every meeting and view reports. Everyone (supervisors included)
+        /// can add their own hours and create meetings.
         /// </summary>
         public bool IsBoss { get; set; }
+
+        /// <summary>
+        /// The colour they picked on their profile (like "#0EA5E9"), or null to get one automatically.
+        /// Kept the same in all of a person's groups.
+        /// </summary>
+        public string Color { get; set; }
+
+        /// <summary>
+        /// Changes every time they upload a new profile photo (null when they don't have one).
+        /// The photo itself is stored on their sign-in account; this just tells pages whether to show it.
+        /// </summary>
+        public string PhotoVersion { get; set; }
 
         public List<Shift> Shifts { get; set; } = new();
         public List<MeetingAttendee> Meetings { get; set; } = new();

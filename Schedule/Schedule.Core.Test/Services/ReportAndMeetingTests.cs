@@ -58,16 +58,53 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
-        public async Task Report_leaves_out_bosses_but_keeps_people_who_left_if_they_had_hours()
+        public async Task Report_includes_supervisors_and_keeps_people_who_left_if_they_had_hours()
         {
-            await _test.AddEmployeeAsync("Boss", isBoss: true);
+            Employee boss = await _test.AddEmployeeAsync("Boss", isBoss: true);
             Employee gone = await _test.AddEmployeeAsync("Gone", isActive: false);
             await _test.AddEmployeeAsync("Gone, no hours", isActive: false);
             await _schedule.AddShiftAsync(gone.Id, Week1, T(9), T(12), isRecurring: false);
+            await _schedule.AddShiftAsync(boss.Id, Week1, T(13), T(15), isRecurring: false);
 
             HoursReport report = await _reports.GetAsync(_test.Group.Id, Week1, Week1.AddDays(6), employeeId: null);
 
-            Assert.Equal(new[] { "Gone" }, report.People.Select(p => p.Employee.Name));
+            Assert.Equal(new[] { "Boss", "Gone" }, report.People.Select(p => p.Employee.Name));
+            Assert.Equal(5, report.TotalHours);
+        }
+
+        // ---------- meetings anyone can add ----------
+
+        [Fact]
+        public async Task You_see_meetings_you_created_even_if_you_are_not_invited()
+        {
+            Employee alex = await _test.AddEmployeeAsync("Alex");
+            Employee priya = await _test.AddEmployeeAsync("Priya");
+            await _meetings.CreateAsync(_test.Group.Id, Meeting("For Priya", Week1, priya.Id)); // created by the test user
+
+            Assert.Empty(await _meetings.GetWeekAsync(_test.Group.Id, Week1, alex.Id));
+            Assert.Single(await _meetings.GetWeekAsync(_test.Group.Id, Week1, alex.Id, orCreatedBy: "unit-test-user"));
+            Assert.Empty(await _meetings.GetWeekAsync(_test.Group.Id, Week1, alex.Id, orCreatedBy: "someone-else"));
+        }
+
+        [Fact]
+        public async Task Only_the_creator_or_a_supervisor_can_change_a_meeting()
+        {
+            Employee alex = await _test.AddEmployeeAsync("Alex");
+            MeetingInput input = Meeting("Planning", Week1, alex.Id);
+            await _meetings.CreateAsync(_test.Group.Id, input); // created by "unit-test-user"
+            Meeting meeting = Assert.Single(await _meetings.GetWeekAsync(_test.Group.Id, Week1, null));
+
+            // Someone else who isn't a supervisor can't change or delete it
+            Assert.False((await _meetings.UpdateAsync(_test.Group.Id, meeting.Id, input with { Title = "Hijacked" }, onlyIfCreatedBy: "someone-else")).Success);
+            Assert.False((await _meetings.DeleteAsync(_test.Group.Id, meeting.Id, onlyIfCreatedBy: "someone-else")).Success);
+
+            // The creator can
+            Assert.True((await _meetings.UpdateAsync(_test.Group.Id, meeting.Id, input with { Title = "Renamed" }, onlyIfCreatedBy: "unit-test-user")).Success);
+            Assert.Equal("Renamed", Assert.Single(await _meetings.GetWeekAsync(_test.Group.Id, Week1, null)).Title);
+
+            // A supervisor (no restriction) can
+            Assert.True((await _meetings.DeleteAsync(_test.Group.Id, meeting.Id)).Success);
+            Assert.Empty(await _meetings.GetWeekAsync(_test.Group.Id, Week1, null));
         }
 
         [Fact]

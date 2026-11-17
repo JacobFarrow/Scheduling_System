@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Schedule.Core.Services
 {
-    /// <summary>Everything a boss fills in when creating or editing a meeting.</summary>
+    /// <summary>Everything someone fills in when creating or editing a meeting.</summary>
     public record MeetingInput(
         string Title,
         string Description,
@@ -22,7 +22,8 @@ namespace Schedule.Core.Services
         IReadOnlyCollection<int> AttendeeIds);
 
     /// <summary>
-    /// Meetings and events that bosses add.
+    /// Meetings and events. Anyone in a group can create one; supervisors can change any meeting, and everyone else
+    /// only the meetings they created.
     /// </summary>
     public class MeetingService
     {
@@ -36,19 +37,20 @@ namespace Schedule.Core.Services
         /// <summary>
         /// A group's meetings in the week starting <paramref name="weekStart"/>, with their attendees.
         /// Pass <paramref name="attendeeId"/> to only get meetings that person is invited to;
-        /// leave it empty to get every meeting (for supervisors).
+        /// leave it empty to get every meeting (for supervisors). <paramref name="orCreatedBy"/> (a sign-in account id)
+        /// also includes meetings that person created, even if they didn't invite themselves.
         /// </summary>
-        public Task<List<Meeting>> GetWeekAsync(int groupId, DateOnly weekStart, int? attendeeId)
+        public Task<List<Meeting>> GetWeekAsync(int groupId, DateOnly weekStart, int? attendeeId, string orCreatedBy = null)
         {
             weekStart = ScheduleService.WeekStartOf(weekStart);
-            return GetRangeAsync(groupId, weekStart, weekStart.AddDays(6), attendeeId);
+            return GetRangeAsync(groupId, weekStart, weekStart.AddDays(6), attendeeId, orCreatedBy);
         }
 
         /// <summary>
         /// A group's meetings between <paramref name="from"/> and <paramref name="to"/> (both included), with attendees.
         /// Pass <paramref name="attendeeId"/> to only get meetings that person was invited to.
         /// </summary>
-        public Task<List<Meeting>> GetRangeAsync(int groupId, DateOnly from, DateOnly to, int? attendeeId)
+        public Task<List<Meeting>> GetRangeAsync(int groupId, DateOnly from, DateOnly to, int? attendeeId, string orCreatedBy = null)
         {
             IQueryable<Meeting> query = _db.Meetings
                 .Include(m => m.Attendees).ThenInclude(a => a.Employee)
@@ -56,7 +58,7 @@ namespace Schedule.Core.Services
 
             if (attendeeId != null)
             {
-                query = query.Where(m => m.Attendees.Any(a => a.EmployeeId == attendeeId));
+                query = query.Where(m => m.Attendees.Any(a => a.EmployeeId == attendeeId) || (orCreatedBy != null && m.CreatedById == orCreatedBy));
             }
 
             return query.OrderBy(m => m.Date).ThenBy(m => m.StartTime).ToListAsync();
@@ -85,7 +87,11 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
-        public async Task<Result> UpdateAsync(int groupId, int meetingId, MeetingInput input)
+        /// <summary>
+        /// Changes a meeting. Pass <paramref name="onlyIfCreatedBy"/> (a sign-in account id) for someone who isn't a supervisor:
+        /// they can only change meetings they created.
+        /// </summary>
+        public async Task<Result> UpdateAsync(int groupId, int meetingId, MeetingInput input, string onlyIfCreatedBy = null)
         {
             Result check = Validate(input);
             if (!check.Success)
@@ -99,6 +105,10 @@ namespace Schedule.Core.Services
             if (meeting == null)
             {
                 return Result.Fail("That meeting could not be found.");
+            }
+            if (onlyIfCreatedBy != null && meeting.CreatedById != onlyIfCreatedBy)
+            {
+                return Result.Fail(NotYours);
             }
 
             HashSet<int> wanted = await InGroupAsync(groupId, input.AttendeeIds);
@@ -120,12 +130,17 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
-        public async Task<Result> DeleteAsync(int groupId, int meetingId)
+        /// <summary>Deletes a meeting (with the same <paramref name="onlyIfCreatedBy"/> rule as <see cref="UpdateAsync"/>).</summary>
+        public async Task<Result> DeleteAsync(int groupId, int meetingId, string onlyIfCreatedBy = null)
         {
             Meeting meeting = await _db.Meetings.FirstOrDefaultAsync(m => m.Id == meetingId && m.GroupId == groupId);
             if (meeting == null)
             {
                 return Result.Fail("That meeting could not be found.");
+            }
+            if (onlyIfCreatedBy != null && meeting.CreatedById != onlyIfCreatedBy)
+            {
+                return Result.Fail(NotYours);
             }
 
             _db.Meetings.Remove(meeting);
@@ -134,6 +149,8 @@ namespace Schedule.Core.Services
         }
 
         // ---------- helpers ----------
+
+        private const string NotYours = "Only the person who created this meeting, or a supervisor, can change it.";
 
         /// <summary>Only people who are actually in this group can be invited.</summary>
         private async Task<HashSet<int>> InGroupAsync(int groupId, IEnumerable<int> employeeIds)

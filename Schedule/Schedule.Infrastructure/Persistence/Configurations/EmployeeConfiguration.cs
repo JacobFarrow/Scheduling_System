@@ -10,6 +10,8 @@ namespace Schedule.Infrastructure.Persistence.Configurations
         {
             builder.Property(e => e.UserId).HasMaxLength(450).IsRequired();
             builder.Property(e => e.Name).HasMaxLength(200).IsRequired();
+            builder.Property(e => e.Color).HasMaxLength(9);
+            builder.Property(e => e.PhotoVersion).HasMaxLength(40);
 
             builder.HasOne(e => e.Group)
                 .WithMany(g => g.Members)

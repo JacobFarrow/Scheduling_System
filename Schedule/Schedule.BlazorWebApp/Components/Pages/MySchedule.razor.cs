@@ -22,6 +22,7 @@ public partial class MySchedule : ComponentBase
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
+    [Inject] private ProfileService Profiles { get; set; } = default!;
 
     // Blazor gives every page the signed-in user through this
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -56,11 +57,17 @@ public partial class MySchedule : ComponentBase
         _nowMinutes = now.Hour * 60 + now.Minute;
         _weekStart = ThisWeekStart;
 
-        // Coworkers are in exactly one group; this is them in it
+        // How they like this page to open (set on their profile; null = automatic)
+        _preferredView = (await Profiles.GetAsync())?.MyScheduleView;
+        _preferenceLoaded = true;
+        ApplyDefaultView();
+
+        // Their hours in the group they're looking at right now
         _employee = (await Groups.GetAsync())?.Me;
         if (_employee == null)
         {
-            _loadError = "Your account isn't in a group. Ask one of your supervisors to check it on the People page.";
+            _loadError = "You're not in a group right now, so there's nowhere to add hours. " +
+                         "Coworkers: ask a supervisor to check your account. Supervisors: create or join a group from the group menu at the top.";
             return;
         }
 
@@ -124,15 +131,43 @@ public partial class MySchedule : ComponentBase
     // ---------- calendar or list ----------
 
     private bool _listView;
+    private string? _preferredView;
+    private bool _preferenceLoaded;
+    private bool? _narrow;
 
-    // Phones start in the list view (dragging on a calendar is awkward on a touchscreen)
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && await DeviceIsNarrowAsync())
+        if (firstRender)
+        {
+            _narrow = await DeviceIsNarrowAsync();
+            if (ApplyDefaultView())
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Opens the view they picked on their profile. "Automatic" uses the list on phones
+    /// (dragging on a calendar is awkward on a touchscreen). Returns true if the view changed.
+    /// </summary>
+    private bool ApplyDefaultView()
+    {
+        if (!_preferenceLoaded)
+        {
+            return false;
+        }
+
+        bool before = _listView;
+        if (_preferredView != null)
+        {
+            _listView = _preferredView == "List";
+        }
+        else if (_narrow == true)
         {
             _listView = true;
-            StateHasChanged();
         }
+        return _listView != before;
     }
 
     private async Task<bool> DeviceIsNarrowAsync()

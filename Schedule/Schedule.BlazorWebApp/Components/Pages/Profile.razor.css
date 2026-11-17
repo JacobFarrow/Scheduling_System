@@ -1,0 +1,114 @@
+.profile {
+    max-width: 1000px;
+    margin: 0 auto;
+}
+
+.page-head {
+    margin-bottom: 20px;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+/* The photo/colour card spans the full width */
+.grid ::deep .look {
+    grid-column: 1 / -1;
+}
+
+.grid ::deep .card {
+    padding: 20px;
+    border-radius: 14px;
+}
+
+.photo-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.big-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 1.9rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 4px #fff, 0 0 0 5px var(--app-line);
+}
+
+.photo-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.swatch {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    color: var(--app-muted);
+}
+
+.swatch span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: #fff;
+    transition: transform 0.12s ease;
+}
+
+.swatch:hover span {
+    transform: scale(1.08);
+}
+
+.swatch.on span {
+    box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--app-text);
+}
+
+.swatch.auto span {
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.35) 25%, transparent 25%, transparent 50%,
+        rgba(255, 255, 255, 0.35) 50%, rgba(255, 255, 255, 0.35) 75%, transparent 75%);
+    background-size: 10px 10px;
+}
+
+.swatch small {
+    font-size: 0.68rem;
+    line-height: 1;
+}
+
+.actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+    .grid {
+        grid-template-columns: 1fr;
+    }
+}

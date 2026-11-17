@@ -33,6 +33,7 @@ public partial class Team : ComponentBase
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
+    [Inject] private ProfileService Profiles { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -42,6 +43,7 @@ public partial class Team : ComponentBase
     private DateOnly _weekStart;
     private bool _loading = true;
     private bool _isBoss;
+    private string _myUserId = "";
     private bool _popupOpen;
     private int _groupId;
 
@@ -86,7 +88,7 @@ public partial class Team : ComponentBase
                     Title = FirstName(byId[s.EmployeeId]),
                     ShortTitle = Initials(byId[s.EmployeeId].Name),
                     Kind = s.IsRecurring ? CalendarItemKind.RecurringShift : CalendarItemKind.Shift,
-                    Color = ColorFor(s.EmployeeId),
+                    Color = ColorFor(byId[s.EmployeeId]),
                     Editable = false,
                     Tag = s
                 });
@@ -117,6 +119,12 @@ public partial class Team : ComponentBase
 
         ClaimsPrincipal user = (await AuthState).User;
         _isBoss = (await AuthorizationService.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded;
+        _myUserId = ClaimsHelper.UserId(user);
+
+        // How they like this page to open (set on their profile; null = automatic)
+        _preferredView = Enum.TryParse((await Profiles.GetAsync())?.TeamView, out TeamView v) ? v : null;
+        _preferenceLoaded = true;
+        ApplyDefaultView();
 
         CurrentGroup? current = await Groups.GetAsync();
         if (current == null)
@@ -145,10 +153,10 @@ public partial class Team : ComponentBase
 
         _shifts = await ScheduleService.GetTeamWeekAsync(_groupId, _weekStart);
 
-        // Supervisors see every meeting in the group; everyone else sees only meetings they're invited to
+        // Supervisors see every meeting in the group; everyone else sees the ones they're invited to or created
         _meetings = _isBoss
             ? await MeetingService.GetWeekAsync(_groupId, _weekStart, attendeeId: null)
-            : await MeetingService.GetWeekAsync(_groupId, _weekStart, _me!.Id);
+            : await MeetingService.GetWeekAsync(_groupId, _weekStart, _me!.Id, orCreatedBy: _myUserId);
 
         _loading = false;
     }
@@ -175,13 +183,21 @@ public partial class Team : ComponentBase
         }
     }
 
-    // ---------- meetings (bosses) ----------
+    // ---------- meetings (anyone can add one; supervisors can change any, others only their own) ----------
+
+    private bool CanEdit(Meeting m) => _isBoss || m.CreatedById == _myUserId;
+
+    /// <summary>Supervisors can change any meeting; everyone else only meetings they created.</summary>
+    private string? OnlyIfCreatedBy => _isBoss ? null : _myUserId;
 
     /// <summary>The "+" on a day in the list view: a new meeting that day, 10–11 to start with.</summary>
     private Task NewMeetingOnDayAsync(DateOnly day) =>
         NewMeetingAsync(new CalendarRange(day, new TimeOnly(10, 0), new TimeOnly(11, 0)));
 
-    // Phones start in the list view (the calendar and roster are cramped on a small screen)
+    private TeamView? _preferredView;
+    private bool _preferenceLoaded;
+    private bool? _narrow;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
@@ -192,9 +208,9 @@ public partial class Team : ComponentBase
         try
         {
             await using IJSObjectReference device = await JS.InvokeAsync<IJSObjectReference>("import", "./js/device.js");
-            if (await device.InvokeAsync<bool>("isNarrow", 700))
+            _narrow = await device.InvokeAsync<bool>("isNarrow", 700);
+            if (ApplyDefaultView())
             {
-                _view = TeamView.List;
                 StateHasChanged();
             }
         }
@@ -204,16 +220,39 @@ public partial class Team : ComponentBase
         }
     }
 
+    /// <summary>
+    /// Opens the view they picked on their profile. "Automatic" uses the list on phones
+    /// (the calendar and roster are cramped on a small screen). Returns true if the view changed.
+    /// </summary>
+    private bool ApplyDefaultView()
+    {
+        if (!_preferenceLoaded)
+        {
+            return false;
+        }
+
+        TeamView before = _view;
+        if (_preferredView is TeamView preferred)
+        {
+            _view = preferred;
+        }
+        else if (_narrow == true)
+        {
+            _view = TeamView.List;
+        }
+        return _view != before;
+    }
+
     private Task NewMeetingFromButton()
     {
         DateOnly day = _today >= _weekStart && _today < _weekStart.AddDays(7) ? _today : _weekStart;
         return NewMeetingAsync(new CalendarRange(day, new TimeOnly(10, 0), new TimeOnly(11, 0)));
     }
 
-    /// <summary>Bosses drag on the calendar (or press New meeting) to create a meeting.</summary>
+    /// <summary>Drag on the calendar (or press New meeting) to create a meeting.</summary>
     private async Task NewMeetingAsync(CalendarRange range)
     {
-        if (!_isBoss)
+        if (_groupId == 0)
         {
             return;
         }
@@ -247,11 +286,11 @@ public partial class Team : ComponentBase
                 return;
             }
 
-            await AfterChangeAsync(await MeetingService.DeleteAsync(_groupId, meeting.Id), "Meeting deleted");
+            await AfterChangeAsync(await MeetingService.DeleteAsync(_groupId, meeting.Id, OnlyIfCreatedBy), "Meeting deleted");
             return;
         }
 
-        await AfterChangeAsync(await MeetingService.UpdateAsync(_groupId, meeting.Id, choice.Input), "Meeting updated");
+        await AfterChangeAsync(await MeetingService.UpdateAsync(_groupId, meeting.Id, choice.Input, OnlyIfCreatedBy), "Meeting updated");
     }
 
     private async Task<MeetingDialogResult?> OpenMeetingDialogAsync(Meeting? existing, CalendarRange? range)
@@ -265,7 +304,8 @@ public partial class Team : ComponentBase
         {
             { d => d.GroupId, _groupId },
             { d => d.People, _people },
-            { d => d.Existing, existing }
+            { d => d.Existing, existing },
+            { d => d.IncludeByDefault, existing == null ? _me?.Id : null }
         };
         if (range != null)
         {
@@ -303,9 +343,9 @@ public partial class Team : ComponentBase
         _ => Task.CompletedTask
     };
 
-    // Bosses get the edit dialog; everyone else gets read-only details
+    // Meetings you can change open the edit pop-up; others show read-only details
     private Task ShowMeetingAsync(Meeting m) =>
-        _isBoss ? EditMeetingAsync(m) : MeetingDetails.ShowAsync(DialogService, m);
+        CanEdit(m) ? EditMeetingAsync(m) : MeetingDetails.ShowAsync(DialogService, m);
 
     private Task ShowShiftAsync(Employee person, ShiftOccurrence s)
     {
@@ -319,12 +359,12 @@ public partial class Team : ComponentBase
             lines.Add(new(Icons.Material.Rounded.Repeat, $"Repeats every {s.Date.DayOfWeek}"));
         }
 
-        return MeetingDetails.ShowAsync(DialogService, person.Name, ColorFor(person.Id), lines);
+        return MeetingDetails.ShowAsync(DialogService, person.Name, ColorFor(person), lines);
     }
 
     // ---------- formatting ----------
 
-    private static string ColorFor(int employeeId) => PersonStyle.ColorFor(employeeId);
+    private static string ColorFor(Employee person) => PersonStyle.ColorFor(person);
 
     private static string FirstName(Employee e) => PersonStyle.FirstName(e.Name);
 

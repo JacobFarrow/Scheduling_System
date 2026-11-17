@@ -59,13 +59,24 @@ namespace Schedule.Core.Services
             await _db.SaveChangesAsync();
         }
 
-        /// <summary>Everyone currently on the group's team (not supervisors), sorted by name.</summary>
-        public Task<List<Employee>> GetTeamAsync(int groupId) =>
-            _db.Employees.Where(e => e.GroupId == groupId && e.IsActive && !e.IsBoss).OrderBy(e => e.Name).ToListAsync();
+        /// <summary>Changes someone's profile colour and photo in every group they're in.</summary>
+        public async Task UpdateLookAsync(string userId, string color, string photoVersion)
+        {
+            foreach (Employee e in await _db.Employees.Where(e => e.UserId == userId).ToListAsync())
+            {
+                e.Color = color;
+                e.PhotoVersion = photoVersion;
+            }
+            await _db.SaveChangesAsync();
+        }
 
-        /// <summary>Everyone in the group who isn't a supervisor, including people who have left (for looking back).</summary>
+        /// <summary>Everyone currently on the group's team (supervisors included), sorted by name.</summary>
+        public Task<List<Employee>> GetTeamAsync(int groupId) =>
+            _db.Employees.Where(e => e.GroupId == groupId && e.IsActive).OrderBy(e => e.Name).ToListAsync();
+
+        /// <summary>Everyone who has been in the group, including people who have left (for looking back).</summary>
         public Task<List<Employee>> GetAllStaffAsync(int groupId) =>
-            _db.Employees.Where(e => e.GroupId == groupId && !e.IsBoss).OrderBy(e => e.Name).ToListAsync();
+            _db.Employees.Where(e => e.GroupId == groupId).OrderBy(e => e.Name).ToListAsync();
 
         /// <summary>Everyone in the group, supervisors included (for the People page).</summary>
         public Task<List<Employee>> GetEveryoneAsync(int groupId) =>

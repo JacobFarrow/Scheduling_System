@@ -21,7 +21,7 @@
     }
 
     <div class="cards">
-        <AuthorizeView Policy="@Security.Policies.Worker">
+        <AuthorizeView Policy="@Security.Policies.Staff">
             <a class="card" href="my-schedule">
                 <span class="card-icon" style="--c:#006eb6"><MudIcon Icon="@Icons.Material.Rounded.EditCalendar" /></span>
                 <div>
@@ -38,10 +38,7 @@
                 <div>
                     <MudText Typo="Typo.h6">Team</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
-                            <Authorized>See everyone's week and add meetings.</Authorized>
-                            <NotAuthorized>See everyone's hours and your meetings.</NotAuthorized>
-                        </AuthorizeView>
+                        See everyone's week and add meetings.
                     </MudText>
                 </div>
                 <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />

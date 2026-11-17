@@ -4,11 +4,14 @@ A web app for teams to enter their weekly working hours, see each other's schedu
 add meetings and look back at hours. Several separate **groups** (teams) can use the same app; each group only
 ever sees its own people, hours, meetings and reports.
 
-- **Coworkers** enter their hours week by week on a calendar (drag to add). A block can be set to
-  repeat every week. They can see their group's hours and the meetings they're invited to. A coworker is in one group.
-- **Supervisors** don't keep a schedule. They add people, create meetings (and see who's working at that time),
-  and use **Reports** to look back at hours and meetings, with an Excel download. A supervisor can be in several
-  groups and switch between them from the header.
+- **Everyone** enters their hours week by week on a calendar (drag to add). A block can be set to
+  repeat every week. Everyone can see their group's hours and add meetings (and see who's working at that time).
+- **Coworkers** see the meetings they're invited to or created, and can change only meetings they created.
+  A coworker is in one group.
+- **Supervisors** also see and change every meeting, add people, and use **Reports** to look back at hours and
+  meetings, with an Excel download. A supervisor can be in several groups and switch between them from the header.
+- **My profile** (from the account menu): change your name, email, colour and photo, and choose whether
+  My Schedule and Team open as a calendar, roster or list.
 
 Built with .NET 10, Blazor (interactive server), MudBlazor, Entity Framework Core and SQLite.
 Sign-in uses ASP.NET Core Identity (email + password, stored in the app's own database).
@@ -40,6 +43,7 @@ git merge testing
 ```
 
 If the merge brings back any testing helpers (or reports a conflict in those files), keep `main`'s version without them.
+Never merge `main` into `testing`, because that would delete the helpers there.
 
 Run the automated tests with:
 
