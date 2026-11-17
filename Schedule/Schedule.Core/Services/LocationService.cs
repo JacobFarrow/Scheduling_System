@@ -16,18 +16,21 @@ namespace Schedule.Core.Services
     {
         public const int MaxLength = 100;
 
-        private readonly IApplicationDbContext _db;
+        private readonly IApplicationDbContextFactory _dbFactory;
 
-        public LocationService(IApplicationDbContext db)
+        public LocationService(IApplicationDbContextFactory dbFactory)
         {
-            _db = db;
+            _dbFactory = dbFactory;
         }
 
         /// <summary>The group's saved locations, A to Z.</summary>
-        public async Task<List<MeetingLocation>> GetAsync(int groupId) =>
-            (await _db.MeetingLocations.Where(l => l.GroupId == groupId).ToListAsync())
+        public async Task<List<MeetingLocation>> GetAsync(int groupId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return (await db.MeetingLocations.Where(l => l.GroupId == groupId).ToListAsync())
                 .OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+        }
 
         public async Task<Result> AddAsync(int groupId, string name)
         {
@@ -41,28 +44,30 @@ namespace Schedule.Core.Services
                 return Result.Fail($"Keep it under {MaxLength} characters.");
             }
 
-            List<string> existing = await _db.MeetingLocations.Where(l => l.GroupId == groupId).Select(l => l.Name).ToListAsync();
+            await using IApplicationDbContext db = _dbFactory.Create();
+            List<string> existing = await db.MeetingLocations.Where(l => l.GroupId == groupId).Select(l => l.Name).ToListAsync();
             if (existing.Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
             {
                 return Result.Fail($"\"{name}\" is already on the list.");
             }
 
-            _db.MeetingLocations.Add(new MeetingLocation { GroupId = groupId, Name = name });
-            await _db.SaveChangesAsync();
+            db.MeetingLocations.Add(new MeetingLocation { GroupId = groupId, Name = name });
+            await db.SaveChangesAsync();
             return Result.Ok();
         }
 
         /// <summary>Takes a location off the list. Meetings already using it keep their location.</summary>
         public async Task<Result> RemoveAsync(int groupId, int locationId)
         {
-            MeetingLocation location = await _db.MeetingLocations.FirstOrDefaultAsync(l => l.Id == locationId && l.GroupId == groupId);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            MeetingLocation location = await db.MeetingLocations.FirstOrDefaultAsync(l => l.Id == locationId && l.GroupId == groupId);
             if (location == null)
             {
                 return Result.Fail("That location could not be found.");
             }
 
-            _db.MeetingLocations.Remove(location);
-            await _db.SaveChangesAsync();
+            db.MeetingLocations.Remove(location);
+            await db.SaveChangesAsync();
             return Result.Ok();
         }
     }

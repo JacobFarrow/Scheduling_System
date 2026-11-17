@@ -17,7 +17,7 @@ namespace Schedule.Core.Test.Services
 
         public LocationTests()
         {
-            _locations = new LocationService(_test.Db);
+            _locations = new LocationService(_test.Factory);
         }
 
         public void Dispose() => _test.Dispose();
@@ -71,7 +71,7 @@ namespace Schedule.Core.Test.Services
             await _locations.AddAsync(doomed.Id, "Room 1");
             await _locations.AddAsync(_test.Group.Id, "Room 2");
 
-            await new GroupService(_test.Db).DeleteAsync(doomed.Id);
+            await new GroupService(_test.Factory).DeleteAsync(doomed.Id);
 
             Assert.Empty(await _locations.GetAsync(doomed.Id));
             Assert.Single(await _locations.GetAsync(_test.Group.Id));

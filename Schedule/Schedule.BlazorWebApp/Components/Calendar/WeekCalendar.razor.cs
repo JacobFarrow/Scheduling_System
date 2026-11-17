@@ -127,17 +127,42 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
             return;
         }
 
-        _selfRef = DotNetObjectReference.Create(this);
-        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Calendar/WeekCalendar.razor.js");
-        _instance = await _module.InvokeAsync<IJSObjectReference>("init", _scroll, _selfRef, new
+        // The page can swap the calendar out (e.g. to the roster or list) while this is still setting up,
+        // so stop quietly if it's been removed in the meantime
+        try
         {
-            startHour = StartHour,
-            endHour = EndHour,
-            hourHeight = HourHeight,
-            snap = SnapMinutes,
-            scrollToHour = ScrollToHour
-        });
+            _selfRef = DotNetObjectReference.Create(this);
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Calendar/WeekCalendar.razor.js");
+            if (_disposed)
+            {
+                return;
+            }
+
+            _instance = await _module.InvokeAsync<IJSObjectReference>("init", _scroll, _selfRef, new
+            {
+                startHour = StartHour,
+                endHour = EndHour,
+                hourHeight = HourHeight,
+                snap = SnapMinutes,
+                scrollToHour = ScrollToHour
+            });
+            if (_disposed)
+            {
+                await _instance.InvokeVoidAsync("dispose");
+                await _instance.DisposeAsync();
+            }
+        }
+        catch (Exception ex) when (_disposed && ex is ObjectDisposedException or JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Removed while setting up: nothing to show, nothing to clean up
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser tab was closed
+        }
     }
+
+    private bool _disposed;
 
     // ---------- called from JavaScript ----------
 
@@ -188,6 +213,7 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         try
         {
             if (_instance != null)

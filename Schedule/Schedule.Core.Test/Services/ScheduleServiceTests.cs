@@ -27,7 +27,7 @@ namespace Schedule.Core.Test.Services
 
         public ScheduleServiceTests()
         {
-            _schedule = new ScheduleService(_test.Db);
+            _schedule = new ScheduleService(_test.Factory);
         }
 
         public void Dispose() => _test.Dispose();

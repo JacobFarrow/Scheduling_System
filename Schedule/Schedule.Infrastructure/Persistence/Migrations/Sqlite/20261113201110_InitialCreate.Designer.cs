@@ -2,17 +2,20 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Schedule.Infrastructure.Persistence;
 
 #nullable disable
 
-namespace Schedule.Infrastructure.Persistence.Migrations
+namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
 {
-    [DbContext(typeof(ApplicationDbContext))]
-    partial class ApplicationDbContextModelSnapshot : ModelSnapshot
+    [DbContext(typeof(SqliteApplicationDbContext))]
+    [Migration("20261113201110_InitialCreate")]
+    partial class InitialCreate
     {
-        protected override void BuildModel(ModelBuilder modelBuilder)
+        /// <inheritdoc />
+        protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.6");
@@ -151,10 +154,6 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Color")
-                        .HasMaxLength(9)
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("CreatedById")
                         .HasColumnType("TEXT");
 
@@ -185,10 +184,6 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("PhotoVersion")
-                        .HasMaxLength(40)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("UserId")
@@ -324,28 +319,6 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.ToTable("MeetingAttendees");
                 });
 
-            modelBuilder.Entity("Schedule.Core.Entities.MeetingLocation", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("GroupId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GroupId", "Name")
-                        .IsUnique();
-
-                    b.ToTable("MeetingLocations");
-                });
-
             modelBuilder.Entity("Schedule.Core.Entities.Shift", b =>
                 {
                     b.Property<int>("Id")
@@ -449,9 +422,6 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("MyScheduleView")
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
@@ -469,13 +439,7 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("INTEGER");
 
-                    b.Property<byte[]>("Photo")
-                        .HasColumnType("BLOB");
-
                     b.Property<string>("SecurityStamp")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("TeamView")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("TwoFactorEnabled")
@@ -587,17 +551,6 @@ namespace Schedule.Infrastructure.Persistence.Migrations
                     b.Navigation("Employee");
 
                     b.Navigation("Meeting");
-                });
-
-            modelBuilder.Entity("Schedule.Core.Entities.MeetingLocation", b =>
-                {
-                    b.HasOne("Schedule.Core.Entities.Group", "Group")
-                        .WithMany()
-                        .HasForeignKey("GroupId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.Shift", b =>

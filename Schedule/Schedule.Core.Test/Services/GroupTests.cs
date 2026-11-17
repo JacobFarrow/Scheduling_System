@@ -26,10 +26,10 @@ namespace Schedule.Core.Test.Services
 
         public GroupTests()
         {
-            _groups = new GroupService(_test.Db);
-            _employees = new EmployeeService(_test.Db);
-            _schedule = new ScheduleService(_test.Db);
-            _meetings = new MeetingService(_test.Db);
+            _groups = new GroupService(_test.Factory);
+            _employees = new EmployeeService(_test.Factory);
+            _schedule = new ScheduleService(_test.Factory);
+            _meetings = new MeetingService(_test.Factory);
             _reports = new ReportService(_employees, _schedule, _meetings);
         }
 

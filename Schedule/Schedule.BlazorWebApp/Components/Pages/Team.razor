@@ -108,7 +108,11 @@
             </MudAlert>
         }
 
-        @if (_view == TeamView.Calendar)
+        @* Wait until we know which view they like, so the calendar isn't drawn and then swapped out *@
+        @if (!_preferenceLoaded)
+        {
+        }
+        else if (_view == TeamView.Calendar)
         {
             <WeekCalendar WeekStart="_weekStart"
                           Items="CalendarItems"

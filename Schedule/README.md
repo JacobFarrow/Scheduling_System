@@ -14,7 +14,8 @@ ever sees its own people, hours, meetings and reports.
 - **My profile** (from the account menu): change your name, email, colour and photo, and choose whether
   My Schedule and Team open as a calendar, roster or list.
 
-Built with .NET 10, Blazor (interactive server), MudBlazor, Entity Framework Core and SQLite.
+Built with .NET 10, Blazor (interactive server), MudBlazor and Entity Framework Core. The database is a SQLite file
+when running on your PC and Azure SQL on the live site.
 Sign-in uses ASP.NET Core Identity (email + password, stored in the app's own database).
 
 ## Running it on your PC
@@ -57,7 +58,7 @@ dotnet test
 | Project | What's in it |
 |---|---|
 | `Schedule.Core` | The schedule data (groups, people, shifts, meetings) and the rules (weeks, repeating hours, reports, join codes). |
-| `Schedule.Infrastructure` | The database (SQLite via Entity Framework Core), sign-in account tables, and the clock. |
+| `Schedule.Infrastructure` | The database (SQLite on your PC, SQL Server / Azure SQL on the live site, via Entity Framework Core), sign-in account tables, and the clock. |
 | `Schedule.BlazorWebApp` | The website: pages, calendar, sign-in and sign-up, People, Reports and Excel export. |
 | `Schedule.Core.Test`, `Schedule.Infrastructure.Test` | Automated tests. |
 
@@ -65,13 +66,16 @@ See [docs/DataModel.md](docs/DataModel.md) for how the data fits together.
 
 ## Setting it up somewhere new
 
-1. Publish: `dotnet publish Schedule.BlazorWebApp -c Release -o publish`
-2. Copy the `publish` folder to the server and run `Schedule.BlazorWebApp` (or host it in IIS / as a service).
-3. Open the site and press **Create supervisor account**. Choose **Create a new group** and give it a name.
+The live site runs on **Azure** (App Service + Azure SQL). Every push to `main` builds the app, runs the tests
+and puts the new version live through GitHub Actions. **[docs/Hosting.md](docs/Hosting.md)** has the step-by-step setup.
+
+Once the site is up:
+
+1. Open the site and press **Create supervisor account**. Choose **Create a new group** and give it a name.
    (On a brand-new install with no accounts, the site opens this page by itself.)
-4. Add your employees on the **People** page. Each person gets a temporary password to pass on, and chooses
+2. Add your employees on the **People** page. Each person gets a temporary password to pass on, and chooses
    their own the first time they sign in.
-5. Other supervisors: give them the group's **join code** (shown on the People page). They press
+3. Other supervisors: give them the group's **join code** (shown on the People page). They press
    **Create supervisor account**, choose **Join a group** and type the code. Supervisors who already have an
    account join from the group menu in the header instead.
 
@@ -81,7 +85,8 @@ See [docs/DataModel.md](docs/DataModel.md) for how the data fits together.
 |---|---|
 | `AppTitle` / `AppSubtitle` | The name shown in the header (e.g. your department). |
 | `TimeZone` | The team's time zone, e.g. `Mountain Standard Time` or `America/Denver`. |
-| `ConnectionStrings:ConnectionString` | Where the SQLite database file lives. **Back this file up** – it holds all the data. |
+| `Database:Provider` | `Sqlite` (default, a single file; used on your PC) or `SqlServer` (Azure SQL; set in `appsettings.Production.json`). |
+| `ConnectionStrings:ConnectionString` | Where the database is: the SQLite file name, or on Azure the SQL connection string (set on the App Service, never in the code). |
 
 The database is created and updated automatically when the app starts.
 
