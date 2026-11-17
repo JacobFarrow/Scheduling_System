@@ -189,6 +189,25 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
+        public async Task A_profile_colour_and_photo_apply_in_every_group()
+        {
+            Group other = await _test.AddGroupAsync("Library");
+            string userId = Guid.NewGuid().ToString();
+            await _employees.CreateAsync(_test.Group.Id, userId, "Windy", isBoss: true);
+            await _employees.CreateAsync(other.Id, userId, "Windy", isBoss: true);
+            Employee someoneElse = await _test.AddEmployeeAsync("Alex");
+
+            await _employees.UpdateLookAsync(userId, "#EC4899", "v1");
+
+            Assert.All(await _employees.GetMembershipsAsync(userId), m =>
+            {
+                Assert.Equal("#EC4899", m.Color);
+                Assert.Equal("v1", m.PhotoVersion);
+            });
+            Assert.Null((await _employees.GetAsync(_test.Group.Id, someoneElse.Id)).Color);
+        }
+
+        [Fact]
         public async Task Looking_up_someone_from_another_group_finds_nothing()
         {
             Group other = await _test.AddGroupAsync("Library");

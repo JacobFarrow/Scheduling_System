@@ -76,7 +76,7 @@ public partial class PersonHistory : ComponentBase
 
         // Only people in your current group (someone from another group counts as "not found")
         _person = await EmployeeService.GetAsync(_groupId, EmployeeId);
-        _notFound = _person == null || _person.IsBoss;
+        _notFound = _person == null;
         if (!_notFound)
         {
             await LoadWeekAsync();
@@ -87,7 +87,7 @@ public partial class PersonHistory : ComponentBase
     {
         List<ShiftOccurrence> shifts = await ScheduleService.GetWeekAsync(EmployeeId, _weekStart);
         List<Meeting> meetings = await MeetingService.GetWeekAsync(_groupId, _weekStart, EmployeeId);
-        string color = PersonStyle.ColorFor(EmployeeId);
+        string color = _person != null ? PersonStyle.ColorFor(_person) : PersonStyle.AutoColorFor(EmployeeId);
 
         _items = shifts.Select(s => new CalendarItem
             {
@@ -144,7 +144,7 @@ public partial class PersonHistory : ComponentBase
             {
                 lines.Add(new(Icons.Material.Rounded.Repeat, $"Repeats every {s.Date.DayOfWeek}"));
             }
-            return MeetingDetails.ShowAsync(DialogService, _person.Name, PersonStyle.ColorFor(_person.Id), lines);
+            return MeetingDetails.ShowAsync(DialogService, _person.Name, PersonStyle.ColorFor(_person), lines);
         }
 
         return Task.CompletedTask;

@@ -61,9 +61,9 @@ public class DevDataSeeder(
             (await accounts.CreateAccountAsync(name, email, isBoss, password)).User!;
 
         // Group memberships
-        await employees.CreateAsync(frontDesk.Id, windy.Id, windy.DisplayName, isBoss: true);
+        Employee windyDesk = await employees.CreateAsync(frontDesk.Id, windy.Id, windy.DisplayName, isBoss: true);
         await employees.CreateAsync(library.Id, windy.Id, windy.DisplayName, isBoss: true);
-        await employees.CreateAsync(library.Id, taylor.Id, taylor.DisplayName, isBoss: true);
+        Employee taylorLib = await employees.CreateAsync(library.Id, taylor.Id, taylor.DisplayName, isBoss: true);
         Employee alex = await employees.CreateAsync(frontDesk.Id, alexUser.Id, alexUser.DisplayName, isBoss: false);
         Employee priya = await employees.CreateAsync(frontDesk.Id, priyaUser.Id, priyaUser.DisplayName, isBoss: false);
         Employee sam = await employees.CreateAsync(frontDesk.Id, samUser.Id, samUser.DisplayName, isBoss: false);
@@ -102,12 +102,17 @@ public class DevDataSeeder(
         Add(sam, 0, DayOfWeek.Monday, 10, 0, 14, 0);
         Add(sam, 0, DayOfWeek.Friday, 8, 0, 12, 0);
 
+        // Supervisors keep hours too
+        Add(windyDesk, -1, DayOfWeek.Tuesday, 8, 0, 12, 0, repeats: true);
+        Add(windyDesk, 0, DayOfWeek.Thursday, 13, 0, 17, 0);
+
         // ----- Library -----
         Add(jamie, -1, DayOfWeek.Monday, 10, 0, 16, 0, repeats: true);
         Add(jamie, 0, DayOfWeek.Thursday, 12, 0, 18, 0);
         Add(morgan, 0, DayOfWeek.Tuesday, 9, 0, 13, 0);
         Add(morgan, 0, DayOfWeek.Wednesday, 9, 0, 13, 0);
         Add(morgan, -1, DayOfWeek.Friday, 13, 0, 17, 0);
+        Add(taylorLib, 0, DayOfWeek.Wednesday, 12, 0, 16, 0);
 
         void Meet(Group group, string title, string location, MeetingType type, int week, DayOfWeek day, int startHour, int endHour, params Employee[] who) =>
             db.Meetings.Add(new Meeting

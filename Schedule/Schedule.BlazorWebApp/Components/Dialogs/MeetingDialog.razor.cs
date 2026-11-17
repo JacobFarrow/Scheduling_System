@@ -34,6 +34,9 @@ public partial class MeetingDialog : ComponentBase
     [Parameter] public TimeOnly Start { get; set; } = new(10, 0);
     [Parameter] public TimeOnly End { get; set; } = new(11, 0);
 
+    /// <summary>Someone to tick straight away on a new meeting (the person creating it).</summary>
+    [Parameter] public int? IncludeByDefault { get; set; }
+
     private bool IsExisting => Existing != null;
 
     private string _title = "";
@@ -65,6 +68,10 @@ public partial class MeetingDialog : ComponentBase
             _date = Date.ToDateTime(TimeOnly.MinValue);
             _start = Start.ToTimeSpan();
             _end = End.ToTimeSpan();
+            if (IncludeByDefault is int me)
+            {
+                _selected.Add(me);
+            }
         }
 
         await RefreshAvailabilityAsync();

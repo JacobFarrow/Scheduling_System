@@ -19,8 +19,8 @@ The supervisor role is called `Boss` in the code; the screens say "Supervisor".
 
 | Person | Account role (from `Security.cs`) | Policy | Can do |
 |---|---|---|---|
-| Coworker | `Employee` | `Staff` + `Worker` | See and edit **their own** hours. See their group's hours and the meetings they're invited to. |
-| Supervisor | `Boss` | `Staff` + `Boss` | **No schedule of their own.** Manage the group's people (People page), see everyone's hours, create/edit/delete meetings, look back with Reports (Excel download), switch between their groups. If someone has both roles, supervisor wins. |
+| Coworker | `Employee` | `Staff` | See and edit **their own** hours. See their group's hours and the meetings they're invited to or created. Create meetings; change or delete only meetings they created. |
+| Supervisor | `Boss` | `Staff` + `Boss` | Everything a coworker can do (including their own hours), plus: manage the group's people (People page), see and change every meeting, look back with Reports (Excel download), switch between their groups. |
 
 ## Accounts
 
@@ -33,6 +33,8 @@ email, hashed password, role, lockout. Our extra fields live on `AppUser`
 | DisplayName | The person's name, shown in the header. |
 | MustChangePassword | True after a supervisor creates the account or resets the password – they must choose their own at next sign-in. |
 | CurrentGroupId | The group a supervisor is looking at right now (for supervisors in several groups). |
+| Photo | Their profile photo: a small JPEG, shrunk in the browser before upload (empty = none). |
+| MyScheduleView / TeamView | How My Schedule and Team open for them ("Calendar", "Roster", "List"), or empty for automatic (list on phones). |
 
 A coworker's account has one `Employee` row; a supervisor's account has one per group they're in
 (all linked by `Employee.UserId`).
@@ -59,7 +61,9 @@ Every page and query is limited to the signed-in person's current group (see `Gr
 | UserId | string | Their sign-in account's id. Unique together with GroupId (someone can be in a group only once). |
 | Name | string | Full name (edited on the People page; kept the same across all their groups). |
 | IsActive | bool | False when someone has been removed from the group – kept instead of deleting so history stays in Reports. |
-| IsBoss | bool | Supervisors don't keep a schedule: they're left off the team calendar, invite lists and reports. |
+| IsBoss | bool | Supervisors also manage people, see every meeting and use Reports. They keep hours like everyone else. |
+| Color | string? | The colour they picked on My profile (one of the app's palette), or empty for an automatic one. Same in all their groups. |
+| PhotoVersion | string? | Changes when they upload a new profile photo (empty = no photo). The photo itself is stored on their sign-in account and served at `/photos/{id}` only to people in the same group. |
 
 > Created together with their account (People page or supervisor sign-up), or when a supervisor joins/creates another group.
 

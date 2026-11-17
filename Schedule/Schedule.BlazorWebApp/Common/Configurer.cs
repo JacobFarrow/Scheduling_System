@@ -29,6 +29,7 @@ public static class Configurer
         // UI components and app services
         services.AddMudServices();
         services.AddScoped<ReportExporter>();
+        services.AddScoped<ProfileService>();
         services.AddScoped<AccountService>();
         services.AddScoped<GroupContext>();
         services.AddScoped<DevDataSeeder>();
@@ -98,10 +99,6 @@ public static class Configurer
         services.AddAuthorizationBuilder()
             .AddPolicy(Security.Policies.Staff, policy =>
                 policy.RequireRole(Security.Roles.Employee, Security.Roles.Boss))
-            // If someone somehow has both roles, being a boss wins (bosses don't keep a schedule)
-            .AddPolicy(Security.Policies.Worker, policy =>
-                policy.RequireAssertion(ctx =>
-                    ctx.User.IsInRole(Security.Roles.Employee) && !ctx.User.IsInRole(Security.Roles.Boss)))
             .AddPolicy(Security.Policies.Boss, policy =>
                 policy.RequireRole(Security.Roles.Boss));
     }

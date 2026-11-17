@@ -59,7 +59,7 @@
                                     <MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />
                                 }
                             </span>
-                            <span class="avatar" style="background:@PersonStyle.ColorFor(person.Id)">@PersonStyle.Initials(person.Name)</span>
+                            <span class="avatar" style="background:@PersonStyle.ColorFor(person)">@PersonStyle.Avatar(person)</span>
                             <span class="name">@person.Name</span>
                             <span class="status @status.ToString().ToLowerInvariant()">
                                 @(status switch

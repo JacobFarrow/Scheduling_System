@@ -11,17 +11,18 @@
         <div>
             <MudText Typo="Typo.h4" Class="page-title">Team</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                @if (_isBoss && _view == TeamView.List)
+                <text>Everyone's hours, plus @(_isBoss ? "all meetings" : "the meetings you're in or created").&nbsp;</text>
+                @if (_view == TeamView.List)
                 {
-                    <text>Everyone's hours plus all meetings. Tap <b>+</b> on a day or press <b>New meeting</b> to add one.</text>
+                    <text>Tap <b>+</b> on a day or press <b>New meeting</b> to add one.</text>
                 }
-                else if (_isBoss)
+                else if (_view == TeamView.Calendar)
                 {
-                    <text>Everyone's hours plus all meetings. Drag on the calendar or press <b>New meeting</b> to add one.</text>
+                    <text>Drag on the calendar or press <b>New meeting</b> to add one.</text>
                 }
                 else
                 {
-                    <text>Everyone's hours for the week, plus the meetings you're in.</text>
+                    <text>Press <b>New meeting</b> to add one.</text>
                 }
             </MudText>
         </div>
@@ -59,13 +60,10 @@
                 <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
                     @($"{VisibleShifts.Sum(s => s.Hours):0.##} h scheduled")
                 </MudChip>
-                @if (_isBoss)
-                {
-                    <MudButton Variant="Variant.Filled" Color="Color.Warning" DropShadow="false"
-                               StartIcon="@Icons.Material.Rounded.GroupAdd" OnClick="NewMeetingFromButton">
-                        New meeting
-                    </MudButton>
-                }
+                <MudButton Variant="Variant.Filled" DropShadow="false" Class="meeting-btn" Disabled="@(_groupId == 0)"
+                           StartIcon="@Icons.Material.Rounded.GroupAdd" OnClick="NewMeetingFromButton">
+                    New meeting
+                </MudButton>
             </div>
         </div>
 
@@ -74,9 +72,9 @@
             @foreach (Employee person in _people)
             {
                 bool hidden = _hidden.Contains(person.Id);
-                <button class="person @(hidden ? "off" : "")" style="--c:@ColorFor(person.Id)"
+                <button class="person @(hidden ? "off" : "")" style="--c:@ColorFor(person)"
                         @onclick="() => TogglePerson(person.Id)" title="@(hidden ? "Show" : "Hide") @person.Name">
-                    <span class="avatar">@Initials(person.Name)</span>
+                    <span class="avatar">@PersonStyle.Avatar(person)</span>
                     <span>@FirstName(person)@(person.Id == _me?.Id ? " (you)" : "")</span>
                 </button>
             }
@@ -116,7 +114,6 @@
                           Items="CalendarItems"
                           Today="_today"
                           NowMinutes="_nowMinutes"
-                          ReadOnly="@(!_isBoss)"
                           ShowDayTotals="false"
                           OnCreate="NewMeetingAsync"
                           OnItemClick="ShowDetailsAsync" />
@@ -128,7 +125,7 @@
                      Today="_today"
                      EmptyText="No one scheduled"
                      ShowDayTotals="false"
-                     OnAdd="@(_isBoss ? EventCallback.Factory.Create<DateOnly>(this, NewMeetingOnDayAsync) : default)"
+                     OnAdd="NewMeetingOnDayAsync"
                      OnItemClick="ShowDetailsAsync" />
         }
         else
@@ -175,7 +172,7 @@
                             List<ShiftOccurrence> theirs = _shifts.Where(s => s.EmployeeId == person.Id).ToList();
                             <tr>
                                 <td class="who">
-                                    <span class="avatar" style="--c:@ColorFor(person.Id)">@Initials(person.Name)</span>
+                                    <span class="avatar" style="--c:@ColorFor(person)">@PersonStyle.Avatar(person)</span>
                                     @if (_isBoss)
                                     {
                                         @* Bosses can jump to this person's history *@
@@ -199,7 +196,7 @@
                                     <td class="@(day == _today ? "today" : "")">
                                         @foreach (ShiftOccurrence s in theirs.Where(s => s.Date == day))
                                         {
-                                            <button class="pill" style="--c:@ColorFor(person.Id)"
+                                            <button class="pill" style="--c:@ColorFor(person)"
                                                     @onclick="() => ShowShiftAsync(person, s)">
                                                 @Range(s.StartTime, s.EndTime)
                                                 @if (s.IsRecurring)

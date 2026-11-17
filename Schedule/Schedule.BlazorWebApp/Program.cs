@@ -58,5 +58,6 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAccountEndpoints();
+app.MapPhotoEndpoints();
 
 app.Run();

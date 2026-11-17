@@ -64,24 +64,25 @@ namespace Schedule.Core.Services
                 WeekStartOf(weekStart), WeekStartOf(weekStart).AddDays(6));
 
         /// <summary>
-        /// Everyone's shifts in a group (active team members, not supervisors) in the week starting <paramref name="weekStart"/>.
+        /// Everyone's shifts in a group (active members, supervisors included) in the week starting <paramref name="weekStart"/>.
         /// </summary>
         public Task<List<ShiftOccurrence>> GetTeamWeekAsync(int groupId, DateOnly weekStart) =>
             GetOccurrencesAsync(
-                _db.Shifts.Where(s => s.Employee.GroupId == groupId && s.Employee.IsActive && !s.Employee.IsBoss),
+                _db.Shifts.Where(s => s.Employee.GroupId == groupId && s.Employee.IsActive),
                 WeekStartOf(weekStart), WeekStartOf(weekStart).AddDays(6));
 
         /// <summary>
         /// A group's shifts between <paramref name="from"/> and <paramref name="to"/> (both included), for looking back.
-        /// Pass <paramref name="employeeId"/> for one person, or leave it empty for everyone in the group who isn't
-        /// a supervisor (including people who have since left).
+        /// Pass <paramref name="employeeId"/> for one person, or leave it empty for everyone in the group
+        /// (including people who have since left).
         /// </summary>
         public Task<List<ShiftOccurrence>> GetRangeAsync(int groupId, int? employeeId, DateOnly from, DateOnly to)
         {
             IQueryable<Shift> source = _db.Shifts.Where(s => s.Employee.GroupId == groupId);
-            source = employeeId != null
-                ? source.Where(s => s.EmployeeId == employeeId)
-                : source.Where(s => !s.Employee.IsBoss);
+            if (employeeId != null)
+            {
+                source = source.Where(s => s.EmployeeId == employeeId);
+            }
 
             return GetOccurrencesAsync(source, from, to);
         }

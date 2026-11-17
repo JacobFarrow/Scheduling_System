@@ -103,7 +103,7 @@
                         {
                             <tr class="clickable" @onclick="() => OpenHistory(row.Employee.Id)" title="See @row.Employee.Name's weeks">
                                 <td class="who">
-                                    <span class="avatar" style="background:@PersonStyle.ColorFor(row.Employee.Id)">@PersonStyle.Initials(row.Employee.Name)</span>
+                                    <span class="avatar" style="background:@PersonStyle.ColorFor(row.Employee)">@PersonStyle.Avatar(row.Employee)</span>
                                     <span class="name">@row.Employee.Name</span>
                                     @if (!row.Employee.IsActive)
                                     {
@@ -173,8 +173,8 @@
                                     <td class="invited">
                                         @foreach (MeetingAttendee a in m.Attendees.Where(a => a.Employee != null).OrderBy(a => a.Employee.Name))
                                         {
-                                            <span class="avatar small" style="background:@PersonStyle.ColorFor(a.EmployeeId)"
-                                                  title="@a.Employee.Name">@PersonStyle.Initials(a.Employee.Name)</span>
+                                            <span class="avatar small" style="background:@PersonStyle.ColorFor(a.Employee)"
+                                                  title="@a.Employee.Name">@PersonStyle.Avatar(a.Employee)</span>
                                         }
                                     </td>
                                 </tr>

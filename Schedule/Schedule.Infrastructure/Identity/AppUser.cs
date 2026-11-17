@@ -21,5 +21,14 @@ namespace Schedule.Infrastructure.Identity
         /// (they switch with the group menu in the header).
         /// </summary>
         public int? CurrentGroupId { get; set; }
+
+        /// <summary>Their profile photo: a small JPEG (resized in the browser before upload), or null for none.</summary>
+        public byte[] Photo { get; set; }
+
+        /// <summary>How My Schedule opens: "Calendar", "List", or null for automatic (list on phones).</summary>
+        public string MyScheduleView { get; set; }
+
+        /// <summary>How the Team page opens: "Calendar", "Roster", "List", or null for automatic (list on phones).</summary>
+        public string TeamView { get; set; }
     }
 }

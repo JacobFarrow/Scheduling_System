@@ -251,7 +251,7 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
-        public async Task The_team_week_leaves_out_bosses_and_people_who_have_left()
+        public async Task The_team_week_includes_supervisors_but_not_people_who_have_left()
         {
             Employee alex = await _test.AddEmployeeAsync("Alex");
             Employee boss = await _test.AddEmployeeAsync("Boss", isBoss: true);
@@ -261,8 +261,8 @@ namespace Schedule.Core.Test.Services
                 await _schedule.AddShiftAsync(e.Id, Week1, T(9), T(12), isRecurring: false);
             }
 
-            ShiftOccurrence only = Assert.Single(await _schedule.GetTeamWeekAsync(_test.Group.Id, Week1));
-            Assert.Equal(alex.Id, only.EmployeeId);
+            var who = (await _schedule.GetTeamWeekAsync(_test.Group.Id, Week1)).Select(s => s.EmployeeId).OrderBy(id => id);
+            Assert.Equal(new[] { alex.Id, boss.Id }.OrderBy(id => id), who);
         }
 
         [Fact]

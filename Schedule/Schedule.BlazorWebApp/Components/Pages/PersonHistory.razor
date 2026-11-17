@@ -19,7 +19,7 @@
             <div class="who">
                 @if (_person != null)
                 {
-                    <span class="avatar" style="background:@PersonStyle.ColorFor(_person.Id)">@PersonStyle.Initials(_person.Name)</span>
+                    <span class="avatar" style="background:@PersonStyle.ColorFor(_person)">@PersonStyle.Avatar(_person)</span>
                 }
                 <div>
                     <MudText Typo="Typo.h4" Class="page-title">@_person?.Name</MudText>

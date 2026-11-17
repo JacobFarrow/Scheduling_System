@@ -1,6 +1,7 @@
 ﻿@inherits LayoutComponentBase
 @inject Settings Settings
 @inject NavigationManager Navigation
+@inject ProfileService Profiles
 @implements IDisposable
 
 @* MudBlazor's theme and pop-up hosts, shared by every page *@
@@ -38,18 +39,21 @@
                     <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" Class="user-menu">
                         <ActivatorContent Context="menu">
                             <button class="user-btn" aria-label="Account menu" @onclick="menu.OpenAsync">
-                                <span class="user-avatar">@Initials(auth.User)</span>
-                                <span class="user-name">@ClaimsHelper.DisplayName(auth.User)</span>
+                                <span class="user-avatar" style="@AvatarStyle">@UserAvatar(auth.User)</span>
+                                <span class="user-name">@MyName(auth.User)</span>
                                 <MudIcon Icon="@Icons.Material.Rounded.ExpandMore" Size="Size.Small" />
                             </button>
                         </ActivatorContent>
                         <ChildContent>
                             <div class="menu-head">
-                                <div class="menu-name">@ClaimsHelper.DisplayName(auth.User)</div>
-                                <div class="menu-email">@auth.User.Identity?.Name</div>
+                                <div class="menu-name">@MyName(auth.User)</div>
+                                <div class="menu-email">@(_profile?.Email ?? auth.User.Identity?.Name)</div>
                                 <span class="menu-role">@(auth.User.IsInRole(Security.Roles.Boss) ? "Supervisor" : "Coworker")</span>
                             </div>
                             <MudDivider />
+                            <MudMenuItem Href="profile" Icon="@Icons.Material.Rounded.AccountCircle">
+                                My profile
+                            </MudMenuItem>
                             <MudMenuItem Href="account/change-password" Icon="@Icons.Material.Rounded.Key" ForceLoad="true">
                                 Change password
                             </MudMenuItem>
@@ -100,7 +104,29 @@
     private bool _mobileOpen;
     private ErrorBoundary? _errorBoundary;
 
-    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+    private MyProfile? _profile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        Profiles.Changed += OnProfileChanged;
+        _profile = await Profiles.GetAsync();
+    }
+
+    // Your name, colour or photo changed on the Profile page: show it in the header straight away
+    private void OnProfileChanged() => InvokeAsync(async () =>
+    {
+        _profile = await Profiles.GetAsync();
+        StateHasChanged();
+    });
+
+    private string MyName(System.Security.Claims.ClaimsPrincipal user) =>
+        _profile?.Name is { Length: > 0 } name ? name : ClaimsHelper.DisplayName(user);
+
+    private string AvatarStyle => _profile?.Me is { } me ? $"background:{PersonStyle.ColorFor(me)}" : "";
+
+    private RenderFragment UserAvatar(System.Security.Claims.ClaimsPrincipal user) =>
+        _profile?.Me is { } me ? PersonStyle.Avatar(me) : builder => builder.AddContent(0, Initials(user));
 
     // Moving to another page closes the phone menu and clears any error shown on the old page
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
@@ -113,5 +139,9 @@
     private static string Initials(System.Security.Claims.ClaimsPrincipal user) =>
         PersonStyle.Initials(ClaimsHelper.DisplayName(user) is { Length: > 0 } n ? n : "?");
 
-    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        Profiles.Changed -= OnProfileChanged;
+    }
 }
