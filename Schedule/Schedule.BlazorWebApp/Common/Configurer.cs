@@ -30,6 +30,8 @@ public static class Configurer
         services.AddMudServices();
         services.AddScoped<ReportExporter>();
         services.AddScoped<ProfileService>();
+        services.AddScoped<AccountEmails>();
+        AddEmail(services, config);
         services.AddScoped<AccountService>();
         services.AddScoped<GroupContext>();
         services.AddScoped<DevDataSeeder>();
@@ -40,6 +42,29 @@ public static class Configurer
         services.AddInfrastructure(config);
 
         ConfigureAccounts(services);
+    }
+
+    /// <summary>
+    /// Email through Azure Communication Services when "Email:ConnectionString" and "Email:SenderAddress" are set
+    /// (on the Azure App Service). Otherwise no emails are sent and the app tells supervisors to pass details on themselves.
+    /// </summary>
+    private static void AddEmail(IServiceCollection services, IConfiguration config)
+    {
+        string? connectionString = config["Email:ConnectionString"];
+        string? senderAddress = config["Email:SenderAddress"];
+
+        if (!string.IsNullOrWhiteSpace(connectionString) && !string.IsNullOrWhiteSpace(senderAddress))
+        {
+            services.AddSingleton(new Azure.Communication.Email.EmailClient(connectionString));
+            services.AddSingleton<IEmailSender>(sp => new AzureEmailSender(
+                sp.GetRequiredService<Azure.Communication.Email.EmailClient>(),
+                senderAddress,
+                sp.GetRequiredService<ILogger<AzureEmailSender>>()));
+        }
+        else
+        {
+            services.AddSingleton<IEmailSender, NoEmailSender>();
+        }
     }
 
     /// <summary>

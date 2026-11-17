@@ -10,7 +10,7 @@
     <div class="page-head">
         <div>
             <MudText Typo="Typo.h4" Class="page-title">Team</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">
                 <text>Everyone's hours, plus @(_isBoss ? "all meetings" : "the meetings you're in or created").&nbsp;</text>
                 @if (_view == TeamView.List)
                 {
@@ -60,7 +60,7 @@
                 <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
                     @($"{VisibleShifts.Sum(s => s.Hours):0.##} h scheduled")
                 </MudChip>
-                <MudButton Variant="Variant.Filled" DropShadow="false" Class="meeting-btn" Disabled="@(_groupId == 0)"
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" DropShadow="false" Disabled="@(_groupId == 0)"
                            StartIcon="@Icons.Material.Rounded.GroupAdd" OnClick="NewMeetingFromButton">
                     New meeting
                 </MudButton>

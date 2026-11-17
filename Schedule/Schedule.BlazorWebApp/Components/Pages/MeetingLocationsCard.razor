@@ -12,7 +12,7 @@
         <span class="mark"><MudIcon Icon="@Icons.Material.Rounded.Place" /></span>
         <div>
             <MudText Typo="Typo.h6">Meeting locations</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">
                 These show up as quick picks when anyone adds a meeting. People can still type any other place.
                 @if (!CanRemove)
                 {
@@ -41,7 +41,7 @@
         }
         @if (_list.Count == 0 && _loaded)
         {
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="none">No saved locations yet.</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary none">No saved locations yet.</MudText>
         }
     </div>
 

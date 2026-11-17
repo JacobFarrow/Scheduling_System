@@ -14,21 +14,21 @@
             <MudStack Row Spacing="2" AlignItems="AlignItems.Center">
                 <MudTimePicker Label="Start" @bind-Time="_start" AmPm="true" MinuteSelectionStep="15"
                                Variant="Variant.Outlined" Margin="Margin.Dense" />
-                <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" Color="Color.Secondary" />
+                <MudIcon Class="mud-text-secondary" Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" />
                 <MudTimePicker Label="End" @bind-Time="_end" AmPm="true" MinuteSelectionStep="15"
                                Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudStack>
 
             @if (Hours is double h && h > 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@($"{h:0.##} hours")</MudText>
+                <MudText Class="mud-text-secondary" Typo="Typo.body2">@($"{h:0.##} hours")</MudText>
             }
 
             <MudPaper Outlined="true" Class="pa-3 rounded-lg">
                 <MudSwitch @bind-Value="_recurring" Color="Color.Tertiary" Class="ma-0">
                     <MudText Typo="Typo.body1"><b>Repeat every week</b></MudText>
                 </MudSwitch>
-                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                <MudText Class="mud-text-secondary" Typo="Typo.caption">
                     @(_recurring
                         ? $"Shows on every {_date?.DayOfWeek} from this week on."
                         : "Only this week. Turn on if you work these hours every week.")

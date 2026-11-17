@@ -26,6 +26,7 @@ public partial class People : ComponentBase
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
+    [Inject] private AccountEmails Emails { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -208,13 +209,19 @@ public partial class People : ComponentBase
         }
 
         await LoadAsync();
+
+        // Email them the site's address (and, for a new account, their temporary password)
+        string siteUrl = Navigation.BaseUri;
         if (added.AddedExistingSupervisor)
         {
-            Snackbar.Add($"{input.Email} already had a supervisor account, so they've been added to {_group.Name}. They use their usual password.", Severity.Success);
+            bool emailed = await Emails.SendAddedToGroupAsync(input.Name, input.Email, _group.Name, siteUrl);
+            Snackbar.Add($"{input.Email} already had a supervisor account, so they've been added to {_group.Name}. They use their usual password." +
+                         (emailed ? " We've emailed them to let them know." : ""), Severity.Success);
         }
         else
         {
-            await ShowPasswordAsync("Account created", input.Name, input.Email, added.TempPassword!);
+            bool emailed = await Emails.SendNewAccountAsync(input.Name, input.Email, _group.Name, added.TempPassword!, siteUrl);
+            await ShowPasswordAsync("Account created", input.Name, input.Email, added.TempPassword!, emailed);
         }
     }
 
@@ -295,14 +302,15 @@ public partial class People : ComponentBase
         return result is { Canceled: false, Data: PersonDialogResult r } ? r : null;
     }
 
-    private async Task ShowPasswordAsync(string heading, string name, string email, string password)
+    private async Task ShowPasswordAsync(string heading, string name, string email, string password, bool? emailed = null)
     {
         var parameters = new DialogParameters<TempPasswordDialog>
         {
             { d => d.Heading, heading },
             { d => d.Name, name },
             { d => d.Email, email },
-            { d => d.Password, password }
+            { d => d.Password, password },
+            { d => d.Emailed, emailed }
         };
         IDialogReference dialog = await DialogService.ShowAsync<TempPasswordDialog>(null, parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, BackdropClick = false });

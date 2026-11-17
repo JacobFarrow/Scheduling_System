@@ -10,7 +10,7 @@
     <div class="page-head">
         <div>
             <MudText Typo="Typo.h4" Class="page-title">Reports</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">
                 Look back at hours worked and meetings. Click a person to see their weeks on the calendar.
             </MudText>
         </div>
@@ -49,7 +49,7 @@
             }
         </MudSelect>
 
-        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="range-label">@RangeLabel</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary range-label">@RangeLabel</MudText>
     </MudPaper>
 
     @if (_loading)
@@ -84,7 +84,7 @@
             <div class="card-head row">
                 <div>
                     <MudText Typo="Typo.h6">Hours worked @(ByDay ? "per day" : "per week")</MudText>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    <MudText Class="mud-text-secondary" Typo="Typo.caption">
                         @(_personId == null ? "Each colour is a person. " : "")Hover over a column for the details.
                     </MudText>
                 </div>

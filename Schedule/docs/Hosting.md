@@ -78,14 +78,25 @@ Open the new App Service, then:
 
    This is the only place the database password lives. It's never in the code or on GitHub.
 2. **Settings → Configuration → General settings**
-   - **Web sockets: On** (the app uses a live connection to the browser)
-   - **Always on: On** (so the site doesn't fall asleep)
-   - **Session affinity (ARR affinity): On** (keeps each person on the same server)
-   - **HTTPS Only: On**, Minimum TLS version **1.2**
-   - **SCM Basic Auth Publishing Credentials: On** (lets GitHub upload new versions with the publish profile)
-   - **Save**.
+   - **SCM Basic Auth Publishing Credentials: ticked** (lets GitHub upload new versions with the publish profile)
+   - **Always on: ticked** (so the site doesn't fall asleep)
+   - **Session affinity: ticked** (keeps each person on the same server)
+   - **HTTPS only: ticked**, both minimum TLS versions **1.2**
+   - HTTP version: leave **1.1**. FTP state: **Disabled** (the app doesn't use FTP).
+   - There's no web sockets switch on a Linux App Service: they're always on, which the app needs.
+   - Check the **Stack settings** tab shows **.NET 10**, then press **Apply** and confirm.
 3. *(Optional)* If your team isn't on Mountain time, add an **App setting** `TimeZone` with your time zone
    (e.g. `Pacific Standard Time` or `America/Los_Angeles`).
+4. *(Optional)* Set up account emails with **Azure Communication Services**:
+   - Create an Azure Communication Services resource in the same subscription, then create an Email Communication
+     Service and connect a verified sender domain or Azure-managed domain. Use the sender address that Azure gives you.
+   - In the Communication Services resource, copy its **connection string** (keep it secret).
+   - Add these two **App settings** to the App Service:
+     - `Email__ConnectionString` = the Communication Services connection string
+     - `Email__SenderAddress` = the verified sender address, such as `DoNotReply@...azurecomm.net`
+   - Save the settings and restart the App Service. New employee and supervisor accounts will then receive their
+     sign-in link and temporary password. If these settings are absent or email fails, the supervisor sees the
+     details in the app so they can pass them on manually.
 
 ## 5. Connect GitHub so pushes to `main` go live
 

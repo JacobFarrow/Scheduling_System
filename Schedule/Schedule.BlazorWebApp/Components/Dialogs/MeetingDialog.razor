@@ -25,7 +25,7 @@
             <MudStack Row Spacing="2" AlignItems="AlignItems.Center">
                 <MudTimePicker Label="Start" @bind-Time="_start" @bind-Time:after="RefreshAvailabilityAsync"
                                AmPm="true" MinuteSelectionStep="15" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" Color="Color.Secondary" />
+                <MudIcon Class="mud-text-secondary" Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" />
                 <MudTimePicker Label="End" @bind-Time="_end" @bind-Time:after="RefreshAvailabilityAsync"
                                AmPm="true" MinuteSelectionStep="15" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudStack>
@@ -47,7 +47,7 @@
                         <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="SelectEveryone">Everyone</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="SelectWorking"
                                    title="Everyone whose hours cover the whole meeting">Working then</MudButton>
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary" OnClick="() => _selected.Clear()">Clear</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Default" OnClick="() => _selected.Clear()">Clear</MudButton>
                     </div>
                 </div>
 
