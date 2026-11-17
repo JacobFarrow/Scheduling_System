@@ -80,6 +80,19 @@
     border-bottom: 1px solid #e2e8f0;
 }
 
+.card-head.row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+/* The chart's hover boxes may reach past its edges */
+.reports ::deep .chart-card {
+    overflow: visible;
+}
+
 .table-scroll {
     overflow-x: auto;
 }

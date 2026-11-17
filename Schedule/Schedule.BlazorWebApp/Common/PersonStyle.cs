@@ -23,8 +23,12 @@ public static class PersonStyle
     public static string ColorFor(Employee person) =>
         IsValidColor(person.Color) ? person.Color : AutoColorFor(person.Id);
 
+    // The order automatic colours are handed out in: each one far from the one before (blue, orange, purple,
+    // green, pink, ...) so people added one after another are easy to tell apart on the calendars and charts
+    private static readonly int[] AutoOrder = [0, 8, 3, 10, 5, 1, 9, 6, 2, 11, 4, 7];
+
     /// <summary>The colour someone gets when they haven't picked one.</summary>
-    public static string AutoColorFor(int employeeId) => Palette[Math.Abs(employeeId) % Palette.Count];
+    public static string AutoColorFor(int employeeId) => Palette[AutoOrder[Math.Abs(employeeId) % AutoOrder.Length]];
 
     /// <summary>Only colours from the palette are allowed (they're written into the page's styles).</summary>
     public static bool IsValidColor(string? color) =>

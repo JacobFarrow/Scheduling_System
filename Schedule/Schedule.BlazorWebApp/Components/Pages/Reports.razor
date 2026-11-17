@@ -79,6 +79,24 @@
             </div>
         </div>
 
+        @* ---------- hours chart ---------- *@
+        <MudPaper Elevation="0" Outlined="true" Class="card chart-card">
+            <div class="card-head row">
+                <div>
+                    <MudText Typo="Typo.h6">Hours worked @(ByDay ? "per day" : "per week")</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        @(_personId == null ? "Each colour is a person. " : "")Hover over a column for the details.
+                    </MudText>
+                </div>
+                <MudToggleGroup T="bool" Value="ByDay" ValueChanged="SetByDay" Color="Color.Primary" Size="Size.Small"
+                                Outlined="true" Disabled="@(DayCount > MaxDays)">
+                    <MudToggleItem Value="true">By day</MudToggleItem>
+                    <MudToggleItem Value="false">By week</MudToggleItem>
+                </MudToggleGroup>
+            </div>
+            <HoursChart Series="_chartSeries" Buckets="_chartBuckets" />
+        </MudPaper>
+
         @* ---------- hours table ---------- *@
         <MudPaper Elevation="0" Outlined="true" Class="card">
             <div class="card-head">

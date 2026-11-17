@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using MudBlazor;
+using static Schedule.BlazorWebApp.Components.Charts.HoursChart;
 
 namespace Schedule.BlazorWebApp.Components.Pages;
 
@@ -34,6 +35,7 @@ public partial class Reports : ComponentBase
     [Inject] private GroupContext Groups { get; set; } = default!;
 
     private int _groupId;
+    private string _groupName = "";
     private DateOnly _today;
     private RangePreset _preset = RangePreset.Last4Weeks;
     private DateRange _customRange = new();
@@ -46,6 +48,22 @@ public partial class Reports : ComponentBase
     private bool _loading = true;
     private bool _downloading;
 
+    // ---------- chart ----------
+
+    /// <summary>Longer than this, the chart can only show weeks (too many columns otherwise).</summary>
+    private const int MaxDays = 62;
+
+    private List<ChartSeries> _chartSeries = [];
+    private List<ChartBucket> _chartBuckets = [];
+
+    /// <summary>Null until someone presses By day / By week (then their choice sticks until the dates change).</summary>
+    private bool? _byDayChoice;
+
+    private int DayCount => _to.DayNumber - _from.DayNumber + 1;
+
+    /// <summary>Up to two weeks shows each day; longer shows each week.</summary>
+    private bool ByDay => DayCount <= MaxDays && (_byDayChoice ?? DayCount <= 14);
+
     private string RangeLabel => _from.Year == _to.Year
         ? $"{_from:MMM d} – {_to:MMM d, yyyy}"
         : $"{_from:MMM d, yyyy} – {_to:MMM d, yyyy}";
@@ -54,7 +72,9 @@ public partial class Reports : ComponentBase
     {
         _today = DateOnly.FromDateTime(Clock.Now.DateTime);
 
-        _groupId = (await Groups.GetAsync())?.Group.Id ?? 0;
+        CurrentGroup? current = await Groups.GetAsync();
+        _groupId = current?.Group.Id ?? 0;
+        _groupName = current?.Group.Name ?? "";
         _staff = await EmployeeService.GetAllStaffAsync(_groupId);
         SetRangeFromPreset();
         await LoadAsync();
@@ -85,6 +105,7 @@ public partial class Reports : ComponentBase
     {
         _loading = true;
         _report = await ReportService.GetAsync(_groupId, _from, _to, _personId);
+        BuildChart();
         _loading = false;
     }
 
@@ -92,6 +113,7 @@ public partial class Reports : ComponentBase
 
     private async Task PresetChangedAsync(RangePreset preset)
     {
+        _byDayChoice = null;
         if (preset == RangePreset.Custom)
         {
             // Start the custom picker on whatever dates were showing
@@ -105,6 +127,7 @@ public partial class Reports : ComponentBase
     private async Task CustomRangeChangedAsync(DateRange range)
     {
         _customRange = range;
+        _byDayChoice = null;
         if (range.Start == null || range.End == null)
         {
             return;
@@ -117,6 +140,52 @@ public partial class Reports : ComponentBase
     {
         _personId = personId;
         await LoadAsync();
+    }
+
+    private void SetByDay(bool byDay)
+    {
+        _byDayChoice = byDay;
+        BuildChart();
+    }
+
+    /// <summary>Turns the report into chart columns: each day or each week, with everyone's hours in it.</summary>
+    private void BuildChart()
+    {
+        if (_report == null)
+        {
+            return;
+        }
+
+        // Everyone in the report, in the same order as the table; their colour goes with them
+        _chartSeries = _report.People
+            .Select(p => new ChartSeries(p.Employee.Id, p.Employee.Name, PersonStyle.ColorFor(p.Employee)))
+            .ToList();
+        var inReport = _chartSeries.Select(s => s.Id).ToHashSet();
+
+        if (ByDay)
+        {
+            _chartBuckets = Enumerable.Range(0, DayCount)
+                .Select(i => _report.From.AddDays(i))
+                .Select(day => new ChartBucket(
+                    day.ToString("ddd"),
+                    day.ToString("MMM d"),
+                    day.ToString("dddd, MMMM d"),
+                    _report.Shifts
+                        .Where(s => s.Date == day && inReport.Contains(s.EmployeeId))
+                        .GroupBy(s => s.EmployeeId)
+                        .ToDictionary(g => g.Key, g => g.Sum(s => s.Hours))))
+                .ToList();
+        }
+        else
+        {
+            _chartBuckets = _report.Weeks
+                .Select(week => new ChartBucket(
+                    week.ToString("MMM d"),
+                    $"to {week.AddDays(6):MMM d}",
+                    $"Week of {week:MMMM d}",
+                    _report.People.ToDictionary(p => p.Employee.Id, p => p.HoursByWeek.GetValueOrDefault(week))))
+                .ToList();
+        }
     }
 
     // ---------- actions ----------
@@ -138,7 +207,7 @@ public partial class Reports : ComponentBase
         _downloading = true;
         try
         {
-            byte[] file = Exporter.ToExcel(_report);
+            byte[] file = Exporter.ToExcel(_report, _groupName);
             using var stream = new MemoryStream(file);
             using var streamRef = new DotNetStreamReference(stream);
 

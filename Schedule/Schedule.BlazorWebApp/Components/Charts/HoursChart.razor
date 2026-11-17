@@ -1,0 +1,148 @@
+@* Stacked column chart of hours worked: one column per day or week, one coloured segment per person.
+   Hover (or tab to) a column to see who worked how much. The table below it on the Reports page has the same numbers. *@
+
+<div class="hours-chart">
+    @if (VisibleSeries.Count > 1)
+    {
+        <div class="legend" aria-label="Who's who">
+            @foreach (ChartSeries s in VisibleSeries)
+            {
+                <span class="key"><span class="swatch" style="background:@s.Color"></span>@s.Name</span>
+            }
+        </div>
+    }
+
+    @if (Buckets.Count == 0 || MaxTotal <= 0)
+    {
+        <div class="empty">No hours in these dates.</div>
+    }
+    else
+    {
+        <div class="plot" role="img" aria-label="@AriaLabel">
+            <div class="y-axis" aria-hidden="true">
+                @foreach (double tick in Ticks)
+                {
+                    <span class="tick" style="bottom:@Pct(tick)%">@tick.ToString("0.##")</span>
+                }
+            </div>
+
+            <div class="scroll">
+                <div class="area" style="min-width:@(Buckets.Count * 44)px">
+                    @foreach (double tick in Ticks)
+                    {
+                        <span class="grid" style="bottom:@Pct(tick)%"></span>
+                    }
+
+                    <div class="cols">
+                        @for (int i = 0; i < Buckets.Count; i++)
+                        {
+                            ChartBucket b = Buckets[i];
+                            double total = b.Total;
+                            string side = Buckets.Count > 1 && i >= Buckets.Count / 2 ? "right" : "";
+                            <div class="slot @side" tabindex="0">
+                                @if (total > 0)
+                                {
+                                    <span class="cap" style="bottom:@Pct(total)%">@total.ToString("0.#")</span>
+                                    <div class="stack" style="height:@Pct(total)%">
+                                        @foreach (ChartSeries s in Series)
+                                        {
+                                            double h = b.Hours.GetValueOrDefault(s.Id);
+                                            if (h > 0)
+                                            {
+                                                <span class="seg" style="flex-grow:@h.ToString(System.Globalization.CultureInfo.InvariantCulture);background:@s.Color"></span>
+                                            }
+                                        }
+                                    </div>
+                                }
+
+                                <div class="tip" role="tooltip">
+                                    <div class="tip-title">@b.TipTitle</div>
+                                    @foreach (ChartSeries s in Series.Where(s => b.Hours.GetValueOrDefault(s.Id) > 0))
+                                    {
+                                        <div class="tip-row">
+                                            <span class="swatch" style="background:@s.Color"></span>
+                                            <span class="tip-name">@s.Name</span>
+                                            <b>@b.Hours[s.Id].ToString("0.##") h</b>
+                                        </div>
+                                    }
+                                    @if (total == 0)
+                                    {
+                                        <div class="tip-row muted">No hours</div>
+                                    }
+                                    else if (Series.Count(s => b.Hours.GetValueOrDefault(s.Id) > 0) > 1)
+                                    {
+                                        <div class="tip-row total"><span class="tip-name">Total</span><b>@total.ToString("0.##") h</b></div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="x-axis" style="min-width:@(Buckets.Count * 44)px" aria-hidden="true">
+                    @foreach (ChartBucket b in Buckets)
+                    {
+                        <span class="x-label"><b>@b.Label</b><small>@b.SubLabel</small></span>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>A person in the chart.</summary>
+    public record ChartSeries(int Id, string Name, string Color);
+
+    /// <summary>One column: a day or a week, with each person's hours in it.</summary>
+    public record ChartBucket(string Label, string SubLabel, string TipTitle, IReadOnlyDictionary<int, double> Hours)
+    {
+        public double Total => Hours.Values.Sum();
+    }
+
+    /// <summary>Everyone who could appear, in a fixed order (their colour follows them, whatever is filtered).</summary>
+    [Parameter] public List<ChartSeries> Series { get; set; } = [];
+
+    [Parameter] public List<ChartBucket> Buckets { get; set; } = [];
+
+    /// <summary>Only people with some hours get a legend entry.</summary>
+    private List<ChartSeries> VisibleSeries => Series.Where(s => Buckets.Any(b => b.Hours.GetValueOrDefault(s.Id) > 0)).ToList();
+
+    private double MaxTotal => Buckets.Count == 0 ? 0 : Buckets.Max(b => b.Total);
+
+    // A clean top for the axis (like 8, 10, 20, 40) with 2 to 5 gridlines under it
+    private double Step
+    {
+        get
+        {
+            double max = Math.Max(MaxTotal, 1);
+            foreach (double step in new[] { 1, 2, 4, 5, 10, 20, 25, 50, 100, 200, 500, 1000 })
+            {
+                if (max / step <= 5)
+                {
+                    return step;
+                }
+            }
+            return Math.Ceiling(max / 5);
+        }
+    }
+
+    private double AxisMax => Math.Ceiling(Math.Max(MaxTotal, 1) / Step) * Step;
+
+    private IEnumerable<double> Ticks
+    {
+        get
+        {
+            for (double t = 0; t <= AxisMax + 0.0001; t += Step)
+            {
+                yield return t;
+            }
+        }
+    }
+
+    private string Pct(double value) =>
+        (value / AxisMax * 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string AriaLabel =>
+        $"Hours worked: {string.Join(", ", Buckets.Select(b => $"{b.TipTitle} {b.Total:0.##} hours"))}";
+}
