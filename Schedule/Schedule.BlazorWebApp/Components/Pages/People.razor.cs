@@ -4,6 +4,7 @@ using Schedule.BlazorWebApp.Services;
 using Schedule.Core.Common;
 using Schedule.Core.Entities;
 using Schedule.Core.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
@@ -13,7 +14,8 @@ using PersonDialogResult = Schedule.BlazorWebApp.Components.Dialogs.PersonDialog
 namespace Schedule.BlazorWebApp.Components.Pages;
 
 /// <summary>
-/// Supervisors: the group's code and name, and its people: add, change roles, reset passwords, remove.
+/// Everyone sees who is in their group (and can add saved meeting locations). Supervisors also see the join code
+/// and can rename or delete the group, add people, change roles, reset passwords and remove people.
 /// </summary>
 public partial class People : ComponentBase
 {
@@ -27,14 +29,23 @@ public partial class People : ComponentBase
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
+    [Inject] private IAuthorizationService AuthorizationService { get; set; } = default!;
+
     private Group? _group;
     private List<PersonAccount> _people = [];
     private string _currentUserId = "";
     private bool _loading = true;
+    private bool _isBoss;
+
+    /// <summary>Only supervisors can see the join code or change the group and who's in it.</summary>
+    [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(_group))]
+    private bool CanManage => _group != null && _isBoss;
 
     protected override async Task OnInitializedAsync()
     {
-        _currentUserId = ClaimsHelper.UserId((await AuthState).User);
+        System.Security.Claims.ClaimsPrincipal user = (await AuthState).User;
+        _currentUserId = ClaimsHelper.UserId(user);
+        _isBoss = (await AuthorizationService.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded;
         _group = (await Groups.GetAsync())?.Group;
         _loading = false;
         await LoadAsync();
@@ -43,14 +54,21 @@ public partial class People : ComponentBase
     private async Task LoadAsync()
     {
         _loading = true;
-        _people = _group == null ? [] : await Accounts.GetPeopleAsync(_group.Id);
+        List<PersonAccount> everyone = _group == null ? [] : await Accounts.GetPeopleAsync(_group.Id);
+        // Coworkers just see who's in the group now (not people who were removed)
+        _people = _isBoss ? everyone : everyone.Where(p => p.IsActive).ToList();
         _loading = false;
     }
 
-    // ---------- the group ----------
+    // ---------- the group (supervisors only) ----------
 
     private async Task CopyCodeAsync()
     {
+        if (!CanManage)
+        {
+            return;
+        }
+
         try
         {
             await JS.InvokeVoidAsync("navigator.clipboard.writeText", _group!.JoinCode);
@@ -68,7 +86,7 @@ public partial class People : ComponentBase
             "Make a new code?",
             "The current code will stop working straight away. Anyone already in the group stays in it.",
             yesText: "Make new code", cancelText: "Cancel");
-        if (confirmed != true || _group == null)
+        if (confirmed != true || !CanManage)
         {
             return;
         }
@@ -79,7 +97,7 @@ public partial class People : ComponentBase
 
     private async Task RenameGroupAsync()
     {
-        if (_group == null)
+        if (!CanManage)
         {
             return;
         }
@@ -112,7 +130,7 @@ public partial class People : ComponentBase
 
     private async Task LeaveGroupAsync()
     {
-        if (_group == null)
+        if (!CanManage)
         {
             return;
         }
@@ -137,7 +155,7 @@ public partial class People : ComponentBase
 
     private async Task DeleteGroupAsync()
     {
-        if (_group == null)
+        if (!CanManage)
         {
             return;
         }
@@ -167,11 +185,11 @@ public partial class People : ComponentBase
         Navigation.NavigateTo("", forceLoad: true);
     }
 
-    // ---------- people ----------
+    // ---------- people (supervisors only) ----------
 
     private async Task AddAsync()
     {
-        if (_group == null)
+        if (!CanManage)
         {
             return;
         }
@@ -209,7 +227,7 @@ public partial class People : ComponentBase
             { d => d.Email, p.Email },
             { d => d.IsBoss, p.IsBoss }
         });
-        if (input == null || _group == null)
+        if (input == null || !CanManage)
         {
             return;
         }
@@ -225,7 +243,7 @@ public partial class People : ComponentBase
             "Reset password?",
             $"{p.Employee.Name} will get a new temporary password and their old one will stop working.",
             yesText: "Reset password", cancelText: "Cancel");
-        if (confirmed != true || _group == null)
+        if (confirmed != true || !CanManage)
         {
             return;
         }
@@ -243,7 +261,7 @@ public partial class People : ComponentBase
 
     private async Task SetActiveAsync(PersonAccount p, bool active)
     {
-        if (_group == null)
+        if (!CanManage)
         {
             return;
         }

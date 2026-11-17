@@ -7,6 +7,7 @@ ever sees its own people, hours, meetings and reports.
 - **Everyone** enters their hours week by week on a calendar (drag to add). A block can be set to
   repeat every week. Everyone can see their group's hours and add meetings (and see who's working at that time).
 - **Coworkers** see the meetings they're invited to or created, and can change only meetings they created.
+  They can see who's in their group on the People page and add saved meeting locations.
   A coworker is in one group.
 - **Supervisors** also see and change every meeting, add people, and use **Reports** to look back at hours and
   meetings, with an Excel download. A supervisor can be in several groups and switch between them from the header.
