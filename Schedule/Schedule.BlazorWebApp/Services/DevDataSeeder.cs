@@ -133,6 +133,13 @@ public class DevDataSeeder(
         Meet(frontDesk, "Team lunch", "Break room", MeetingType.Event, -2, DayOfWeek.Friday, 12, 13, alex, priya, sam);
         Meet(library, "Shelving plan", "Library office", MeetingType.Meeting, 0, DayOfWeek.Tuesday, 11, 12, jamie, morgan);
 
+        // Saved meeting locations (quick picks in the meeting pop-up)
+        foreach (string place in new[] { "Room 214", "Room 101", "Break room", "Front desk" })
+        {
+            db.MeetingLocations.Add(new MeetingLocation { GroupId = frontDesk.Id, Name = place });
+        }
+        db.MeetingLocations.Add(new MeetingLocation { GroupId = library.Id, Name = "Library office" });
+
         await db.SaveChangesAsync();
         logger.LogInformation("Added sample groups, accounts, hours and meetings for development.");
     }

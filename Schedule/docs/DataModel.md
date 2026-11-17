@@ -95,7 +95,7 @@ We record a skip for that date (and, if it was moved, add a one-off block in its
 | GroupId | int | The group it belongs to. Only people in that group can be invited. |
 | Title | string | |
 | Description | string? | |
-| Location | string? | |
+| Location | string? | Free text. The pop-up offers the group's saved locations (below) but anything can be typed. |
 | Type | MeetingType | `Meeting` or `Event` |
 | Date | DateOnly | |
 | StartTime | TimeOnly | |
@@ -109,12 +109,22 @@ A "joining" table: one row per person invited to a meeting.
 | MeetingId | int | |
 | EmployeeId | int | |
 
+### 6. `MeetingLocation` – a saved place the group often meets
+Quick picks for the Location box. Supervisors manage the list on the People page.
+
+| Field | Type | Notes |
+|---|---|---|
+| Id | int | |
+| GroupId | int | Each group has its own list. Unique together with Name. |
+| Name | string | Like "Room 214" (up to 100 characters). Removing it doesn't change meetings that already used it. |
+
 ## How they connect
 
 ```mermaid
 erDiagram
     Group ||--o{ Employee : "has members"
     Group ||--o{ Meeting : "has"
+    Group ||--o{ MeetingLocation : "saves"
     Employee ||--o{ Shift : "works"
     Shift ||--o{ ShiftSkip : "skipped on"
     Meeting ||--o{ MeetingAttendee : "invites"

@@ -37,4 +37,18 @@ namespace Schedule.Infrastructure.Persistence.Configurations
                 .HasForeignKey(a => a.EmployeeId);
         }
     }
+
+    public class MeetingLocationConfiguration : IEntityTypeConfiguration<MeetingLocation>
+    {
+        public void Configure(EntityTypeBuilder<MeetingLocation> builder)
+        {
+            builder.Property(l => l.Name).HasMaxLength(100).IsRequired();
+
+            builder.HasOne(l => l.Group)
+                .WithMany()
+                .HasForeignKey(l => l.GroupId);
+
+            builder.HasIndex(l => new { l.GroupId, l.Name }).IsUnique();
+        }
+    }
 }

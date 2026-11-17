@@ -1,0 +1,53 @@
+.locations {
+    margin-top: 16px;
+}
+
+.locations ::deep .locations-card {
+    border-radius: 14px;
+}
+
+.inner {
+    padding: 18px 20px;
+}
+
+.head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: #fde7f3;
+    color: #db2777;
+    flex-shrink: 0;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 12px;
+}
+
+.chips ::deep .none {
+    padding: 6px 0;
+}
+
+.add {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.add ::deep .name {
+    flex: 0 1 280px;
+    margin: 0;
+}

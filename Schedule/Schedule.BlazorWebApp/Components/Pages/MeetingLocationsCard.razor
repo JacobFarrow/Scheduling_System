@@ -1,0 +1,82 @@
+@* People page: the group's saved meeting locations (quick picks in the meeting pop-up). *@
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject LocationService Locations
+@inject ISnackbar Snackbar
+
+<div class="locations">
+<MudPaper Elevation="0" Outlined="true" Class="locations-card">
+<div class="inner">
+    <div class="head">
+        <span class="mark"><MudIcon Icon="@Icons.Material.Rounded.Place" /></span>
+        <div>
+            <MudText Typo="Typo.h6">Meeting locations</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                These show up as quick picks when anyone adds a meeting. People can still type any other place.
+            </MudText>
+        </div>
+    </div>
+
+    <div class="chips">
+        @foreach (MeetingLocation location in _list)
+        {
+            <MudChip T="string" Variant="Variant.Outlined" Color="Color.Default" Icon="@Icons.Material.Rounded.Place"
+                     OnClose="() => RemoveAsync(location)" CloseIcon="@Icons.Material.Rounded.Close">
+                @location.Name
+            </MudChip>
+        }
+        @if (_list.Count == 0 && _loaded)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="none">No saved locations yet.</MudText>
+        }
+    </div>
+
+    <form class="add" @onsubmit="AddAsync" @onsubmit:preventDefault="true">
+        <MudTextField @bind-Value="_newName" Placeholder="e.g. Room 214" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      MaxLength="@LocationService.MaxLength" Immediate="true" Class="name" aria-label="New location" />
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Rounded.Add">
+            Add location
+        </MudButton>
+    </form>
+</div>
+</MudPaper>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int GroupId { get; set; }
+
+    private List<MeetingLocation> _list = [];
+    private string _newName = "";
+    private bool _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _list = await Locations.GetAsync(GroupId);
+        _loaded = true;
+    }
+
+    private async Task AddAsync()
+    {
+        Result result = await Locations.AddAsync(GroupId, _newName);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+            return;
+        }
+
+        _newName = "";
+        _list = await Locations.GetAsync(GroupId);
+    }
+
+    private async Task RemoveAsync(MeetingLocation location)
+    {
+        Result result = await Locations.RemoveAsync(GroupId, location.Id);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Error);
+        }
+        _list = await Locations.GetAsync(GroupId);
+    }
+}

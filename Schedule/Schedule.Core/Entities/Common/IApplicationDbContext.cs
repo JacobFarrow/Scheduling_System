@@ -16,6 +16,7 @@ namespace Schedule.Core.Entities.Common
         DbSet<ShiftSkip> ShiftSkips { get; }
         DbSet<Meeting> Meetings { get; }
         DbSet<MeetingAttendee> MeetingAttendees { get; }
+        DbSet<MeetingLocation> MeetingLocations { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = new CancellationToken());
 

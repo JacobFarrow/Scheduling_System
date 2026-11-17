@@ -28,6 +28,7 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<ShiftSkip> ShiftSkips { get; set; }
         public DbSet<Meeting> Meetings { get; set; }
         public DbSet<MeetingAttendee> MeetingAttendees { get; set; }
+        public DbSet<MeetingLocation> MeetingLocations { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
             : base(options)

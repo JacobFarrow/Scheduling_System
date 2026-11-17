@@ -12,6 +12,7 @@ namespace Schedule.Core
             services.AddScoped<MeetingService>();
             services.AddScoped<ReportService>();
             services.AddScoped<GroupService>();
+            services.AddScoped<LocationService>();
 
             return services;
         }
