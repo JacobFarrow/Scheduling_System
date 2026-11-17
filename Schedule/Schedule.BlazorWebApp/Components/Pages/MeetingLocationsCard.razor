@@ -14,6 +14,10 @@
             <MudText Typo="Typo.h6">Meeting locations</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
                 These show up as quick picks when anyone adds a meeting. People can still type any other place.
+                @if (!CanRemove)
+                {
+                    <text>Anyone can add a place; a supervisor can remove one.</text>
+                }
             </MudText>
         </div>
     </div>
@@ -21,10 +25,19 @@
     <div class="chips">
         @foreach (MeetingLocation location in _list)
         {
-            <MudChip T="string" Variant="Variant.Outlined" Color="Color.Default" Icon="@Icons.Material.Rounded.Place"
-                     OnClose="() => RemoveAsync(location)" CloseIcon="@Icons.Material.Rounded.Close">
-                @location.Name
-            </MudChip>
+            @if (CanRemove)
+            {
+                <MudChip T="string" Variant="Variant.Outlined" Color="Color.Default" Icon="@Icons.Material.Rounded.Place"
+                         OnClose="() => RemoveAsync(location)" CloseIcon="@Icons.Material.Rounded.Close">
+                    @location.Name
+                </MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Variant="Variant.Outlined" Color="Color.Default" Icon="@Icons.Material.Rounded.Place">
+                    @location.Name
+                </MudChip>
+            }
         }
         @if (_list.Count == 0 && _loaded)
         {
@@ -46,6 +59,9 @@
 
 @code {
     [Parameter, EditorRequired] public int GroupId { get; set; }
+
+    /// <summary>Everyone can add places; only supervisors can take them off the list.</summary>
+    [Parameter] public bool CanRemove { get; set; }
 
     private List<MeetingLocation> _list = [];
     private string _newName = "";
@@ -72,6 +88,11 @@
 
     private async Task RemoveAsync(MeetingLocation location)
     {
+        if (!CanRemove)
+        {
+            return;
+        }
+
         Result result = await Locations.RemoveAsync(GroupId, location.Id);
         if (!result.Success)
         {

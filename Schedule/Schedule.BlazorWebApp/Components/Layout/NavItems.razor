@@ -20,6 +20,9 @@
     <NavLink class="nav-link" href="reports">
         <MudIcon Icon="@Icons.Material.Rounded.Insights" Size="Size.Small" /> Reports
     </NavLink>
+</AuthorizeView>
+
+<AuthorizeView Policy="@Security.Policies.Staff">
     <NavLink class="nav-link" href="people">
         <MudIcon Icon="@Icons.Material.Rounded.ManageAccounts" Size="Size.Small" /> People
     </NavLink>

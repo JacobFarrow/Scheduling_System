@@ -54,11 +54,19 @@
                 </div>
                 <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
             </a>
+        </AuthorizeView>
+
+        <AuthorizeView Policy="@Security.Policies.Staff">
             <a class="card" href="people">
                 <span class="card-icon" style="--c:#334155"><MudIcon Icon="@Icons.Material.Rounded.ManageAccounts" /></span>
                 <div>
                     <MudText Typo="Typo.h6">People</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">Add people, set roles and reset passwords.</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
+                            <Authorized>Add people, set roles and reset passwords.</Authorized>
+                            <NotAuthorized>See who's in your group and add meeting places.</NotAuthorized>
+                        </AuthorizeView>
+                    </MudText>
                 </div>
                 <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
             </a>

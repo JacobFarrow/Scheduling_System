@@ -1,5 +1,5 @@
 @page "/people"
-@attribute [Authorize(Policy = Security.Policies.Boss)]
+@attribute [Authorize(Policy = Security.Policies.Staff)]
 @using Microsoft.AspNetCore.Authorization
 
 <PageTitle>People</PageTitle>
@@ -9,16 +9,39 @@
         <div>
             <MudText Typo="Typo.h4" Class="page-title">People</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                Add coworkers and supervisors, change roles, reset passwords, or remove someone who has left.
+                @if (_isBoss)
+                {
+                    <text>Add coworkers and supervisors, change roles, reset passwords, or remove someone who has left.</text>
+                }
+                else
+                {
+                    <text>Everyone in your group, and the places you usually meet.</text>
+                }
             </MudText>
         </div>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
-                   StartIcon="@Icons.Material.Rounded.PersonAdd" OnClick="AddAsync" Disabled="@(_group == null)">
-            Add person
-        </MudButton>
+        @if (_isBoss)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
+                       StartIcon="@Icons.Material.Rounded.PersonAdd" OnClick="AddAsync" Disabled="@(_group == null)">
+                Add person
+            </MudButton>
+        }
     </div>
 
-    @if (_group != null)
+    @if (_group != null && !_isBoss)
+    {
+        @* Coworkers: just the group's name (the join code and group settings are for supervisors) *@
+        <MudPaper Elevation="0" Outlined="true" Class="group-card">
+            <div class="group-info">
+                <span class="group-mark"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
+                <div>
+                    <div class="group-label">Group</div>
+                    <div class="group-name">@_group.Name</div>
+                </div>
+            </div>
+        </MudPaper>
+    }
+    else if (_group != null)
     {
         @* The group's name and the code other supervisors use to join it *@
         <MudPaper Elevation="0" Outlined="true" Class="group-card">
@@ -75,8 +98,11 @@
                         <th>Name</th>
                         <th>Email</th>
                         <th>Role</th>
-                        <th>Status</th>
-                        <th class="actions"></th>
+                        @if (_isBoss)
+                        {
+                            <th>Status</th>
+                            <th class="actions"></th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
@@ -95,6 +121,8 @@
                             <td>
                                 <span class="role @(p.IsBoss ? "boss" : "")">@(p.IsBoss ? "Supervisor" : "Coworker")</span>
                             </td>
+                            @if (_isBoss)
+                            {
                             <td>
                                 @if (!p.IsActive)
                                 {
@@ -130,6 +158,7 @@
                                     }
                                 </MudMenu>
                             </td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -139,6 +168,6 @@
 
     @if (_group != null)
     {
-        <MeetingLocationsCard GroupId="_group.Id" />
+        <MeetingLocationsCard GroupId="_group.Id" CanRemove="_isBoss" />
     }
 </div>

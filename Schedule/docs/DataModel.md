@@ -19,7 +19,7 @@ The supervisor role is called `Boss` in the code; the screens say "Supervisor".
 
 | Person | Account role (from `Security.cs`) | Policy | Can do |
 |---|---|---|---|
-| Coworker | `Employee` | `Staff` | See and edit **their own** hours. See their group's hours and the meetings they're invited to or created. Create meetings; change or delete only meetings they created. |
+| Coworker | `Employee` | `Staff` | See and edit **their own** hours. See their group's hours and the meetings they're invited to or created. Create meetings; change or delete only meetings they created. See who's in their group on the People page (no join code, no changes) and add saved meeting locations. |
 | Supervisor | `Boss` | `Staff` + `Boss` | Everything a coworker can do (including their own hours), plus: manage the group's people (People page), see and change every meeting, look back with Reports (Excel download), switch between their groups. |
 
 ## Accounts
@@ -110,7 +110,7 @@ A "joining" table: one row per person invited to a meeting.
 | EmployeeId | int | |
 
 ### 6. `MeetingLocation` – a saved place the group often meets
-Quick picks for the Location box. Supervisors manage the list on the People page.
+Quick picks for the Location box, on the People page: anyone in the group can add one; only supervisors can remove one.
 
 | Field | Type | Notes |
 |---|---|---|
