@@ -81,7 +81,11 @@
                 <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
             }
 
-            @if (_listView)
+            @if (!_preferenceLoaded)
+            {
+                @* Wait until we know which view they like *@
+            }
+            else if (_listView)
             {
                 <DayList WeekStart="_weekStart"
                          Items="_items"

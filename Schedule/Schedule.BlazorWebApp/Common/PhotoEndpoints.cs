@@ -16,10 +16,11 @@ public static class PhotoEndpoints
         app.MapGet("/photos/{employeeId:int}", async (
             int employeeId,
             HttpContext http,
-            IApplicationDbContext db,
+            IApplicationDbContextFactory dbFactory,
             UserManager<AppUser> users) =>
         {
             string viewerId = ClaimsHelper.UserId(http.User);
+            await using IApplicationDbContext db = dbFactory.Create();
 
             Employee? person = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == employeeId);
             bool allowed = person != null &&

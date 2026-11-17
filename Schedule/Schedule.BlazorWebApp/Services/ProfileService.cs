@@ -40,7 +40,8 @@ public class ProfileService(
 
     public async Task<MyProfile?> GetAsync()
     {
-        AppUser? user = await CurrentUserAsync();
+        // Remembered for the tab by GroupContext (loaded once, so the header and page don't both hit the database)
+        AppUser? user = await groups.GetUserAsync();
         if (user == null)
         {
             return null;
@@ -98,6 +99,7 @@ public class ProfileService(
         }
 
         await employees.RenameAsync(user.Id, name);
+        groups.Reload();
         Changed?.Invoke();
         return Result.Ok();
     }
@@ -118,6 +120,7 @@ public class ProfileService(
         }
 
         await employees.UpdateLookAsync(user.Id, color, profile.PhotoVersion);
+        groups.Reload();
         Changed?.Invoke();
         return Result.Ok();
     }
@@ -141,6 +144,7 @@ public class ProfileService(
         user.Photo = jpeg;
         await users.UpdateAsync(user);
         await employees.UpdateLookAsync(user.Id, profile.Color, Guid.NewGuid().ToString("N")[..12]);
+        groups.Reload();
         Changed?.Invoke();
         return Result.Ok();
     }
@@ -157,6 +161,7 @@ public class ProfileService(
         user.Photo = null;
         await users.UpdateAsync(user);
         await employees.UpdateLookAsync(user.Id, profile.Color, null);
+        groups.Reload();
         Changed?.Invoke();
         return Result.Ok();
     }

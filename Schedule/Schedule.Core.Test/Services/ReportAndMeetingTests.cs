@@ -23,9 +23,9 @@ namespace Schedule.Core.Test.Services
 
         public ReportAndMeetingTests()
         {
-            var employees = new EmployeeService(_test.Db);
-            _schedule = new ScheduleService(_test.Db);
-            _meetings = new MeetingService(_test.Db);
+            var employees = new EmployeeService(_test.Factory);
+            _schedule = new ScheduleService(_test.Factory);
+            _meetings = new MeetingService(_test.Factory);
             _reports = new ReportService(employees, _schedule, _meetings);
         }
 

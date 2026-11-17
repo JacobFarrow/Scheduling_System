@@ -27,11 +27,11 @@ namespace Schedule.Core.Services
     /// </summary>
     public class MeetingService
     {
-        private readonly IApplicationDbContext _db;
+        private readonly IApplicationDbContextFactory _dbFactory;
 
-        public MeetingService(IApplicationDbContext db)
+        public MeetingService(IApplicationDbContextFactory dbFactory)
         {
-            _db = db;
+            _dbFactory = dbFactory;
         }
 
         /// <summary>
@@ -50,9 +50,10 @@ namespace Schedule.Core.Services
         /// A group's meetings between <paramref name="from"/> and <paramref name="to"/> (both included), with attendees.
         /// Pass <paramref name="attendeeId"/> to only get meetings that person was invited to.
         /// </summary>
-        public Task<List<Meeting>> GetRangeAsync(int groupId, DateOnly from, DateOnly to, int? attendeeId, string orCreatedBy = null)
+        public async Task<List<Meeting>> GetRangeAsync(int groupId, DateOnly from, DateOnly to, int? attendeeId, string orCreatedBy = null)
         {
-            IQueryable<Meeting> query = _db.Meetings
+            await using IApplicationDbContext db = _dbFactory.Create();
+            IQueryable<Meeting> query = db.Meetings
                 .Include(m => m.Attendees).ThenInclude(a => a.Employee)
                 .Where(m => m.GroupId == groupId && m.Date >= from && m.Date <= to);
 
@@ -61,7 +62,7 @@ namespace Schedule.Core.Services
                 query = query.Where(m => m.Attendees.Any(a => a.EmployeeId == attendeeId) || (orCreatedBy != null && m.CreatedById == orCreatedBy));
             }
 
-            return query.OrderBy(m => m.Date).ThenBy(m => m.StartTime).ToListAsync();
+            return await query.OrderBy(m => m.Date).ThenBy(m => m.StartTime).ToListAsync();
         }
 
         public async Task<Result> CreateAsync(int groupId, MeetingInput input)
@@ -72,7 +73,8 @@ namespace Schedule.Core.Services
                 return check;
             }
 
-            HashSet<int> invited = await InGroupAsync(groupId, input.AttendeeIds);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            HashSet<int> invited = await InGroupAsync(db, groupId, input.AttendeeIds);
             if (invited.Count == 0)
             {
                 return Result.Fail("Invite at least one person.");
@@ -82,8 +84,8 @@ namespace Schedule.Core.Services
             Apply(meeting, input);
             meeting.Attendees = invited.Select(id => new MeetingAttendee { EmployeeId = id }).ToList();
 
-            _db.Meetings.Add(meeting);
-            await _db.SaveChangesAsync();
+            db.Meetings.Add(meeting);
+            await db.SaveChangesAsync();
             return Result.Ok();
         }
 
@@ -99,7 +101,8 @@ namespace Schedule.Core.Services
                 return check;
             }
 
-            Meeting meeting = await _db.Meetings
+            await using IApplicationDbContext db = _dbFactory.Create();
+            Meeting meeting = await db.Meetings
                 .Include(m => m.Attendees)
                 .FirstOrDefaultAsync(m => m.Id == meetingId && m.GroupId == groupId);
             if (meeting == null)
@@ -111,7 +114,7 @@ namespace Schedule.Core.Services
                 return Result.Fail(NotYours);
             }
 
-            HashSet<int> wanted = await InGroupAsync(groupId, input.AttendeeIds);
+            HashSet<int> wanted = await InGroupAsync(db, groupId, input.AttendeeIds);
             if (wanted.Count == 0)
             {
                 return Result.Fail("Invite at least one person.");
@@ -126,14 +129,15 @@ namespace Schedule.Core.Services
                 meeting.Attendees.Add(new MeetingAttendee { EmployeeId = id });
             }
 
-            await _db.SaveChangesAsync();
+            await db.SaveChangesAsync();
             return Result.Ok();
         }
 
         /// <summary>Deletes a meeting (with the same <paramref name="onlyIfCreatedBy"/> rule as <see cref="UpdateAsync"/>).</summary>
         public async Task<Result> DeleteAsync(int groupId, int meetingId, string onlyIfCreatedBy = null)
         {
-            Meeting meeting = await _db.Meetings.FirstOrDefaultAsync(m => m.Id == meetingId && m.GroupId == groupId);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            Meeting meeting = await db.Meetings.FirstOrDefaultAsync(m => m.Id == meetingId && m.GroupId == groupId);
             if (meeting == null)
             {
                 return Result.Fail("That meeting could not be found.");
@@ -143,8 +147,8 @@ namespace Schedule.Core.Services
                 return Result.Fail(NotYours);
             }
 
-            _db.Meetings.Remove(meeting);
-            await _db.SaveChangesAsync();
+            db.Meetings.Remove(meeting);
+            await db.SaveChangesAsync();
             return Result.Ok();
         }
 
@@ -153,10 +157,10 @@ namespace Schedule.Core.Services
         private const string NotYours = "Only the person who created this meeting, or a supervisor, can change it.";
 
         /// <summary>Only people who are actually in this group can be invited.</summary>
-        private async Task<HashSet<int>> InGroupAsync(int groupId, IEnumerable<int> employeeIds)
+        private static async Task<HashSet<int>> InGroupAsync(IApplicationDbContext db, int groupId, IEnumerable<int> employeeIds)
         {
             var ids = employeeIds.Distinct().ToList();
-            List<int> members = await _db.Employees
+            List<int> members = await db.Employees
                 .Where(e => e.GroupId == groupId && ids.Contains(e.Id))
                 .Select(e => e.Id)
                 .ToListAsync();

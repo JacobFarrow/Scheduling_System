@@ -21,7 +21,7 @@ public class DevDataSeeder(
     AccountService accounts,
     GroupService groups,
     EmployeeService employees,
-    IApplicationDbContext db,
+    IApplicationDbContextFactory dbFactory,
     IClock clock,
     IConfiguration config,
     ILogger<DevDataSeeder> logger)
@@ -70,6 +70,7 @@ public class DevDataSeeder(
         Employee jamie = await employees.CreateAsync(library.Id, jamieUser.Id, jamieUser.DisplayName, isBoss: false);
         Employee morgan = await employees.CreateAsync(library.Id, morganUser.Id, morganUser.DisplayName, isBoss: false);
 
+        await using IApplicationDbContext db = dbFactory.Create();
         DateOnly thisWeek = ScheduleService.WeekStartOf(DateOnly.FromDateTime(clock.Today));
         DateOnly Day(int week, DayOfWeek day) => thisWeek.AddDays(7 * week + ((int)day + 6) % 7);
 

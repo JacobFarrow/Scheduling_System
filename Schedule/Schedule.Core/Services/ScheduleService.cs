@@ -45,11 +45,11 @@ namespace Schedule.Core.Services
     /// </summary>
     public class ScheduleService
     {
-        private readonly IApplicationDbContext _db;
+        private readonly IApplicationDbContextFactory _dbFactory;
 
-        public ScheduleService(IApplicationDbContext db)
+        public ScheduleService(IApplicationDbContextFactory dbFactory)
         {
-            _db = db;
+            _dbFactory = dbFactory;
         }
 
         /// <summary>The Monday of the week that <paramref name="date"/> is in.</summary>
@@ -59,32 +59,39 @@ namespace Schedule.Core.Services
         /// All the shifts an employee has in the week starting <paramref name="weekStart"/>,
         /// including any recurring shifts that land in that week.
         /// </summary>
-        public Task<List<ShiftOccurrence>> GetWeekAsync(int employeeId, DateOnly weekStart) =>
-            GetOccurrencesAsync(_db.Shifts.Where(s => s.EmployeeId == employeeId),
+        public async Task<List<ShiftOccurrence>> GetWeekAsync(int employeeId, DateOnly weekStart)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await GetOccurrencesAsync(db.Shifts.Where(s => s.EmployeeId == employeeId),
                 WeekStartOf(weekStart), WeekStartOf(weekStart).AddDays(6));
+        }
 
         /// <summary>
         /// Everyone's shifts in a group (active members, supervisors included) in the week starting <paramref name="weekStart"/>.
         /// </summary>
-        public Task<List<ShiftOccurrence>> GetTeamWeekAsync(int groupId, DateOnly weekStart) =>
-            GetOccurrencesAsync(
-                _db.Shifts.Where(s => s.Employee.GroupId == groupId && s.Employee.IsActive),
+        public async Task<List<ShiftOccurrence>> GetTeamWeekAsync(int groupId, DateOnly weekStart)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await GetOccurrencesAsync(
+                db.Shifts.Where(s => s.Employee.GroupId == groupId && s.Employee.IsActive),
                 WeekStartOf(weekStart), WeekStartOf(weekStart).AddDays(6));
+        }
 
         /// <summary>
         /// A group's shifts between <paramref name="from"/> and <paramref name="to"/> (both included), for looking back.
         /// Pass <paramref name="employeeId"/> for one person, or leave it empty for everyone in the group
         /// (including people who have since left).
         /// </summary>
-        public Task<List<ShiftOccurrence>> GetRangeAsync(int groupId, int? employeeId, DateOnly from, DateOnly to)
+        public async Task<List<ShiftOccurrence>> GetRangeAsync(int groupId, int? employeeId, DateOnly from, DateOnly to)
         {
-            IQueryable<Shift> source = _db.Shifts.Where(s => s.Employee.GroupId == groupId);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            IQueryable<Shift> source = db.Shifts.Where(s => s.Employee.GroupId == groupId);
             if (employeeId != null)
             {
                 source = source.Where(s => s.EmployeeId == employeeId);
             }
 
-            return GetOccurrencesAsync(source, from, to);
+            return await GetOccurrencesAsync(source, from, to);
         }
 
         /// <summary>
@@ -126,7 +133,7 @@ namespace Schedule.Core.Services
         /// Turns stored shifts into the actual dated blocks between <paramref name="from"/> and <paramref name="to"/>:
         /// one-offs as they are, and a copy of each recurring shift for every week it lands in.
         /// </summary>
-        private async Task<List<ShiftOccurrence>> GetOccurrencesAsync(IQueryable<Shift> source, DateOnly from, DateOnly to)
+        private static async Task<List<ShiftOccurrence>> GetOccurrencesAsync(IQueryable<Shift> source, DateOnly from, DateOnly to)
         {
             List<Shift> shifts = await source
                 .Include(s => s.Skips)
@@ -174,7 +181,8 @@ namespace Schedule.Core.Services
                 return check;
             }
 
-            _db.Shifts.Add(new Shift
+            await using IApplicationDbContext db = _dbFactory.Create();
+            db.Shifts.Add(new Shift
             {
                 EmployeeId = employeeId,
                 Date = date,
@@ -182,7 +190,7 @@ namespace Schedule.Core.Services
                 EndTime = end,
                 IsRecurring = isRecurring
             });
-            await _db.SaveChangesAsync();
+            await db.SaveChangesAsync();
 
             return Result.Ok();
         }
@@ -201,6 +209,7 @@ namespace Schedule.Core.Services
             List<ShiftOccurrence> previous = await GetWeekAsync(employeeId, previousStart);
             List<ShiftOccurrence> target = await GetWeekAsync(employeeId, weekStart);
 
+            await using IApplicationDbContext db = _dbFactory.Create();
             int copied = 0, skipped = 0;
             foreach (ShiftOccurrence old in previous.Where(o => !o.IsRecurring))
             {
@@ -212,7 +221,7 @@ namespace Schedule.Core.Services
                     continue;
                 }
 
-                _db.Shifts.Add(new Shift
+                db.Shifts.Add(new Shift
                 {
                     EmployeeId = employeeId,
                     Date = date,
@@ -226,7 +235,7 @@ namespace Schedule.Core.Services
 
             if (copied > 0)
             {
-                await _db.SaveChangesAsync();
+                await db.SaveChangesAsync();
             }
 
             return (copied, skipped);
@@ -241,7 +250,8 @@ namespace Schedule.Core.Services
             DateOnly newDate, TimeOnly newStart, TimeOnly newEnd, bool isRecurring,
             ChangeScope scope = ChangeScope.ThisWeekOnly)
         {
-            Shift shift = await FindAsync(employeeId, shiftId);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            Shift shift = await FindAsync(db, employeeId, shiftId);
             if (shift == null)
             {
                 return Result.Fail("That shift could not be found.");
@@ -272,7 +282,7 @@ namespace Schedule.Core.Services
             {
                 // Stop repeating: keep earlier weeks, make this week a one-off, drop future weeks
                 shift.RepeatUntil = originalDate.AddDays(-1);
-                _db.Shifts.Add(new Shift
+                db.Shifts.Add(new Shift
                 {
                     EmployeeId = employeeId, Date = newDate, StartTime = newStart, EndTime = newEnd
                 });
@@ -281,7 +291,7 @@ namespace Schedule.Core.Services
             {
                 // Hide the recurring shift this week and put a one-off in its place
                 shift.Skips.Add(new ShiftSkip { Date = originalDate });
-                _db.Shifts.Add(new Shift
+                db.Shifts.Add(new Shift
                 {
                     EmployeeId = employeeId, Date = newDate, StartTime = newStart, EndTime = newEnd
                 });
@@ -289,7 +299,7 @@ namespace Schedule.Core.Services
             else
             {
                 // End the old series last week, and start a new series from this week with the new times
-                _db.Shifts.Add(new Shift
+                db.Shifts.Add(new Shift
                 {
                     EmployeeId = employeeId, Date = newDate, StartTime = newStart, EndTime = newEnd,
                     IsRecurring = true, RepeatUntil = shift.RepeatUntil
@@ -297,7 +307,7 @@ namespace Schedule.Core.Services
                 shift.RepeatUntil = originalDate.AddDays(-1);
             }
 
-            await _db.SaveChangesAsync();
+            await db.SaveChangesAsync();
             return Result.Ok();
         }
 
@@ -308,7 +318,8 @@ namespace Schedule.Core.Services
         public async Task<Result> DeleteOccurrenceAsync(int employeeId, int shiftId, DateOnly date,
             ChangeScope scope = ChangeScope.ThisWeekOnly)
         {
-            Shift shift = await FindAsync(employeeId, shiftId);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            Shift shift = await FindAsync(db, employeeId, shiftId);
             if (shift == null)
             {
                 return Result.Fail("That shift could not be found.");
@@ -316,7 +327,7 @@ namespace Schedule.Core.Services
 
             if (!shift.IsRecurring || (scope == ChangeScope.ThisAndFollowingWeeks && date <= shift.Date))
             {
-                _db.Shifts.Remove(shift);
+                db.Shifts.Remove(shift);
             }
             else if (scope == ChangeScope.ThisWeekOnly)
             {
@@ -327,14 +338,14 @@ namespace Schedule.Core.Services
                 shift.RepeatUntil = date.AddDays(-1);
             }
 
-            await _db.SaveChangesAsync();
+            await db.SaveChangesAsync();
             return Result.Ok();
         }
 
         // ---------- helpers ----------
 
-        private Task<Shift> FindAsync(int employeeId, int shiftId) =>
-            _db.Shifts.Include(s => s.Skips).FirstOrDefaultAsync(s => s.Id == shiftId && s.EmployeeId == employeeId);
+        private static Task<Shift> FindAsync(IApplicationDbContext db, int employeeId, int shiftId) =>
+            db.Shifts.Include(s => s.Skips).FirstOrDefaultAsync(s => s.Id == shiftId && s.EmployeeId == employeeId);
 
         /// <summary>
         /// Checks the times make sense and don't overlap anything else on that day.

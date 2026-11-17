@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Schedule.Core.Entities;
+using Schedule.Core.Entities.Common;
 using Schedule.Infrastructure.Persistence;
 
 namespace Schedule.Core.Test.Common
@@ -11,11 +12,19 @@ namespace Schedule.Core.Test.Common
     /// A brand-new, empty database for one test. It's SQLite (same as the real app) but kept in memory,
     /// so it's fast and disappears when the test ends. It starts with one group, <see cref="Group"/>.
     /// </summary>
-    public sealed class TestDatabase : IDisposable
+    public sealed class TestDatabase : IDisposable, IApplicationDbContextFactory
     {
         private readonly SqliteConnection _connection;
+        private readonly DbContextOptions<ApplicationDbContext> _options;
 
+        /// <summary>
+        /// For setting up and checking test data directly. It doesn't remember what it has read, so it always sees
+        /// what the services saved.
+        /// </summary>
         public ApplicationDbContext Db { get; }
+
+        /// <summary>Give this to the services: like the real app, each job gets its own connection.</summary>
+        public IApplicationDbContextFactory Factory => this;
 
         /// <summary>The group people are added to unless a test says otherwise.</summary>
         public Group Group { get; }
@@ -26,15 +35,19 @@ namespace Schedule.Core.Test.Common
             _connection = new SqliteConnection("DataSource=:memory:");
             _connection.Open();
 
-            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            _options = new DbContextOptionsBuilder<ApplicationDbContext>()
                 .UseSqlite(_connection)
                 .Options;
 
-            Db = new ApplicationDbContext(options, new UnitTestClock(), new UnitTestCurrentUserService());
+            Db = new ApplicationDbContext(_options, new UnitTestClock(), new UnitTestCurrentUserService());
+            Db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
             Db.Database.EnsureCreated();
 
             Group = AddGroupAsync("Test group").GetAwaiter().GetResult();
         }
+
+        IApplicationDbContext IApplicationDbContextFactory.Create() =>
+            new ApplicationDbContext(_options, new UnitTestClock(), new UnitTestCurrentUserService());
 
         public async Task<Group> AddGroupAsync(string name)
         {

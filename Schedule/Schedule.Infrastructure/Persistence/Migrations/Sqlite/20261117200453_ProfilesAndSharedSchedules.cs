@@ -2,7 +2,7 @@
 
 #nullable disable
 
-namespace Schedule.Infrastructure.Persistence.Migrations
+namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
 {
     /// <inheritdoc />
     public partial class ProfilesAndSharedSchedules : Migration

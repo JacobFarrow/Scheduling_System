@@ -14,21 +14,28 @@ namespace Schedule.Core.Services
     /// </summary>
     public class GroupService
     {
-        private readonly IApplicationDbContext _db;
+        private readonly IApplicationDbContextFactory _dbFactory;
 
-        public GroupService(IApplicationDbContext db)
+        public GroupService(IApplicationDbContextFactory dbFactory)
         {
-            _db = db;
+            _dbFactory = dbFactory;
         }
 
-        public Task<Group> GetAsync(int groupId) => _db.Groups.FirstOrDefaultAsync(g => g.Id == groupId);
+        public async Task<Group> GetAsync(int groupId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await db.Groups.FirstOrDefaultAsync(g => g.Id == groupId);
+        }
 
         /// <summary>The groups an account belongs to (and is still active in), by name.</summary>
-        public Task<List<Group>> GetForUserAsync(string userId) =>
-            _db.Groups
+        public async Task<List<Group>> GetForUserAsync(string userId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await db.Groups
                 .Where(g => g.Members.Any(m => m.UserId == userId && m.IsActive))
                 .OrderBy(g => g.Name)
                 .ToListAsync();
+        }
 
         public async Task<(Result Result, Group Group)> CreateAsync(string name)
         {
@@ -38,35 +45,38 @@ namespace Schedule.Core.Services
                 return (Result.Fail("Give the group a name."), null);
             }
 
-            var group = new Group { Name = name, JoinCode = await NewUniqueCodeAsync() };
-            _db.Groups.Add(group);
-            await _db.SaveChangesAsync();
+            await using IApplicationDbContext db = _dbFactory.Create();
+            var group = new Group { Name = name, JoinCode = await NewUniqueCodeAsync(db) };
+            db.Groups.Add(group);
+            await db.SaveChangesAsync();
             return (Result.Ok(), group);
         }
 
         /// <summary>Finds a group by its join code (not fussy about capitals, spaces or the dash).</summary>
-        public Task<Group> FindByCodeAsync(string code)
+        public async Task<Group> FindByCodeAsync(string code)
         {
             string normalized = Normalize(code);
             if (normalized.Length == 0)
             {
-                return Task.FromResult<Group>(null);
+                return null;
             }
             string formatted = Format(normalized);
-            return _db.Groups.FirstOrDefaultAsync(g => g.JoinCode == formatted);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await db.Groups.FirstOrDefaultAsync(g => g.JoinCode == formatted);
         }
 
         /// <summary>Replaces a group's join code. The old one stops working straight away.</summary>
         public async Task<string> RegenerateCodeAsync(int groupId)
         {
-            Group group = await GetAsync(groupId);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            Group group = await db.Groups.FirstOrDefaultAsync(g => g.Id == groupId);
             if (group == null)
             {
                 return null;
             }
 
-            group.JoinCode = await NewUniqueCodeAsync();
-            await _db.SaveChangesAsync();
+            group.JoinCode = await NewUniqueCodeAsync(db);
+            await db.SaveChangesAsync();
             return group.JoinCode;
         }
 
@@ -78,14 +88,15 @@ namespace Schedule.Core.Services
                 return Result.Fail("Give the group a name.");
             }
 
-            Group group = await GetAsync(groupId);
+            await using IApplicationDbContext db = _dbFactory.Create();
+            Group group = await db.Groups.FirstOrDefaultAsync(g => g.Id == groupId);
             if (group == null)
             {
                 return Result.Fail("That group could not be found.");
             }
 
             group.Name = name;
-            await _db.SaveChangesAsync();
+            await db.SaveChangesAsync();
             return Result.Ok();
         }
 
@@ -95,23 +106,31 @@ namespace Schedule.Core.Services
         /// </summary>
         public async Task<List<string>> DeleteAsync(int groupId)
         {
-            await using var transaction = await _db.Database.BeginTransactionAsync();
+            await using IApplicationDbContext db = _dbFactory.Create();
 
-            List<string> userIds = await _db.Employees
-                .Where(e => e.GroupId == groupId)
-                .Select(e => e.UserId)
-                .ToListAsync();
+            // On Azure SQL the database retries after brief connection drops; the whole transaction has to be
+            // inside the retry so it's repeated as one piece (on SQLite this just runs it once)
+            var strategy = db.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync();
 
-            await _db.ShiftSkips.Where(k => k.Shift.Employee.GroupId == groupId).ExecuteDeleteAsync();
-            await _db.Shifts.Where(s => s.Employee.GroupId == groupId).ExecuteDeleteAsync();
-            await _db.MeetingAttendees.Where(a => a.Meeting.GroupId == groupId).ExecuteDeleteAsync();
-            await _db.Meetings.Where(m => m.GroupId == groupId).ExecuteDeleteAsync();
-            await _db.MeetingLocations.Where(l => l.GroupId == groupId).ExecuteDeleteAsync();
-            await _db.Employees.Where(e => e.GroupId == groupId).ExecuteDeleteAsync();
-            await _db.Groups.Where(g => g.Id == groupId).ExecuteDeleteAsync();
+                List<string> userIds = await db.Employees
+                    .Where(e => e.GroupId == groupId)
+                    .Select(e => e.UserId)
+                    .ToListAsync();
 
-            await transaction.CommitAsync();
-            return userIds;
+                await db.ShiftSkips.Where(k => k.Shift.Employee.GroupId == groupId).ExecuteDeleteAsync();
+                await db.Shifts.Where(s => s.Employee.GroupId == groupId).ExecuteDeleteAsync();
+                await db.MeetingAttendees.Where(a => a.Meeting.GroupId == groupId).ExecuteDeleteAsync();
+                await db.Meetings.Where(m => m.GroupId == groupId).ExecuteDeleteAsync();
+                await db.MeetingLocations.Where(l => l.GroupId == groupId).ExecuteDeleteAsync();
+                await db.Employees.Where(e => e.GroupId == groupId).ExecuteDeleteAsync();
+                await db.Groups.Where(g => g.Id == groupId).ExecuteDeleteAsync();
+
+                await transaction.CommitAsync();
+                return userIds;
+            });
         }
 
         // ---------- join codes ----------
@@ -119,14 +138,14 @@ namespace Schedule.Core.Services
         // No look-alike characters (0/O, 1/I/L) so codes are easy to read out and type
         private const string CodeCharacters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-        private async Task<string> NewUniqueCodeAsync()
+        private static async Task<string> NewUniqueCodeAsync(IApplicationDbContext db)
         {
             string code;
             do
             {
                 code = Format(RandomNumberGenerator.GetString(CodeCharacters, 8));
             }
-            while (await _db.Groups.AnyAsync(g => g.JoinCode == code));
+            while (await db.Groups.AnyAsync(g => g.JoinCode == code));
 
             return code;
         }

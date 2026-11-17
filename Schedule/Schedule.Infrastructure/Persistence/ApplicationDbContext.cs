@@ -31,6 +31,15 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<MeetingLocation> MeetingLocations { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
+            : this((DbContextOptions)options, clock, currentUserService)
+        {
+        }
+
+        /// <summary>
+        /// Used by <see cref="SqliteApplicationDbContext"/> and <see cref="SqlServerApplicationDbContext"/>, which each keep
+        /// their own set of migrations (the database setup steps differ between SQLite and SQL Server).
+        /// </summary>
+        protected ApplicationDbContext(DbContextOptions options, IClock clock, ICurrentUserService currentUserService)
             : base(options)
         {
             _clock = clock;
