@@ -2,7 +2,7 @@
 
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">@(IsNew ? "Add a person" : "Edit person")</MudText>
+        <MudText Typo="Typo.h6">@(IsComingBack ? $"Add {Name} back" : IsNew ? "Add a person" : "Edit person")</MudText>
     </TitleContent>
 
     <DialogContent>
@@ -33,7 +33,14 @@
                 </div>
             </div>
 
-            @if (IsNew)
+            @if (IsComingBack)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Text">
+                    They'll start with a clean slate, like a new account: a new temporary password (emailed to them),
+                    and none of their old upcoming hours or meetings. Their past hours stay in Reports.
+                </MudAlert>
+            }
+            else if (IsNew)
             {
                 <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Text">
                     We'll make a temporary password for you to give them. They'll choose their own when they first sign in.
@@ -50,7 +57,7 @@
     <DialogActions>
         <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" DropShadow="false" OnClick="Save">
-            @(IsNew ? "Add person" : "Save")
+            @(IsComingBack ? "Add back" : IsNew ? "Add person" : "Save")
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -78,6 +85,9 @@
     [Parameter] public string Name { get; set; } = "";
     [Parameter] public string Email { get; set; } = "";
     [Parameter] public bool IsBoss { get; set; }
+
+    /// <summary>Adding back someone from the archive (they start again with a clean slate).</summary>
+    [Parameter] public bool IsComingBack { get; set; }
 
     private string _name = "";
     private string _email = "";

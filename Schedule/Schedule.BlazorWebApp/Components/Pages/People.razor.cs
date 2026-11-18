@@ -34,6 +34,8 @@ public partial class People : ComponentBase
 
     private Group? _group;
     private List<PersonAccount> _people = [];
+    private List<PersonAccount> _archived = [];
+    private bool _showArchive;
     private string _currentUserId = "";
     private bool _loading = true;
     private bool _isBoss;
@@ -56,8 +58,11 @@ public partial class People : ComponentBase
     {
         _loading = true;
         List<PersonAccount> everyone = _group == null ? [] : await Accounts.GetPeopleAsync(_group.Id);
-        // Employees just see who's in the group now (not people who were removed)
-        _people = _isBoss ? everyone : everyone.Where(p => p.IsActive).ToList();
+        _people = everyone.Where(p => p.IsActive).ToList();
+        // People who were removed go in the archive (supervisors only), most recently removed first
+        _archived = _isBoss
+            ? everyone.Where(p => !p.IsActive).OrderByDescending(p => p.RemovedOn).ThenBy(p => p.Employee.Name).ToList()
+            : [];
         _loading = false;
     }
 
@@ -188,15 +193,30 @@ public partial class People : ComponentBase
 
     // ---------- people (supervisors only) ----------
 
-    private async Task AddAsync()
+    private Task AddAsync() => AddPersonAsync(new DialogParameters<PersonDialog> { { d => d.IsNew, true } });
+
+    /// <summary>
+    /// Someone in the archive comes back. It's the same as adding them as new: a clean slate, with a new temporary
+    /// password emailed to them (a supervisor still in other groups just keeps their password).
+    /// </summary>
+    private Task AddBackAsync(PersonAccount p) => AddPersonAsync(new DialogParameters<PersonDialog>
+    {
+        { d => d.IsNew, true },
+        { d => d.IsComingBack, true },
+        { d => d.Name, p.Employee.Name },
+        { d => d.Email, p.Email },
+        { d => d.IsBoss, p.IsBoss }
+    });
+
+    private async Task AddPersonAsync(DialogParameters<PersonDialog> parameters)
     {
         if (!CanManage)
         {
             return;
         }
 
-        PersonDialogResult? input = await OpenPersonDialogAsync(new DialogParameters<PersonDialog> { { d => d.IsNew, true } });
-        if (input == null)
+        PersonDialogResult? input = await OpenPersonDialogAsync(parameters);
+        if (input == null || !CanManage)
         {
             return;
         }
@@ -209,6 +229,7 @@ public partial class People : ComponentBase
         }
 
         await LoadAsync();
+        StateHasChanged(); // show the updated list behind the pop-up
 
         // Email them the site's address (and, for a new account, their temporary password)
         string siteUrl = Navigation.BaseUri;
@@ -221,7 +242,8 @@ public partial class People : ComponentBase
         else
         {
             bool emailed = await Emails.SendNewAccountAsync(input.Name, input.Email, _group.Name, added.TempPassword!, siteUrl);
-            await ShowPasswordAsync("Account created", input.Name, input.Email, added.TempPassword!, emailed);
+            await ShowPasswordAsync(added.CameBack ? $"{input.Name} added back" : "Account created",
+                input.Name, input.Email, added.TempPassword!, emailed);
         }
     }
 
@@ -266,30 +288,27 @@ public partial class People : ComponentBase
         await ShowPasswordAsync("Password reset", p.Employee.Name, p.Email, tempPassword!);
     }
 
-    private async Task SetActiveAsync(PersonAccount p, bool active)
+    private async Task RemoveAsync(PersonAccount p)
     {
         if (!CanManage)
         {
             return;
         }
 
-        if (!active)
+        string detail = p.IsBoss
+            ? "They'll no longer see this group. If it's their only group, they won't be able to sign in."
+            : "They won't be able to sign in and will be taken off the team calendar. Their past hours stay in Reports.";
+        bool? confirmed = await DialogService.ShowMessageBoxAsync(
+            $"Remove {p.Employee.Name} from {_group.Name}?",
+            detail + " They'll move to the archive at the bottom of this page, where you can add them back later.",
+            yesText: "Remove", cancelText: "Cancel");
+        if (confirmed != true || !CanManage)
         {
-            string detail = p.IsBoss
-                ? "They'll no longer see this group. If it's their only group, they won't be able to sign in."
-                : "They won't be able to sign in and will be taken off the team calendar. Their past hours stay in Reports.";
-            bool? confirmed = await DialogService.ShowMessageBoxAsync(
-                $"Remove {p.Employee.Name} from {_group.Name}?",
-                detail + " You can add them back later.",
-                yesText: "Remove", cancelText: "Cancel");
-            if (confirmed != true)
-            {
-                return;
-            }
+            return;
         }
 
-        Result result = await Accounts.SetActiveAsync(_group.Id, p.UserId, active, _currentUserId);
-        Snackbar.Add(result.Success ? (active ? $"{p.Employee.Name} added back" : $"{p.Employee.Name} removed") : result.Error,
+        Result result = await Accounts.SetActiveAsync(_group.Id, p.UserId, false, _currentUserId);
+        Snackbar.Add(result.Success ? $"{p.Employee.Name} removed and moved to the archive" : result.Error,
             result.Success ? Severity.Success : Severity.Error);
         await LoadAsync();
     }

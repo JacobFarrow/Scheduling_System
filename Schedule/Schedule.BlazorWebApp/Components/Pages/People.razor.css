@@ -206,6 +206,58 @@ tr.inactive .avatar {
     gap: 6px;
 }
 
+
+/* ---------- archive: people who have been removed ---------- */
+.people-page ::deep .card.archive {
+    margin-top: 16px;
+}
+
+.archive-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 14px 16px;
+    border: none;
+    background: none;
+    color: #475569;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.archive-head:hover {
+    background: #fafcff;
+}
+
+.archive-title {
+    font-weight: 700;
+    color: #334155;
+}
+
+.archive-count {
+    padding: 0 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.archive-hint {
+    flex: 1;
+    font-size: 0.8rem;
+    color: #94a3b8;
+}
+
+.archive table {
+    border-top: 1px solid #e2e8f0;
+}
+
+.actions.add-back {
+    width: auto;
+}
+
 /* ---------- phones: each person is a card instead of a wide table row ---------- */
 @media (max-width: 700px) {
     .people-page ::deep .group-card {
@@ -261,5 +313,33 @@ tr.inactive .avatar {
 
     table.people td.actions {
         grid-area: actions;
+    }
+}
+
+@media (max-width: 700px) {
+    .archive-hint {
+        display: none;
+    }
+
+    .archive-head {
+        justify-content: flex-start;
+    }
+
+    .archive-head .archive-count {
+        margin-right: auto;
+    }
+
+    /* The "Add back" button is wider than the ⋮ menu, so it gets its own line under the badges */
+    .archive table.people tr {
+        grid-template-areas:
+            "who who who who"
+            "email email email email"
+            "role status . ."
+            "actions actions actions actions";
+    }
+
+    .archive table.people td.add-back {
+        justify-self: start;
+        padding: 8px 0 2px 40px;
     }
 }

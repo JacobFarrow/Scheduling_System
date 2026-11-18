@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Schedule.Core.Entities.Common;
 
@@ -26,6 +27,9 @@ namespace Schedule.Core.Entities
         /// False when someone has left the group, instead of deleting them and losing history.
         /// </summary>
         public bool IsActive { get; set; } = true;
+
+        /// <summary>When they were removed from the group (shown in the People page's archive). Empty while they're in it.</summary>
+        public DateTimeOffset? RemovedOn { get; set; }
 
         /// <summary>
         /// Supervisors also manage people, see every meeting and view reports. Everyone (supervisors included)
