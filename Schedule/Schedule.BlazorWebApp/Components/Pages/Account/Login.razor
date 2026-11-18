@@ -16,6 +16,13 @@
     Sign in with the email and password for your account.
 </MudText>
 
+@if (PasswordReset && _error == null)
+{
+    <MudAlert Severity="Severity.Success" Variant="Variant.Text" Dense="true" Class="mb-4">
+        Your password has been changed. Sign in with your new one.
+    </MudAlert>
+}
+
 @if (_error != null)
 {
     <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="mb-4">@_error</MudAlert>
@@ -32,6 +39,8 @@
                       Adornment="Adornment.End"
                       AdornmentIcon="@(_showPassword ? Icons.Material.Rounded.VisibilityOff : Icons.Material.Rounded.Visibility)"
                       AdornmentAriaLabel="Show password" OnAdornmentClick="() => _showPassword = !_showPassword" />
+
+        <div class="auth-forgot"><a href="account/forgot-password">Forgot password?</a></div>
 
         <MudCheckBox @bind-Value="_input.RememberMe" Label="Keep me signed in on this device" Dense="true" Color="Color.Primary" />
 
@@ -60,7 +69,7 @@
     </div>
     <div>
         <MudIcon Icon="@Icons.Material.Rounded.LockReset" Size="Size.Small" />
-        <span><b>Forgot your password?</b> Ask a supervisor to reset it.</span>
+        <span><b>Forgot your password?</b> Press <b>Forgot password?</b> above and we'll email you a link. A supervisor can also reset it for you.</span>
     </div>
 </div>
 
@@ -79,6 +88,9 @@
     }
 
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    /// <summary>Just chose a new password from a "Forgot password?" email.</summary>
+    [SupplyParameterFromQuery(Name = "reset")] private bool PasswordReset { get; set; }
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 

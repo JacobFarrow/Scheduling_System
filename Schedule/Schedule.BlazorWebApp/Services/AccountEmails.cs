@@ -73,6 +73,36 @@ public class AccountEmails(IEmailSender sender, Settings settings)
         return sender.SendAsync(email, name, subject, html, text);
     }
 
+    /// <summary>Someone pressed "Forgot password?": a link to choose a new one (it works once, for 2 hours).</summary>
+    public Task<bool> SendPasswordResetAsync(string name, string email, string resetUrl)
+    {
+        string subject = $"Reset your {settings.AppTitle} password";
+
+        string html = Layout(
+            $"""
+            <p>Hi {E(FirstName(name))},</p>
+            <p>Someone asked to reset the password for your {E(settings.AppTitle)} account (<b>{E(email)}</b>).
+               Press the button to choose a new one. The link works once, for the next 2 hours.</p>
+            <p style="margin:24px 0"><a href="{E(resetUrl)}" style="background:#006eb6;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Choose a new password</a></p>
+            <p style="font-size:13px;color:#64748b">If the button doesn't work, copy this address into your browser:<br><a href="{E(resetUrl)}">{E(resetUrl)}</a></p>
+            <p>If you didn't ask for this, you can ignore this email. Your password won't change.</p>
+            """);
+
+        string text =
+            $"""
+            Hi {FirstName(name)},
+
+            Someone asked to reset the password for your {settings.AppTitle} account ({email}).
+            Open this link to choose a new one. It works once, for the next 2 hours:
+
+            {resetUrl}
+
+            If you didn't ask for this, you can ignore this email. Your password won't change.
+            """;
+
+        return sender.SendAsync(email, name, subject, html, text);
+    }
+
     // ---------- helpers ----------
 
     private static string SignInUrl(string siteUrl) => siteUrl.TrimEnd('/') + "/account/login";

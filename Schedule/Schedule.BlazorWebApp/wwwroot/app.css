@@ -191,6 +191,33 @@ h1:focus {
     margin: 0 0 22px !important;
     line-height: 1.5 !important;
 }
+
+/* "Forgot password?" under the password box */
+.auth-forgot {
+    display: flex;
+    justify-content: flex-end;
+    margin: -8px 0 -4px;
+}
+
+.auth-forgot a,
+.auth-back {
+    color: var(--app-primary);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.auth-forgot a:hover,
+.auth-back:hover {
+    text-decoration: underline;
+}
+
+.auth-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 18px;
+}
 .auth-divider {
     display: flex;
     align-items: center;
