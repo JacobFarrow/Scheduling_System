@@ -204,9 +204,11 @@
         _busy = true;
         try
         {
-            // Read the original first so the person can choose the part of the photo to keep.
+            // The browser shrinks big phone photos first (still plenty of detail to crop from), then the person
+            // chooses the part to keep
+            IBrowserFile resized = await file.RequestImageFileAsync("image/jpeg", 1600, 1600);
             using var memory = new MemoryStream();
-            await using (Stream stream = file.OpenReadStream(12 * 1024 * 1024))
+            await using (Stream stream = resized.OpenReadStream(5 * 1024 * 1024))
             {
                 await stream.CopyToAsync(memory);
             }
