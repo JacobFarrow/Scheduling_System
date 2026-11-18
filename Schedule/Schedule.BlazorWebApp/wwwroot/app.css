@@ -315,3 +315,105 @@ h1:focus {
         grid-template-columns: 1fr;
     }
 }
+
+/* ================================================================
+   Phones (up to 700px wide): more like a phone app, less scrolling.
+   Nothing here changes how the site looks on a computer.
+   ================================================================ */
+@media (max-width: 700px) {
+    /* Page headings: smaller, and the long description is left out (the screen says what to do) */
+    .page-head {
+        margin: 2px 0 12px !important;
+        gap: 8px !important;
+        align-items: center !important;
+    }
+
+    .page-head .page-title {
+        font-size: 1.55rem !important;
+        line-height: 1.2 !important;
+        margin-bottom: 0 !important;
+    }
+
+    .page-head .page-title + .mud-typography {
+        display: none;
+    }
+
+    /* Calendar / Roster / List switch: a compact segmented control */
+    .page-head .mud-toggle-group .mud-toggle-item {
+        min-height: 32px;
+        padding: 2px 10px;
+        font-size: 0.78rem;
+    }
+
+    /* Text boxes at 16px so iPhones don't zoom in when you tap them */
+    .mud-input > input,
+    .mud-input > textarea,
+    .mud-input-slot {
+        font-size: 16px !important;
+    }
+
+    /* Pop-ups slide up from the bottom as a sheet, full width */
+    .mud-dialog-container.mud-dialog-center {
+        align-items: flex-end;
+    }
+
+    .mud-dialog-container .mud-dialog {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        max-height: 92vh;
+        border-radius: 18px 18px 0 0 !important;
+        padding-bottom: env(safe-area-inset-bottom);
+        animation: sheet-up 0.22s ease-out;
+    }
+
+    .mud-dialog .mud-dialog-title {
+        padding: 14px 16px 8px;
+    }
+
+    .mud-dialog .mud-dialog-content {
+        padding: 4px 16px 8px;
+    }
+
+    .mud-dialog .mud-dialog-actions {
+        padding: 8px 12px 12px;
+    }
+
+    /* Big buttons at the bottom of pop-ups are easier to tap */
+    .mud-dialog .mud-dialog-actions .mud-button-root {
+        min-height: 42px;
+    }
+
+    /* Pop-up messages sit above the bottom tabs */
+    .mud-snackbar-location-bottom-center,
+    .mud-snackbar-location-bottom-left,
+    .mud-snackbar-location-bottom-right {
+        bottom: calc(76px + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+@keyframes sheet-up {
+    from { transform: translateY(40px); opacity: 0.6; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+/* The round "+" button for the main action on a phone (hidden on computers) */
+.phone-fab {
+    display: none !important;
+}
+
+@media (max-width: 700px) {
+    .phone-fab {
+        display: inline-flex !important;
+        position: fixed !important;
+        right: 16px;
+        bottom: calc(80px + env(safe-area-inset-bottom));
+        z-index: 1050;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25) !important;
+    }
+
+    /* The normal button the round one replaces */
+    .desktop-only {
+        display: none !important;
+    }
+}

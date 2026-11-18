@@ -1,0 +1,59 @@
+.bottom-nav {
+    display: none;
+}
+
+@media (max-width: 700px) {
+    .bottom-nav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1100;
+        display: flex;
+        justify-content: space-around;
+        /* Room for the phone's home bar on iPhones */
+        padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: saturate(180%) blur(10px);
+        border-top: 1px solid var(--app-line);
+    }
+
+    .bottom-nav ::deep .tab {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        min-width: 0;
+        padding: 6px 2px 4px;
+        border-radius: 12px;
+        color: var(--app-muted);
+        font-size: 0.68rem;
+        font-weight: 600;
+        text-decoration: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .bottom-nav ::deep .tab span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
+
+    .bottom-nav ::deep .tab .mud-icon-root {
+        font-size: 1.45rem;
+    }
+
+    .bottom-nav ::deep .tab.active {
+        color: var(--app-primary);
+    }
+
+    /* A soft pill behind the selected tab's icon, like phone apps */
+    .bottom-nav ::deep .tab.active .mud-icon-root {
+        background: var(--app-primary-soft);
+        border-radius: 999px;
+        padding: 2px 14px;
+        box-sizing: content-box;
+    }
+}

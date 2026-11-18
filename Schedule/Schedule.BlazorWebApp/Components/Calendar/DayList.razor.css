@@ -72,9 +72,19 @@
     color: #006eb6;
 }
 
-.dl-empty {
-    margin-left: 52px;
-    font-size: 0.85rem;
+/* Days with nothing on: one short line */
+.dl-day.empty {
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.dl-day.empty .dl-head {
+    margin-bottom: 0;
+}
+
+.dl-none {
+    display: block;
+    font-size: 0.8rem;
     color: #94a3b8;
     font-style: italic;
 }
@@ -168,4 +178,15 @@
 
 .dl-item ::deep .dl-chevron {
     color: #94a3b8;
+}
+
+@media (max-width: 700px) {
+    .dl-day {
+        padding: 10px 12px 12px;
+    }
+
+    .dl-day.empty {
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
 }

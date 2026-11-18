@@ -64,13 +64,13 @@
                     <MudTooltip Text="Copy last week's hours into this week (repeating hours already show)">
                         <MudButton Variant="Variant.Outlined" Color="Color.Primary"
                                    StartIcon="@Icons.Material.Rounded.ContentCopy" OnClick="CopyLastWeekAsync"
-                                   Disabled="@(_employee == null || _copying)">
+                                   Disabled="@(_employee == null || _copying)" Class="copy-btn">
                             Copy last week
                         </MudButton>
                     </MudTooltip>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
                                StartIcon="@Icons.Material.Rounded.Add" OnClick="AddFromButton"
-                               Disabled="@(_employee == null)">
+                               Disabled="@(_employee == null)" Class="desktop-only">
                         Add hours
                     </MudButton>
                 </div>
@@ -105,5 +105,9 @@
                               OnItemClick="EditAsync" />
             }
         </MudPaper>
+
+        @* Phones: a round "+" in the corner instead of the Add hours button *@
+        <MudFab Class="phone-fab" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
+                OnClick="AddFromButton" Disabled="@(_employee == null)" aria-label="Add hours" />
     }
 </div>

@@ -109,7 +109,7 @@
                     @foreach (PersonAccount p in _people)
                     {
                         <tr class="@(p.IsActive ? "" : "inactive")">
-                            <td>
+                            <td class="who">
                                 <span class="avatar" style="background:@PersonStyle.ColorFor(p.Employee)">@PersonStyle.Avatar(p.Employee)</span>
                                 <span class="name">@p.Employee.Name</span>
                                 @if (p.UserId == _currentUserId)
@@ -118,12 +118,12 @@
                                 }
                             </td>
                             <td class="email">@p.Email</td>
-                            <td>
+                            <td class="role-cell">
                                 <span class="role @(p.IsBoss ? "boss" : "")">@(p.IsBoss ? "Supervisor" : "Employee")</span>
                             </td>
                             @if (_isBoss)
                             {
-                            <td>
+                            <td class="status-cell">
                                 @if (!p.IsActive)
                                 {
                                     <span class="status off">Removed</span>

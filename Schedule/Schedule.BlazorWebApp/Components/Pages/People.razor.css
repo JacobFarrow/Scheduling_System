@@ -205,3 +205,61 @@ tr.inactive .avatar {
     display: flex;
     gap: 6px;
 }
+
+/* ---------- phones: each person is a card instead of a wide table row ---------- */
+@media (max-width: 700px) {
+    .people-page ::deep .group-card {
+        padding: 14px;
+    }
+
+    .table-scroll {
+        overflow-x: visible;
+    }
+
+    table.people thead {
+        display: none;
+    }
+
+    table.people tr {
+        display: grid;
+        grid-template-columns: auto auto 1fr auto;
+        grid-template-areas:
+            "who who who actions"
+            "email email email actions"
+            "role status . actions";
+        align-items: center;
+        column-gap: 8px;
+        padding: 10px 12px;
+        border-bottom: 1px solid #eef2f6;
+    }
+
+    table.people td {
+        padding: 0;
+        border: none;
+    }
+
+    table.people td.who {
+        grid-area: who;
+    }
+
+    table.people td.email {
+        grid-area: email;
+        padding-left: 40px;
+        font-size: 0.8rem;
+    }
+
+    /* Role and status badges side by side on the last line */
+    table.people td.role-cell {
+        grid-area: role;
+        padding: 4px 6px 0 40px;
+    }
+
+    table.people td.status-cell {
+        grid-area: status;
+        padding-top: 4px;
+    }
+
+    table.people td.actions {
+        grid-area: actions;
+    }
+}

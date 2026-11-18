@@ -11,7 +11,7 @@
         double hours = dayItems.Where(it => it.Kind != CalendarItemKind.Meeting).Sum(it => it.Hours);
         bool isToday = day == Today;
 
-        <section class="dl-day @(isToday ? "today" : "")">
+        <section class="dl-day @(isToday ? "today" : "") @(dayItems.Count == 0 ? "empty" : "")">
             <div class="dl-head">
                 <div class="dl-date">
                     <span class="dl-dow">@day.ToString("ddd")</span>
@@ -22,6 +22,11 @@
                     @if (isToday)
                     {
                         <span class="dl-today">Today</span>
+                    }
+                    @if (dayItems.Count == 0)
+                    {
+                        @* Empty days stay on one short line *@
+                        <span class="dl-none">@EmptyText</span>
                     }
                 </div>
                 @if (ShowDayTotals && hours > 0)
@@ -36,11 +41,7 @@
                 }
             </div>
 
-            @if (dayItems.Count == 0)
-            {
-                <div class="dl-empty">@EmptyText</div>
-            }
-            else
+            @if (dayItems.Count > 0)
             {
                 <div class="dl-items">
                     @foreach (CalendarItem item in dayItems)

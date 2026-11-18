@@ -102,7 +102,7 @@
 }
 
 .slot:hover,
-.slot:focus-visible {
+.slot:focus {
     background: rgba(15, 23, 42, 0.04);
 }
 
@@ -163,7 +163,7 @@
 }
 
 .slot:hover .tip,
-.slot:focus-visible .tip {
+.slot:focus .tip {
     display: block;
 }
 

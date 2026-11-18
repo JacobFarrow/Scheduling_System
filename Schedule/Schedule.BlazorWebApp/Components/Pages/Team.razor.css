@@ -275,3 +275,45 @@
     color: #94a3b8;
     padding: 32px !important;
 }
+
+/* ---------- phones: compact toolbar, people in one swipeable row ---------- */
+@media (max-width: 700px) {
+    .team ::deep .team-card {
+        margin-bottom: 12px;
+    }
+
+    .toolbar {
+        gap: 6px;
+        padding: 8px 10px;
+    }
+
+    .nav ::deep .week-label {
+        margin-left: 4px;
+        font-size: 0.95rem;
+    }
+
+    /* Swipe sideways through people instead of wrapping onto several rows */
+    .people {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 8px 10px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .people::-webkit-scrollbar {
+        display: none;
+    }
+
+    .person,
+    .meeting-key {
+        flex-shrink: 0;
+    }
+}
+
+/* Phones: room at the bottom so the round + button never covers the last day */
+@media (max-width: 700px) {
+    .team {
+        padding-bottom: 64px;
+    }
+}
