@@ -35,8 +35,11 @@ using (IServiceScope scope = app.Services.CreateScope())
         await db.Database.EnsureDeletedAsync();
     }
 
-    await db.Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<AccountService>().EnsureRolesAsync();
+    await StartupRetry.RunAsync(async () =>
+    {
+        await db.Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<AccountService>().EnsureRolesAsync();
+    }, app.Logger);
 
     if (app.Environment.IsDevelopment())
     {

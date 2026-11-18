@@ -33,6 +33,7 @@ public static class Configurer
         services.AddScoped<AccountEmails>();
         AddEmail(services, config);
         services.AddScoped<AccountService>();
+        services.AddScoped<PasswordResetService>();
         services.AddScoped<GroupContext>();
         services.AddScoped<DevDataSeeder>();
         services.AddMemoryCache();
@@ -110,6 +111,10 @@ public static class Configurer
         // resetting their password or changing their role takes effect almost straight away
         services.Configure<SecurityStampValidatorOptions>(options =>
             options.ValidationInterval = TimeSpan.FromMinutes(1));
+
+        // "Forgot password?" links stop working after 2 hours (the default is a whole day)
+        services.Configure<DataProtectionTokenProviderOptions>(options =>
+            options.TokenLifespan = TimeSpan.FromHours(2));
 
         services.ConfigureApplicationCookie(options =>
         {
