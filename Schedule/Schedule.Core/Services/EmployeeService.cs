@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -61,6 +62,10 @@ namespace Schedule.Core.Services
                 return;
             }
 
+            if (stored.IsActive != isActive)
+            {
+                stored.RemovedOn = isActive ? null : DateTimeOffset.UtcNow;
+            }
             stored.IsBoss = isBoss;
             stored.IsActive = isActive;
             await db.SaveChangesAsync();
@@ -68,6 +73,55 @@ namespace Schedule.Core.Services
             // Keep the caller's copy in step
             employee.IsBoss = isBoss;
             employee.IsActive = isActive;
+            employee.RemovedOn = stored.RemovedOn;
+        }
+
+        /// <summary>
+        /// Puts someone (back) in a group with a clean slate: in the group again with this name and role, and none of
+        /// their old hours or meetings from <paramref name="today"/> on. Their past hours stay, so Reports still add up.
+        /// Someone who was never in the group is simply added.
+        /// </summary>
+        public async Task<Employee> ReturnAsync(int groupId, string userId, string name, bool isBoss, DateOnly today)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            Employee employee = await db.Employees.FirstOrDefaultAsync(e => e.UserId == userId && e.GroupId == groupId);
+            if (employee == null)
+            {
+                employee = new Employee { GroupId = groupId, UserId = userId, Name = name.Trim(), IsBoss = isBoss };
+                db.Employees.Add(employee);
+                await db.SaveChangesAsync();
+                return employee;
+            }
+
+            employee.Name = name.Trim();
+            employee.IsBoss = isBoss;
+            employee.IsActive = true;
+            employee.RemovedOn = null;
+
+            // Old hours from today on: one-off blocks go, weekly ones stop yesterday
+            List<Shift> upcoming = await db.Shifts
+                .Where(s => s.EmployeeId == employee.Id &&
+                            (s.Date >= today || (s.IsRecurring && (s.RepeatUntil == null || s.RepeatUntil >= today))))
+                .ToListAsync();
+            foreach (Shift shift in upcoming)
+            {
+                if (shift.Date >= today)
+                {
+                    db.Shifts.Remove(shift);
+                }
+                else
+                {
+                    shift.RepeatUntil = today.AddDays(-1);
+                }
+            }
+
+            // ...and they're taken off meetings from today on
+            db.MeetingAttendees.RemoveRange(await db.MeetingAttendees
+                .Where(a => a.EmployeeId == employee.Id && a.Meeting.Date >= today)
+                .ToListAsync());
+
+            await db.SaveChangesAsync();
+            return employee;
         }
 
         /// <summary>Renames someone in every group they're in.</summary>

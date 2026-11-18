@@ -16,10 +16,11 @@ public record PersonAccount(
     string Email,
     bool IsBoss,
     bool IsActive,
-    bool MustChangePassword);
+    bool MustChangePassword,
+    DateTimeOffset? RemovedOn);
 
 /// <summary>What happened when a supervisor added someone on the People page.</summary>
-public record AddPersonResult(Result Result, string? TempPassword, bool AddedExistingSupervisor);
+public record AddPersonResult(Result Result, string? TempPassword, bool AddedExistingSupervisor, bool CameBack = false);
 
 /// <summary>
 /// Everything to do with sign-in accounts and group membership: supervisor sign-up, adding people,
@@ -29,7 +30,8 @@ public class AccountService(
     UserManager<AppUser> users,
     RoleManager<IdentityRole> roles,
     EmployeeService employees,
-    GroupService groups)
+    GroupService groups,
+    IClock clock)
 {
     /// <summary>Makes sure the Boss and Employee roles exist (run at startup).</summary>
     public async Task EnsureRolesAsync()
@@ -257,7 +259,7 @@ public class AccountService(
             .Select(e =>
             {
                 AppUser user = accounts[e.UserId];
-                return new PersonAccount(e, user.Id, user.Email ?? "", e.IsBoss, e.IsActive, user.MustChangePassword);
+                return new PersonAccount(e, user.Id, user.Email ?? "", e.IsBoss, e.IsActive, user.MustChangePassword, e.RemovedOn);
             })
             .OrderBy(p => p.IsActive ? 0 : 1)
             .ThenBy(p => p.IsBoss ? 0 : 1)
@@ -286,27 +288,36 @@ public class AccountService(
         AppUser? existing = await users.FindByEmailAsync(email);
         if (existing != null)
         {
-            // Supervisors can be in several groups; employees only in one
-            bool existingIsSupervisor = await users.IsInRoleAsync(existing, Security.Roles.Boss);
-            if (!isBoss || !existingIsSupervisor)
-            {
-                return new AddPersonResult(Result.Fail("Someone already has an account with that email."), null, false);
-            }
-
-            Employee? membership = await employees.GetMembershipAsync(existing.Id, groupId);
-            if (membership is { IsActive: true })
+            List<Employee> memberships = await employees.GetMembershipsAsync(existing.Id);
+            if (memberships.Any(m => m.GroupId == groupId && m.IsActive))
             {
                 return new AddPersonResult(Result.Fail($"{existing.DisplayName} is already in this group."), null, false);
             }
-            if (membership != null)
+
+            DateOnly today = DateOnly.FromDateTime(clock.Today);
+            if (memberships.Any(m => m.IsActive))
             {
-                await employees.UpdateAsync(membership, isBoss: true, isActive: true);
+                // Their account is in use in another group. Supervisors can be in several groups (they keep their
+                // password); employees only in one.
+                bool existingIsSupervisor = await users.IsInRoleAsync(existing, Security.Roles.Boss);
+                if (!isBoss || !existingIsSupervisor)
+                {
+                    return new AddPersonResult(Result.Fail("Someone already has an account with that email."), null, false);
+                }
+
+                await employees.ReturnAsync(groupId, existing.Id, existing.DisplayName, isBoss: true, today);
+                return new AddPersonResult(Result.Ok(), null, true);
             }
-            else
+
+            // Someone who was removed and isn't in any group now: start again with a clean slate,
+            // as if their account was brand new (a new temporary password, which gets emailed again)
+            (Result reset, string? newTemp) = await StartAccountAgainAsync(existing, name, isBoss, groupId);
+            if (!reset.Success)
             {
-                await employees.CreateAsync(groupId, existing.Id, existing.DisplayName, isBoss: true);
+                return new AddPersonResult(reset, null, false);
             }
-            return new AddPersonResult(Result.Ok(), null, true);
+            await employees.ReturnAsync(groupId, existing.Id, name, isBoss, today);
+            return new AddPersonResult(Result.Ok(), newTemp, false, CameBack: true);
         }
 
         (Result result, AppUser? user, string? temp) = await CreateAccountAsync(name, email, isBoss, password: null);
@@ -374,7 +385,7 @@ public class AccountService(
 
         if (roleChanged)
         {
-            await users.RemoveFromRolesAsync(user, Security.Roles.All);
+            await users.RemoveFromRolesAsync(user, await users.GetRolesAsync(user));
             await users.AddToRoleAsync(user, isBoss ? Security.Roles.Boss : Security.Roles.Employee);
             // Their next page load picks up the new role
             await users.UpdateSecurityStampAsync(user);
@@ -444,6 +455,42 @@ public class AccountService(
         // Signs them out of open pages so the change takes effect straight away
         await users.UpdateSecurityStampAsync(user);
         return Result.Ok();
+    }
+
+    /// <summary>
+    /// Resets an account that isn't in any group any more so it's like new: new name and role, a new temporary
+    /// password (returned), and no photo, colour or saved views. Lets them sign in again.
+    /// </summary>
+    private async Task<(Result Result, string? TempPassword)> StartAccountAgainAsync(AppUser user, string name, bool isBoss, int groupId)
+    {
+        string temp = GenerateTempPassword();
+        string token = await users.GeneratePasswordResetTokenAsync(user);
+        IdentityResult reset = await users.ResetPasswordAsync(user, token, temp);
+        if (!reset.Succeeded)
+        {
+            return (Result.Fail(Describe(reset)), null);
+        }
+
+        user.DisplayName = name;
+        user.MustChangePassword = true;
+        user.CurrentGroupId = groupId;
+        user.Photo = null;
+        user.MyScheduleView = null;
+        user.TeamView = null;
+        IdentityResult updated = await users.UpdateAsync(user);
+        if (!updated.Succeeded)
+        {
+            return (Result.Fail(Describe(updated)), null);
+        }
+
+        await users.RemoveFromRolesAsync(user, await users.GetRolesAsync(user));
+        await users.AddToRoleAsync(user, isBoss ? Security.Roles.Boss : Security.Roles.Employee);
+        await employees.UpdateLookAsync(user.Id, color: null, photoVersion: null);
+
+        await users.SetLockoutEndDateAsync(user, null);
+        await users.ResetAccessFailedCountAsync(user);
+        await users.UpdateSecurityStampAsync(user);
+        return (Result.Ok(), temp);
     }
 
     // ---------- helpers ----------
