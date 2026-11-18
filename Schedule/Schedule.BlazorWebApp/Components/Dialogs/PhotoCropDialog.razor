@@ -87,8 +87,14 @@
 
     private async Task SaveAsync()
     {
-        string base64 = await JS.InvokeAsync<string>("profileCropper.crop", _canvas);
-        MudDialog.Close(DialogResult.Ok(Convert.FromBase64String(base64)));
+        // Comes back as a stream: a single message from the browser is limited to 32 KB, and a detailed photo can be bigger
+        IJSStreamReference photo = await JS.InvokeAsync<IJSStreamReference>("profileCropper.crop", _canvas);
+        using var memory = new MemoryStream();
+        await using (Stream stream = await photo.OpenReadStreamAsync(ProfileService.MaxPhotoBytes))
+        {
+            await stream.CopyToAsync(memory);
+        }
+        MudDialog.Close(DialogResult.Ok(memory.ToArray()));
     }
 
     public async ValueTask DisposeAsync()

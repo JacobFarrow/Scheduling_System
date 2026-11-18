@@ -78,10 +78,12 @@ window.profileCropper = (() => {
         draw(state);
     }
 
-    function crop(canvas) {
+    // Returns the cropped photo as JPEG bytes (Blazor reads them as a stream)
+    async function crop(canvas) {
         const state = states.get(canvas);
         draw(state);
-        return canvas.toDataURL("image/jpeg", 0.88).split(",")[1];
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.88));
+        return new Uint8Array(await blob.arrayBuffer());
     }
 
     function dispose(canvas) {
