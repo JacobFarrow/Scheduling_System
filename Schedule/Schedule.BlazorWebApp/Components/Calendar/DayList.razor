@@ -4,7 +4,7 @@
 *@
 
 <div class="dl">
-    @for (int i = 0; i < 7; i++)
+    @for (int i = 0; i < WorkWeek.Days; i++)
     {
         DateOnly day = WeekStart.AddDays(i);
         List<CalendarItem> dayItems = Items.Where(it => it.Date == day).OrderBy(it => it.Start).ThenBy(it => it.Title).ToList();

@@ -87,9 +87,9 @@ public partial class Reports : ComponentBase
 
         (_from, _to) = _preset switch
         {
-            RangePreset.ThisWeek => (thisWeek, thisWeek.AddDays(6)),
-            RangePreset.LastWeek => (thisWeek.AddDays(-7), thisWeek.AddDays(-1)),
-            RangePreset.Last4Weeks => (thisWeek.AddDays(-21), thisWeek.AddDays(6)),
+            RangePreset.ThisWeek => (thisWeek, WorkWeek.LastDay(thisWeek)),
+            RangePreset.LastWeek => (thisWeek.AddDays(-7), WorkWeek.LastDay(thisWeek.AddDays(-7))),
+            RangePreset.Last4Weeks => (thisWeek.AddDays(-21), WorkWeek.LastDay(thisWeek)),
             RangePreset.ThisMonth => (monthStart, monthStart.AddMonths(1).AddDays(-1)),
             RangePreset.LastMonth => (monthStart.AddMonths(-1), monthStart.AddDays(-1)),
             _ => (_from, _to)
@@ -166,6 +166,7 @@ public partial class Reports : ComponentBase
         {
             _chartBuckets = Enumerable.Range(0, DayCount)
                 .Select(i => _report.From.AddDays(i))
+                .Where(WorkWeek.IsWorkDay) // Monday to Friday only
                 .Select(day => new ChartBucket(
                     day.ToString("ddd"),
                     day.ToString("MMM d"),
@@ -181,7 +182,7 @@ public partial class Reports : ComponentBase
             _chartBuckets = _report.Weeks
                 .Select(week => new ChartBucket(
                     week.ToString("MMM d"),
-                    $"to {week.AddDays(6):MMM d}",
+                    $"to {WorkWeek.LastDay(week):MMM d}",
                     $"Week of {week:MMMM d}",
                     _report.People.ToDictionary(p => p.Employee.Id, p => p.HoursByWeek.GetValueOrDefault(week))))
                 .ToList();

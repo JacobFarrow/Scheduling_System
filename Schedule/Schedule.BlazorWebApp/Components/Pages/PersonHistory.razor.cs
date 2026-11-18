@@ -55,7 +55,7 @@ public partial class PersonHistory : ComponentBase
     {
         get
         {
-            DateOnly end = _weekStart.AddDays(6);
+            DateOnly end = WorkWeek.LastDay(_weekStart);
             return _weekStart.Month == end.Month
                 ? $"{_weekStart:MMMM d} – {end.Day}, {end.Year}"
                 : $"{_weekStart:MMM d} – {end:MMM d}, {end.Year}";

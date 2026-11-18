@@ -1,3 +1,4 @@
+using Schedule.BlazorWebApp.Common;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -24,15 +25,15 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
     /// <summary>Minutes past midnight right now, to draw the red "now" line.</summary>
     [Parameter] public int? NowMinutes { get; set; }
 
-    [Parameter] public int StartHour { get; set; } = 6;
-    [Parameter] public int EndHour { get; set; } = 22;
+    /// <summary>The calendar shows this part of the day (more if anything falls outside it).</summary>
+    [Parameter] public TimeOnly DayStart { get; set; } = WorkWeek.DayStart;
+    [Parameter] public TimeOnly DayEnd { get; set; } = WorkWeek.DayEnd;
+
+    /// <summary>How tall one hour is (on phones it can be less, so the day fits the screen).</summary>
     [Parameter] public int HourHeight { get; set; } = 48;
 
     /// <summary>Drag/resize snaps to this many minutes.</summary>
     [Parameter] public int SnapMinutes { get; set; } = 15;
-
-    /// <summary>Hour to scroll to when the calendar first shows.</summary>
-    [Parameter] public int ScrollToHour { get; set; } = 7;
 
     /// <summary>View only: no drawing, moving or resizing (clicking a block still works).</summary>
     [Parameter] public bool ReadOnly { get; set; }
@@ -49,13 +50,24 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
     private IJSObjectReference? _instance;
     private DotNetObjectReference<WeekCalendar>? _selfRef;
 
-    private int TotalHeight => (EndHour - StartHour) * HourHeight;
+    private int TotalHeight => (int)Math.Ceiling((_endMin - _startMin) / 60.0 * _hourHeight);
+
+    // The part of the day actually drawn (minutes past midnight) and how tall an hour is.
+    // On phones the hours are sized to fit the screen height (no scrolling box inside the page).
+    private bool _fit;
+    private int _screenHeight;
+    private int _startMin = 450, _endMin = 1050, _hourHeight = 48;
+    private (int Start, int End, int Height) _sentToScript;
+
+    /// <summary>What the browser says about the screen (see WeekCalendar.razor.js).</summary>
+    private sealed record ScreenInfo(bool Narrow, int Height);
 
     // Which side-by-side "lane" each block sits in when blocks overlap (lane number, number of lanes)
     private Dictionary<string, (int Lane, int Lanes)> _lanes = [];
 
     protected override void OnParametersSet()
     {
+        WorkOutHours();
         _lanes = [];
         foreach (IGrouping<DateOnly, CalendarItem> day in Items.GroupBy(i => i.Date))
         {
@@ -120,10 +132,83 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
     private static string ColorStyle(CalendarItem item) =>
         item.Color == null ? "" : $"--item-color:{item.Color};";
 
+    /// <summary>
+    /// Which part of the day to draw, and how tall each hour is. Normally DayStart to DayEnd (7:30 AM to 5:30 PM);
+    /// if anything this week starts earlier or ends later, the calendar stretches to the whole hour around it.
+    /// On phones the hours are sized so the day fits on the screen.
+    /// </summary>
+    private void WorkOutHours()
+    {
+        int start = Minutes(DayStart), end = Minutes(DayEnd);
+        if (Items.Count > 0)
+        {
+            int earliest = Items.Min(i => Minutes(i.Start));
+            int latest = Items.Max(i => Minutes(i.End));
+            if (earliest < start)
+            {
+                start = earliest / 60 * 60; // back to the hour
+            }
+            if (latest > end)
+            {
+                end = (latest + 59) / 60 * 60; // on to the next hour
+            }
+        }
+        _startMin = Math.Max(0, start);
+        _endMin = Math.Clamp(end, _startMin + 60, 24 * 60);
+
+        // On phones, _screenHeight is the room left below the day names and above the bottom tabs
+        _hourHeight = _fit
+            ? Math.Clamp(_screenHeight * 60 / (_endMin - _startMin), 28, HourHeight)
+            : HourHeight;
+    }
+
+    /// <summary>Where the faint hour lines start, so they sit on the hours even when the day starts at :30.</summary>
+    private string HourLineOffset() =>
+        FormattableString.Invariant($"{(60 - _startMin % 60) % 60 / 60.0 * _hourHeight:0.##}px");
+
+    /// <summary>
+    /// What fits in a phone's narrow day column: the block's short title (initials on the Team calendar, "Mtg"),
+    /// or otherwise its times, like "9a–5p" or "12:30–5p".
+    /// </summary>
+    private static string PhoneLabel(CalendarItem item)
+    {
+        if (item.ShortTitle != null)
+        {
+            return item.ShortTitle;
+        }
+
+        static string Short(TimeOnly t, bool withSuffix) =>
+            (t.Minute == 0 ? t.ToString("%h") : t.ToString("h:mm")) + (withSuffix ? (t.Hour < 12 ? "a" : "p") : "");
+
+        bool sameHalf = item.Start.Hour < 12 == item.End.Hour < 12;
+        return $"{Short(item.Start, !sameHalf)}–{Short(item.End, true)}";
+    }
+
+    private object ScriptOptions() => new
+    {
+        startMinute = _startMin,
+        endMinute = _endMin,
+        hourHeight = _hourHeight,
+        snap = SnapMinutes
+    };
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
         {
+            // A different week can need a different range of hours: tell the dragging code
+            if (_instance != null && !_disposed && _sentToScript != (_startMin, _endMin, _hourHeight))
+            {
+                _sentToScript = (_startMin, _endMin, _hourHeight);
+                try
+                {
+                    await _instance.InvokeVoidAsync("update", ScriptOptions());
+                }
+                catch (JSDisconnectedException)
+                {
+                    // The browser tab was closed
+                }
+            }
             return;
         }
 
@@ -138,14 +223,18 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
                 return;
             }
 
-            _instance = await _module.InvokeAsync<IJSObjectReference>("init", _scroll, _selfRef, new
+            // Phones: fit the hours to the week and the screen
+            ScreenInfo screen = await _module.InvokeAsync<ScreenInfo>("screenInfo", 700, _scroll);
+            if (screen.Narrow)
             {
-                startHour = StartHour,
-                endHour = EndHour,
-                hourHeight = HourHeight,
-                snap = SnapMinutes,
-                scrollToHour = ScrollToHour
-            });
+                _fit = true;
+                _screenHeight = screen.Height;
+                WorkOutHours();
+                StateHasChanged();
+            }
+
+            _sentToScript = (_startMin, _endMin, _hourHeight);
+            _instance = await _module.InvokeAsync<IJSObjectReference>("init", _scroll, _selfRef, ScriptOptions());
             if (_disposed)
             {
                 await _instance.InvokeVoidAsync("dispose");
@@ -197,7 +286,7 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
     // 24:00 can't be a TimeOnly, so the very end of the day becomes 23:59
     private static TimeOnly ToTime(int minutes) => minutes >= 24 * 60 ? new TimeOnly(23, 59) : new TimeOnly(minutes / 60, minutes % 60);
 
-    private double Px(TimeOnly t) => (Minutes(t) - StartHour * 60) / 60.0 * HourHeight;
+    private double Px(TimeOnly t) => (Minutes(t) - _startMin) / 60.0 * _hourHeight;
 
     private static string FormatHour(int hour) => new TimeOnly(hour, 0).ToString("h tt");
 

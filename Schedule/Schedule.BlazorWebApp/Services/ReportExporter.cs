@@ -1,6 +1,7 @@
 using Schedule.Core.Entities;
 using Schedule.Core.Services;
 using ClosedXML.Excel;
+using Schedule.BlazorWebApp.Common;
 
 namespace Schedule.BlazorWebApp.Services;
 
@@ -87,6 +88,7 @@ public class ReportExporter
         IXLWorksheet sheet = workbook.Worksheets.Add("Hours by day");
         List<DateOnly> days = Enumerable.Range(0, report.To.DayNumber - report.From.DayNumber + 1)
             .Select(i => report.From.AddDays(i))
+            .Where(WorkWeek.IsWorkDay) // Monday to Friday only
             .ToList();
         int totalCol = 2 + days.Count;
         AddTitle(sheet, report, groupName, "Hours by day (with times)", totalCol);
