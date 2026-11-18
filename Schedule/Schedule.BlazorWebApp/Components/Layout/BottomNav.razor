@@ -1,0 +1,33 @@
+@* Phones only: app-style tabs along the bottom of the screen (replaces the menu button). Hidden on bigger screens. *@
+
+<nav class="bottom-nav" aria-label="Main">
+    <NavLink class="tab" href="" Match="NavLinkMatch.All">
+        <MudIcon Icon="@Icons.Material.Rounded.Home" />
+        <span>Home</span>
+    </NavLink>
+
+    <AuthorizeView Policy="@Security.Policies.Staff">
+        <NavLink class="tab" href="my-schedule">
+            <MudIcon Icon="@Icons.Material.Rounded.EditCalendar" />
+            <span>My hours</span>
+        </NavLink>
+        <NavLink class="tab" href="team">
+            <MudIcon Icon="@Icons.Material.Rounded.Groups" />
+            <span>Team</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Policy="@Security.Policies.Boss">
+        <NavLink class="tab" href="reports">
+            <MudIcon Icon="@Icons.Material.Rounded.Insights" />
+            <span>Reports</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Policy="@Security.Policies.Staff">
+        <NavLink class="tab" href="people">
+            <MudIcon Icon="@Icons.Material.Rounded.ManageAccounts" />
+            <span>People</span>
+        </NavLink>
+    </AuthorizeView>
+</nav>

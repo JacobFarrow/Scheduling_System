@@ -101,3 +101,44 @@
         font-size: 1rem;
     }
 }
+
+/* ---------- phones: one compact toolbar, colour key left out ---------- */
+@media (max-width: 700px) {
+    .legend {
+        display: none;
+    }
+
+    .head-right {
+        width: auto;
+    }
+
+    .my-schedule ::deep .calendar-card {
+        margin-bottom: 12px;
+    }
+
+    .toolbar {
+        gap: 6px;
+        padding: 8px 10px;
+    }
+
+    .nav ::deep .week-label {
+        margin-left: 4px;
+        font-size: 0.95rem;
+    }
+
+    .nav.actions {
+        justify-content: space-between;
+    }
+
+    .nav.actions ::deep .copy-btn {
+        padding: 2px 10px;
+        font-size: 0.8rem;
+    }
+}
+
+/* Phones: room at the bottom so the round + button never covers the last day */
+@media (max-width: 700px) {
+    .my-schedule {
+        padding-bottom: 64px;
+    }
+}

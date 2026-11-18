@@ -226,3 +226,40 @@ tfoot td {
     text-align: center;
     color: #94a3b8;
 }
+
+/* ---------- phones: two tiles per row, filters fill the width ---------- */
+@media (max-width: 700px) {
+    .tiles {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .tile {
+        padding: 12px 14px;
+    }
+
+    .tile-value {
+        font-size: 1.25rem;
+    }
+
+    .reports ::deep .filters {
+        padding: 10px 12px;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .reports ::deep .filter,
+    .reports ::deep .filter.wide {
+        flex: 1 1 140px;
+    }
+
+    .reports ::deep .range-label {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .reports ::deep .card {
+        margin-bottom: 12px;
+    }
+}

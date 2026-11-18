@@ -60,7 +60,7 @@
                 <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
                     @($"{VisibleShifts.Sum(s => s.Hours):0.##} h scheduled")
                 </MudChip>
-                <MudButton Variant="Variant.Filled" Color="Color.Secondary" DropShadow="false" Disabled="@(_groupId == 0)"
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" DropShadow="false" Disabled="@(_groupId == 0)" Class="desktop-only"
                            StartIcon="@Icons.Material.Rounded.GroupAdd" OnClick="NewMeetingFromButton">
                     New meeting
                 </MudButton>
@@ -224,4 +224,8 @@
             </div>
         }
     </MudPaper>
+
+    @* Phones: a round pink "+" in the corner instead of the New meeting button *@
+    <MudFab Class="phone-fab" Color="Color.Secondary" StartIcon="@Icons.Material.Rounded.GroupAdd"
+            OnClick="NewMeetingFromButton" Disabled="@(_groupId == 0)" aria-label="New meeting" />
 </div>
