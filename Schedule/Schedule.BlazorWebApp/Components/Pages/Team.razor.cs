@@ -63,7 +63,7 @@ public partial class Team : ComponentBase
     {
         get
         {
-            DateOnly end = _weekStart.AddDays(6);
+            DateOnly end = WorkWeek.LastDay(_weekStart);
             return _weekStart.Month == end.Month
                 ? $"{_weekStart:MMMM d} – {end.Day}, {end.Year}"
                 : $"{_weekStart:MMM d} – {end:MMM d}, {end.Year}";
@@ -245,7 +245,7 @@ public partial class Team : ComponentBase
 
     private Task NewMeetingFromButton()
     {
-        DateOnly day = _today >= _weekStart && _today < _weekStart.AddDays(7) ? _today : _weekStart;
+        DateOnly day = _today >= _weekStart && _today <= WorkWeek.LastDay(_weekStart) ? _today : _weekStart;
         return NewMeetingAsync(new CalendarRange(day, new TimeOnly(10, 0), new TimeOnly(11, 0)));
     }
 

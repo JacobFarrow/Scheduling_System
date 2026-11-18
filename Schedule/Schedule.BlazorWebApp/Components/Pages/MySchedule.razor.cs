@@ -43,7 +43,7 @@ public partial class MySchedule : ComponentBase
     {
         get
         {
-            DateOnly end = _weekStart.AddDays(6);
+            DateOnly end = WorkWeek.LastDay(_weekStart);
             return _weekStart.Month == end.Month
                 ? $"{_weekStart:MMMM d} – {end.Day}, {end.Year}"
                 : $"{_weekStart:MMM d} – {end:MMM d}, {end.Year}";
@@ -249,7 +249,7 @@ public partial class MySchedule : ComponentBase
     private Task AddFromButton()
     {
         // Default to today if it's in the week being shown, otherwise that week's Monday
-        DateOnly day = _today >= _weekStart && _today < _weekStart.AddDays(7) ? _today : _weekStart;
+        DateOnly day = _today >= _weekStart && _today <= WorkWeek.LastDay(_weekStart) ? _today : _weekStart;
         return CreateAsync(new CalendarRange(day, new TimeOnly(9, 0), new TimeOnly(17, 0)));
     }
 

@@ -3,14 +3,31 @@
 
 const DRAG_THRESHOLD_PX = 4;
 
+// Is this a phone-sized screen, and how much height is left for the hours below the calendar's top?
+// (On phones the calendar sizes its hours so the whole day fits without scrolling. 84px is the bottom tabs.)
+export function screenInfo(maxWidthPx, scrollEl) {
+    const top = scrollEl.getBoundingClientRect().top;
+    return {
+        narrow: window.matchMedia(`(max-width: ${maxWidthPx}px)`).matches,
+        height: Math.floor(window.innerHeight - top - 84)
+    };
+}
+
 export function init(scrollEl, dotnet, opts) {
-    const { startHour, endHour, hourHeight, snap, scrollToHour } = opts;
     const content = scrollEl.querySelector('.wc-content');
     const overlay = scrollEl.querySelector('.wc-overlay');
-    const minDay = startHour * 60;
-    const maxDay = endHour * 60;
 
-    scrollEl.scrollTop = Math.max(0, (scrollToHour - startHour) * hourHeight);
+    // These can change later (a week with an early or late block shows a longer day)
+    let hourHeight, snap, minDay, maxDay;
+    function apply(o) {
+        hourHeight = o.hourHeight;
+        snap = o.snap;
+        minDay = o.startMinute; // minutes past midnight at the top of the calendar
+        maxDay = o.endMinute;
+    }
+    apply(opts);
+
+    scrollEl.scrollTop = 0;
 
     let drag = null; // what's being dragged right now
     let ghost = null; // the preview block
@@ -161,6 +178,9 @@ export function init(scrollEl, dotnet, opts) {
     scrollEl.addEventListener('pointercancel', onCancel);
 
     return {
+        update(o) {
+            apply(o);
+        },
         dispose() {
             scrollEl.removeEventListener('pointerdown', onDown);
             scrollEl.removeEventListener('pointermove', onMove);

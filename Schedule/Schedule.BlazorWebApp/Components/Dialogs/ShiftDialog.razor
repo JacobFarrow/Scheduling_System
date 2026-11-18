@@ -9,7 +9,8 @@
     <DialogContent>
         <MudStack Spacing="3" Class="pt-1" Style="min-width: min(420px, 80vw)">
             <MudDatePicker Label="Day" @bind-Date="_date" DateFormat="dddd, MMM d"
-                           Variant="Variant.Outlined" Margin="Margin.Dense" FirstDayOfWeek="DayOfWeek.Monday" />
+                           Variant="Variant.Outlined" Margin="Margin.Dense" FirstDayOfWeek="DayOfWeek.Monday"
+                           IsDateDisabledFunc="@(d => !WorkWeek.IsWorkDay(d))" />
 
             <MudStack Row Spacing="2" AlignItems="AlignItems.Center">
                 <MudTimePicker Label="Start" @bind-Time="_start" AmPm="true" MinuteSelectionStep="15"

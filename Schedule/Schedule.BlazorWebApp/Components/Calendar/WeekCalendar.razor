@@ -6,10 +6,10 @@
     The dragging itself runs in WeekCalendar.razor.js so it feels smooth.
 *@
 
-<div class="wc @(ReadOnly ? "readonly" : "")">
+<div class="wc @(ReadOnly ? "readonly" : "") @(_fit ? "fit" : "")" style="--wc-days:@WorkWeek.Days">
     <div class="wc-header">
         <div class="wc-corner"></div>
-        @for (int i = 0; i < 7; i++)
+        @for (int i = 0; i < WorkWeek.Days; i++)
         {
             DateOnly day = WeekStart.AddDays(i);
             double dayHours = Items.Where(it => it.Date == day && it.Kind != CalendarItemKind.Meeting).Sum(it => it.Hours);
@@ -27,17 +27,17 @@
     <div class="wc-scroll" @ref="_scroll">
         <div class="wc-content" style="height:@(TotalHeight)px">
             <div class="wc-times">
-                @for (int h = StartHour + 1; h < EndHour; h++)
+                @for (int h = _startMin / 60 + 1; h * 60 < _endMin; h++)
                 {
-                    <span class="wc-time" style="top:@((h - StartHour) * HourHeight)px">@FormatHour(h)</span>
+                    <span class="wc-time" style="top:@((h * 60 - _startMin) / 60.0 * _hourHeight)px">@FormatHour(h)</span>
                 }
             </div>
 
-            @for (int i = 0; i < 7; i++)
+            @for (int i = 0; i < WorkWeek.Days; i++)
             {
                 DateOnly day = WeekStart.AddDays(i);
                 <div class="wc-day @(day == Today ? "today" : "")" data-day="@i"
-                     style="background-size: 100% @(HourHeight)px">
+                     style="background-size: 100% @(_hourHeight)px; background-position: 0 @HourLineOffset()">
                     @foreach (CalendarItem item in Items.Where(it => it.Date == day))
                     {
                         double top = Px(item.Start);
@@ -51,10 +51,11 @@
                              data-start="@Minutes(item.Start)" data-end="@Minutes(item.End)"
                              data-editable="@(item.Editable && !ReadOnly ? "1" : "0")"
                              title="@($"{item.Title} {FormatTime(item.Start)} – {FormatTime(item.End)}".Trim())">
-                            @if (narrow)
+                            @if (_fit || narrow)
                             {
+                                @* Phones, or squeezed beside other blocks: a short label (like "9a–5p", initials or "Mtg") *@
                                 <div class="wc-item-title">
-                                    <span>@(item.ShortTitle ?? item.Title ?? FormatTime(item.Start))</span>
+                                    <span>@(_fit ? PhoneLabel(item) : item.ShortTitle ?? item.Title ?? FormatTime(item.Start))</span>
                                 </div>
                             }
                             else
@@ -71,7 +72,7 @@
                                     <span>@(item.Title ?? $"{FormatTime(item.Start)} – {FormatTime(item.End)}")</span>
                                 </div>
                             }
-                            @if (!compact && !narrow)
+                            @if (!compact && !narrow && !_fit)
                             {
                                 <div class="wc-item-time">
                                     @(item.Title != null ? $"{FormatTime(item.Start)} – {FormatTime(item.End)}" : $"{item.Hours:0.##} h")
@@ -84,9 +85,9 @@
                         </div>
                     }
 
-                    @if (day == Today && NowMinutes is int now && now > StartHour * 60 && now < EndHour * 60)
+                    @if (day == Today && NowMinutes is int now && now > _startMin && now < _endMin)
                     {
-                        <div class="wc-now" style="top:@((now - StartHour * 60) / 60.0 * HourHeight)px"></div>
+                        <div class="wc-now" style="top:@((now - _startMin) / 60.0 * _hourHeight)px"></div>
                     }
                 </div>
             }

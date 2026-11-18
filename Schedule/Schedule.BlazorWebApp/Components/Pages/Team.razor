@@ -139,7 +139,7 @@
                     <thead>
                         <tr>
                             <th class="who"></th>
-                            @for (int i = 0; i < 7; i++)
+                            @for (int i = 0; i < WorkWeek.Days; i++)
                             {
                                 DateOnly day = _weekStart.AddDays(i);
                                 <th class="@(day == _today ? "today" : "")">
@@ -155,7 +155,7 @@
                         {
                             <tr class="meetings-row">
                                 <td class="who"><span class="label">Meetings</span></td>
-                                @for (int i = 0; i < 7; i++)
+                                @for (int i = 0; i < WorkWeek.Days; i++)
                                 {
                                     DateOnly day = _weekStart.AddDays(i);
                                     <td class="@(day == _today ? "today" : "")">
@@ -194,7 +194,7 @@
                                         </span>
                                     }
                                 </td>
-                                @for (int i = 0; i < 7; i++)
+                                @for (int i = 0; i < WorkWeek.Days; i++)
                                 {
                                     DateOnly day = _weekStart.AddDays(i);
                                     <td class="@(day == _today ? "today" : "")">
@@ -217,7 +217,7 @@
 
                         @if (!VisiblePeople.Any() && !_loading)
                         {
-                            <tr><td colspan="9" class="empty">Nobody to show. Click a name above to show them.</td></tr>
+                            <tr><td colspan="@(WorkWeek.Days + 2)" class="empty">Nobody to show. Click a name above to show them.</td></tr>
                         }
                     </tbody>
                 </table>
