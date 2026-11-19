@@ -51,7 +51,7 @@
         font-size: 1.4rem;
     }
 
-    /* The page you're on: a white pill, with the icon giving a little hop */
+    /* The page you're on: a white pill */
     .bottom-nav ::deep .tab.active {
         background: #fff;
         color: var(--app-navy);
@@ -59,12 +59,5 @@
 
     .bottom-nav ::deep .tab.active .mud-icon-root {
         color: var(--app-primary);
-        animation: tab-hop 0.45s var(--app-bounce);
-    }
-
-    @keyframes tab-hop {
-        40% {
-            transform: translateY(-4px) scale(1.12);
-        }
     }
 }

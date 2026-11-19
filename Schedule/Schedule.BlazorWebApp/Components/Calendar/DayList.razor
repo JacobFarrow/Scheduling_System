@@ -47,7 +47,8 @@
                     @foreach (CalendarItem item in dayItems)
                     {
                         <button class="dl-item @KindClass(item) @(item.People.Count > 0 ? "has-people" : "")"
-                                style="@(ColorStyle(item) + CalendarStyle.Stripe(item.People))" @onclick="() => OnItemClick.InvokeAsync(item)">
+                                style="@(ColorStyle(item) + CalendarStyle.Stripe(item.People))" @onclick="() => OnItemClick.InvokeAsync(item)" data-hovercard>
+                            <HoverCard Item="item" />
                             <span class="dl-bar"></span>
                             <span class="dl-main">
                                 <span class="dl-time">@Range(item)</span>

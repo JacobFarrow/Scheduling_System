@@ -402,7 +402,7 @@
 }
 
 /* ================================================================
-   The fresh look: bold dates, a bouncy "today", rounder blocks that lift
+   The fresh look: bold dates, rounder blocks that lift
    ================================================================ */
 .wc-dow {
     color: var(--app-muted);
@@ -417,13 +417,6 @@
 
 .wc-dayhead.today .wc-date {
     box-shadow: 0 6px 14px rgba(0, 110, 182, 0.35);
-    animation: wc-today-pop 0.6s var(--app-bounce) 0.2s backwards;
-}
-
-@keyframes wc-today-pop {
-    from {
-        transform: scale(0.5);
-    }
 }
 
 .wc-item {
@@ -439,17 +432,3 @@
     font-weight: 700;
 }
 
-/* The "now" line: a dot that gently pulses */
-.wc-now::before {
-    animation: wc-now-pulse 2s ease-out infinite;
-}
-
-@keyframes wc-now-pulse {
-    0% {
-        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5);
-    }
-
-    70%, 100% {
-        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
-    }
-}

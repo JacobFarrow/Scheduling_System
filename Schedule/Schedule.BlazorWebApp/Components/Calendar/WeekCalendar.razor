@@ -54,7 +54,9 @@
                              data-key="@item.Key" data-day="@i"
                              data-start="@Minutes(item.Start)" data-end="@Minutes(item.End)"
                              data-editable="@(item.Editable && !ReadOnly ? "1" : "0")"
-                             title="@($"{item.Title} {FormatTime(item.Start)} – {FormatTime(item.End)}".Trim())">
+                             data-hovercard
+                             aria-label="@($"{item.Owner?.Name ?? item.Title} {FormatTime(item.Start)} – {FormatTime(item.End)}".Trim())">
+                            <HoverCard Item="item" />
                             @if (tight || narrow)
                             {
                                 @* Phones, or squeezed beside other blocks: a short label (like "9a–5p", initials or "Mtg") *@

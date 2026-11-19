@@ -2,7 +2,7 @@
 
 @if (People.Count > 0)
 {
-    <span class="ad @(Small ? "small" : "")" title="@string.Join(", ", People.Select(p => p.Name))"
+    <span class="ad @(Small ? "small" : "")"
           aria-label="@($"Expected: {string.Join(", ", People.Select(p => p.Name))}")">
         @foreach (CalendarPerson p in People.Take(Shown))
         {

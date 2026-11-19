@@ -96,15 +96,9 @@ public partial class MySchedule : ComponentBase
         List<ShiftOccurrence> shifts = await ScheduleService.GetRangeAsync(_employee.GroupId, _employee.Id, from, to);
         List<Meeting> meetings = await MeetingService.GetRangeAsync(_employee.GroupId, from, to, _employee.Id);
 
-        IEnumerable<CalendarItem> shiftItems = shifts.Select(o => new CalendarItem
-        {
-            Key = $"shift-{o.ShiftId}-{o.Date:yyyyMMdd}",
-            Date = o.Date,
-            Start = o.StartTime,
-            End = o.EndTime,
-            Kind = o.IsRecurring ? CalendarItemKind.RecurringShift : CalendarItemKind.Shift,
-            Tag = o
-        });
+        // Your hours, in the usual blue (or purple for repeating ones), and you can drag them
+        Employee me = _employee;
+        IEnumerable<CalendarItem> shiftItems = shifts.Select(o => MeetingItem.Shift(o, me, inTheirColour: false, editable: true));
 
         // Meetings you're invited to: shown alongside your hours, but they can't be dragged
         _items = shiftItems.Concat(meetings.Select(MeetingItem.From)).ToList();
