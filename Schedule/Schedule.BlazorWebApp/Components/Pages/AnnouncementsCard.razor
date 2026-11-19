@@ -1,0 +1,150 @@
+@* Home page: the group's announcements showing now and coming up. Supervisors post, change and delete them here. *@
+@using Schedule.BlazorWebApp.Components.Dialogs
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@using AnnouncementDialogResult = Schedule.BlazorWebApp.Components.Dialogs.AnnouncementDialog.AnnouncementDialogResult
+@inject AnnouncementService Announcements
+@inject AnnouncementNotifier Notifier
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IClock Clock
+
+@if (CanManage || _list.Count > 0)
+{
+    <section class="announcements">
+        <div class="ann-head">
+            <div>
+                <MudText Typo="Typo.h6">Announcements</MudText>
+                <MudText Class="mud-text-secondary" Typo="Typo.body2">
+                    @if (CanManage)
+                    {
+                        <text>Post a banner for everyone in the group, like a closure or a special event.</text>
+                    }
+                    else
+                    {
+                        <text>What's happening in your group.</text>
+                    }
+                </MudText>
+            </div>
+            @if (CanManage)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Campaign"
+                           OnClick="AddAsync">New announcement</MudButton>
+            }
+        </div>
+
+        @if (_list.Count == 0)
+        {
+            <div class="ann-empty">No announcements right now.</div>
+        }
+        else
+        {
+            <div class="ann-list">
+                @foreach (Announcement a in _list)
+                {
+                    bool upcoming = a.StartsOn > _today;
+                    <button class="ann @AnnouncementLook.CssClass(a.Kind) @(CanManage ? "editable" : "")"
+                            disabled="@(!CanManage)" @onclick="() => EditAsync(a)">
+                        <span class="ann-icon"><MudIcon Icon="@AnnouncementLook.Icon(a.Kind)" Size="Size.Small" /></span>
+                        <span class="ann-main">
+                            <span class="ann-text">@a.Message</span>
+                            <span class="ann-meta">
+                                <span class="ann-when">@AnnouncementLook.When(a, _today)</span>
+                                @if (upcoming)
+                                {
+                                    <span class="ann-tag">Coming up</span>
+                                }
+                                @if (!string.IsNullOrEmpty(a.CreatedByName))
+                                {
+                                    <span>· @a.CreatedByName</span>
+                                }
+                            </span>
+                        </span>
+                        @if (CanManage)
+                        {
+                            <MudIcon Icon="@Icons.Material.Rounded.Edit" Size="Size.Small" Class="ann-edit" />
+                        }
+                    </button>
+                }
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public int GroupId { get; set; }
+
+    /// <summary>Supervisors can post, change and delete announcements.</summary>
+    [Parameter] public bool CanManage { get; set; }
+
+    private List<Announcement> _list = [];
+    private DateOnly _today;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _today = DateOnly.FromDateTime(Clock.Today);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() =>
+        _list = await Announcements.GetCurrentAndUpcomingAsync(GroupId, _today);
+
+    private async Task AddAsync()
+    {
+        AnnouncementDialogResult? choice = await OpenAsync(null);
+        if (choice?.Input == null)
+        {
+            return;
+        }
+
+        await AfterAsync(await Announcements.AddAsync(GroupId, choice.Input, _today), "Announcement posted");
+    }
+
+    private async Task EditAsync(Announcement a)
+    {
+        if (!CanManage)
+        {
+            return;
+        }
+
+        AnnouncementDialogResult? choice = await OpenAsync(a);
+        if (choice == null)
+        {
+            return;
+        }
+
+        if (choice.Input == null)
+        {
+            bool? sure = await DialogService.ShowMessageBoxAsync("Delete announcement?",
+                "It'll disappear from everyone's pages.", yesText: "Delete", cancelText: "Cancel");
+            if (sure == true)
+            {
+                await AfterAsync(await Announcements.DeleteAsync(GroupId, a.Id), "Announcement deleted");
+            }
+            return;
+        }
+
+        await AfterAsync(await Announcements.UpdateAsync(GroupId, a.Id, choice.Input, _today), "Announcement updated");
+    }
+
+    private async Task<AnnouncementDialogResult?> OpenAsync(Announcement? existing)
+    {
+        var parameters = new DialogParameters<AnnouncementDialog>
+        {
+            { d => d.Existing, existing },
+            { d => d.Today, _today }
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<AnnouncementDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        DialogResult? result = await dialog.Result;
+        return result is { Canceled: false, Data: AnnouncementDialogResult r } ? r : null;
+    }
+
+    private async Task AfterAsync(Result result, string success)
+    {
+        Snackbar.Add(result.Success ? success : result.Error, result.Success ? Severity.Success : Severity.Error);
+        await LoadAsync();
+        Notifier.NotifyChanged(); // update the banner at the top straight away
+    }
+}

@@ -28,6 +28,9 @@ public class CalendarItem
     /// <summary>Optional colour (e.g. "#0EA5E9") to override the kind's colour, e.g. one colour per person.</summary>
     public string? Color { get; init; }
 
+    /// <summary>Who is expected at a meeting: drawn as coloured bubbles and a striped edge, so you can see at a glance.</summary>
+    public IReadOnlyList<CalendarPerson> People { get; init; } = [];
+
     /// <summary>Can it be dragged and resized?</summary>
     public bool Editable { get; init; } = true;
 
@@ -35,4 +38,27 @@ public class CalendarItem
     public object? Tag { get; init; }
 
     public double Hours => (End - Start).TotalHours;
+}
+
+/// <summary>Someone expected at a meeting, in their own colour.</summary>
+public record CalendarPerson(string Name, string Initials, string Color);
+
+public static class CalendarStyle
+{
+    /// <summary>
+    /// The coloured edge of a meeting: one band per person expected, top to bottom (like Skylight's colour coding).
+    /// Empty when nobody is listed, so the meeting keeps its normal amber edge.
+    /// </summary>
+    public static string Stripe(IReadOnlyList<CalendarPerson> people)
+    {
+        if (people.Count == 0)
+        {
+            return "";
+        }
+
+        double band = 100.0 / people.Count;
+        IEnumerable<string> stops = people.Select((p, i) =>
+            FormattableString.Invariant($"{p.Color} {i * band:0.##}% {(i + 1) * band:0.##}%"));
+        return $"--stripe:linear-gradient(to bottom, {string.Join(", ", stops)});";
+    }
 }

@@ -1,0 +1,135 @@
+@* Pop-up for a supervisor to write (or change) an announcement banner for the whole group. *@
+@using Schedule.Core.Entities
+@using Schedule.Core.Entities.Enums
+@using Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Existing == null ? "New announcement" : "Change announcement")</MudText>
+    </TitleContent>
+
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="width: min(480px, 80vw)">
+            <MudTextField @bind-Value="_message" Label="Announcement" Variant="Variant.Outlined" Lines="3" AutoGrow="true"
+                          MaxLength="AnnouncementService.MaxLength" Counter="AnnouncementService.MaxLength" Immediate="true"
+                          AutoFocus="true" Placeholder="e.g. The office is closed on Friday for the holiday." />
+
+            <div>
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Type</MudText>
+                <div class="kind-options">
+                    @foreach (AnnouncementKind kind in Enum.GetValues<AnnouncementKind>())
+                    {
+                        <button type="button" class="kind-option @AnnouncementLook.CssClass(kind) @(_kind == kind ? "on" : "")"
+                                @onclick="() => _kind = kind">
+                            <MudIcon Icon="@AnnouncementLook.Icon(kind)" Size="Size.Small" />
+                            <span>@AnnouncementLook.Name(kind)</span>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <MudStack Row Spacing="2" Class="dates">
+                <MudDatePicker Label="Show from" @bind-Date="_startsOn" DateFormat="ddd, MMM d" Variant="Variant.Outlined"
+                               Margin="Margin.Dense" FirstDayOfWeek="DayOfWeek.Monday" />
+                <MudDatePicker Label="Until (last day)" @bind-Date="_endsOn" DateFormat="ddd, MMM d" Variant="Variant.Outlined"
+                               Margin="Margin.Dense" FirstDayOfWeek="DayOfWeek.Monday" MinDate="_startsOn" />
+            </MudStack>
+
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                Everyone in the group sees it at the top of every page on these days. They can close it on their own device.
+            </MudText>
+
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+
+    <DialogActions>
+        @if (Existing != null)
+        {
+            <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Rounded.Delete"
+                       OnClick="Delete" Class="mr-auto">Delete</MudButton>
+        }
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" DropShadow="false" OnClick="Save">
+            @(Existing == null ? "Post" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .kind-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kind-option {
+        --c: #006eb6;
+        display: flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 10px; border: 1.5px solid #e2e8f0; border-radius: 12px; background: #fff;
+        font: inherit; font-weight: 600; color: inherit; cursor: pointer; transition: border-color .15s, background .15s;
+    }
+    .kind-option.event { --c: #db2777; }
+    .kind-option.important { --c: #d97706; }
+    .kind-option .mud-icon-root { color: var(--c); }
+    .kind-option:hover { border-color: #cbd5e1; }
+    .kind-option.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, white); }
+    @@media (max-width: 520px) { .dates { flex-direction: column !important; } }
+</style>
+
+@code {
+    /// <summary>What the pop-up returns: the announcement, or null for "delete it".</summary>
+    public record AnnouncementDialogResult(AnnouncementInput? Input);
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>The announcement being changed, or null for a new one.</summary>
+    [Parameter] public Announcement? Existing { get; set; }
+
+    [Parameter] public DateOnly Today { get; set; }
+
+    private string _message = "";
+    private AnnouncementKind _kind = AnnouncementKind.Info;
+    private DateTime? _startsOn;
+    private DateTime? _endsOn;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        if (Existing != null)
+        {
+            _message = Existing.Message;
+            _kind = Existing.Kind;
+            _startsOn = Existing.StartsOn.ToDateTime(TimeOnly.MinValue);
+            _endsOn = Existing.EndsOn.ToDateTime(TimeOnly.MinValue);
+        }
+        else
+        {
+            // A week from today to start with
+            _startsOn = Today.ToDateTime(TimeOnly.MinValue);
+            _endsOn = Today.AddDays(7).ToDateTime(TimeOnly.MinValue);
+        }
+    }
+
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(_message))
+        {
+            _error = "Type the announcement.";
+            return;
+        }
+        if (_startsOn == null || _endsOn == null)
+        {
+            _error = "Pick the first and last days to show it.";
+            return;
+        }
+        if (_endsOn < _startsOn)
+        {
+            _error = "The last day can't be before the first day.";
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(new AnnouncementDialogResult(new AnnouncementInput(
+            _message.Trim(), _kind, DateOnly.FromDateTime(_startsOn.Value), DateOnly.FromDateTime(_endsOn.Value)))));
+    }
+
+    private void Delete() => MudDialog.Close(DialogResult.Ok(new AnnouncementDialogResult(null)));
+}

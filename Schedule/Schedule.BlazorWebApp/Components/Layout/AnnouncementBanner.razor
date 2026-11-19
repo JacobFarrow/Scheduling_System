@@ -1,0 +1,99 @@
+@* The group's announcements for today, across the top of every page. Each can be closed (remembered on this device). *@
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@implements IDisposable
+@inject GroupContext Groups
+@inject AnnouncementService Announcements
+@inject AnnouncementNotifier Notifier
+@inject IClock Clock
+@inject IJSRuntime JS
+
+@if (_ready && Showing.Any())
+{
+    <div class="banners">
+        @foreach (Announcement a in Showing)
+        {
+            <div class="banner @AnnouncementLook.CssClass(a.Kind)" role="status">
+                <MudIcon Icon="@AnnouncementLook.Icon(a.Kind)" Size="Size.Small" Class="banner-icon" />
+                <span class="banner-text">@a.Message</span>
+                <span class="banner-when">@AnnouncementLook.When(a, _today)</span>
+                <button class="banner-close" @onclick="() => DismissAsync(a)" aria-label="Close this announcement" title="Close">
+                    <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
+                </button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private const string StorageKey = "closed-announcements";
+
+    private List<Announcement> _current = [];
+    private HashSet<string> _closed = [];
+    private DateOnly _today;
+    private bool _ready;
+
+    private IEnumerable<Announcement> Showing => _current.Where(a => !_closed.Contains(ClosedKey(a)));
+
+    /// <summary>Changing an announcement shows it again, even if someone had closed it.</summary>
+    private static string ClosedKey(Announcement a) => $"{a.Id}-{(a.LastUpdatedOn ?? a.CreatedOn).ToUnixTimeSeconds()}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifier.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _today = DateOnly.FromDateTime(Clock.Today);
+        int? groupId = (await Groups.GetAsync())?.Group.Id;
+        _current = groupId == null ? [] : await Announcements.GetCurrentAsync(groupId.Value, _today);
+    }
+
+    private void OnChanged() => InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // Which ones were closed on this device (only readable once the page is running in the browser)
+        try
+        {
+            string? saved = await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+            _closed = saved?.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet() ?? [];
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // Storage blocked (e.g. a private window): everything just shows
+        }
+
+        _ready = true;
+        StateHasChanged();
+    }
+
+    private async Task DismissAsync(Announcement a)
+    {
+        _closed.Add(ClosedKey(a));
+        try
+        {
+            // Only keep keys for announcements that still exist, so the list doesn't grow forever
+            IEnumerable<string> keep = _current.Select(ClosedKey).Where(_closed.Contains);
+            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, string.Join(",", keep));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            // Couldn't save: it's closed until the page is reloaded
+        }
+    }
+
+    public void Dispose() => Notifier.Changed -= OnChanged;
+}

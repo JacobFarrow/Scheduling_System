@@ -1,0 +1,28 @@
+@* Small overlapping coloured bubbles with initials: who is expected at a meeting. *@
+
+@if (People.Count > 0)
+{
+    <span class="ad @(Small ? "small" : "")" title="@string.Join(", ", People.Select(p => p.Name))"
+          aria-label="@($"Expected: {string.Join(", ", People.Select(p => p.Name))}")">
+        @foreach (CalendarPerson p in People.Take(Shown))
+        {
+            <span class="ad-person" style="background:@p.Color">@p.Initials</span>
+        }
+        @if (People.Count > Shown)
+        {
+            <span class="ad-person ad-more">+@(People.Count - Shown)</span>
+        }
+    </span>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<CalendarPerson> People { get; set; } = [];
+
+    /// <summary>At most this many bubbles; the rest become "+3".</summary>
+    [Parameter] public int Max { get; set; } = 4;
+
+    [Parameter] public bool Small { get; set; }
+
+    // Show all of them if they fit, otherwise leave room for the "+N" bubble
+    private int Shown => People.Count <= Max ? People.Count : Max - 1;
+}

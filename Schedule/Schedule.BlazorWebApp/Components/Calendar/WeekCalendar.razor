@@ -1,15 +1,15 @@
 @*
-    A Monday–Sunday calendar grid, like Google/Outlook Calendar.
+    A calendar grid for a work week (or a single day), like Google/Outlook Calendar.
     - Drag on an empty area (or click) to create a block  -> OnCreate
     - Drag a block to move it, drag its bottom edge to resize -> OnChange
     - Click a block -> OnItemClick
     The dragging itself runs in WeekCalendar.razor.js so it feels smooth.
 *@
 
-<div class="wc @(ReadOnly ? "readonly" : "") @(_fit ? "fit" : "")" style="--wc-days:@WorkWeek.Days">
+<div class="wc @(ReadOnly ? "readonly" : "") @(_fit ? "fit" : "")" style="--wc-days:@Days">
     <div class="wc-header">
         <div class="wc-corner"></div>
-        @for (int i = 0; i < WorkWeek.Days; i++)
+        @for (int i = 0; i < Days; i++)
         {
             DateOnly day = WeekStart.AddDays(i);
             double dayHours = Items.Where(it => it.Date == day && it.Kind != CalendarItemKind.Meeting).Sum(it => it.Hours);
@@ -33,7 +33,7 @@
                 }
             </div>
 
-            @for (int i = 0; i < WorkWeek.Days; i++)
+            @for (int i = 0; i < Days; i++)
             {
                 DateOnly day = WeekStart.AddDays(i);
                 <div class="wc-day @(day == Today ? "today" : "")" data-day="@i"
@@ -44,18 +44,22 @@
                         double height = Math.Max(Px(item.End) - top, 18);
                         bool compact = height < 44;
                         // Squeezed in beside 2+ other blocks: show just a short label
-                        bool narrow = LaneCount(item) >= 3;
-                        <div class="wc-item @KindClass(item) @(compact ? "compact" : "") @(narrow ? "narrow" : "") @(item.Editable && !ReadOnly ? "editable" : "")"
-                             style="top:@(top)px;height:@(height)px;@(LaneStyle(item) + ColorStyle(item))"
+                        // (the day view is a lot wider, so it can fit many more side by side)
+                        bool narrow = LaneCount(item) >= (Days == 1 ? 8 : 3);
+                        // Phones squeeze 5 days across, so blocks get short labels (one day has room for everything)
+                        bool tight = _fit && Days > 1;
+                        bool people = item.People.Count > 0;
+                        <div class="wc-item @KindClass(item) @(compact ? "compact" : "") @(narrow ? "narrow" : "") @(item.Editable && !ReadOnly ? "editable" : "") @(people ? "has-people" : "")"
+                             style="top:@(top)px;height:@(height)px;@(LaneStyle(item) + ColorStyle(item) + CalendarStyle.Stripe(item.People))"
                              data-key="@item.Key" data-day="@i"
                              data-start="@Minutes(item.Start)" data-end="@Minutes(item.End)"
                              data-editable="@(item.Editable && !ReadOnly ? "1" : "0")"
                              title="@($"{item.Title} {FormatTime(item.Start)} – {FormatTime(item.End)}".Trim())">
-                            @if (_fit || narrow)
+                            @if (tight || narrow)
                             {
                                 @* Phones, or squeezed beside other blocks: a short label (like "9a–5p", initials or "Mtg") *@
                                 <div class="wc-item-title">
-                                    <span>@(_fit ? PhoneLabel(item) : item.ShortTitle ?? item.Title ?? FormatTime(item.Start))</span>
+                                    <span>@(tight ? PhoneLabel(item) : item.ShortTitle ?? item.Title ?? FormatTime(item.Start))</span>
                                 </div>
                             }
                             else
@@ -70,12 +74,21 @@
                                         <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" Class="wc-icon" />
                                     }
                                     <span>@(item.Title ?? $"{FormatTime(item.Start)} – {FormatTime(item.End)}")</span>
+                                    @if (people && compact)
+                                    {
+                                        <AttendeeDots People="item.People" Small="true" Max="3" />
+                                    }
                                 </div>
                             }
-                            @if (!compact && !narrow && !_fit)
+                            @if (!compact && !narrow && !tight)
                             {
                                 <div class="wc-item-time">
-                                    @(item.Title != null ? $"{FormatTime(item.Start)} – {FormatTime(item.End)}" : $"{item.Hours:0.##} h")
+                                    <span>@(item.Title != null ? $"{FormatTime(item.Start)} – {FormatTime(item.End)}" : $"{item.Hours:0.##} h")</span>
+                                    @if (people)
+                                    {
+                                        @* Who is expected, in their colours *@
+                                        <AttendeeDots People="item.People" Small="true" />
+                                    }
                                 </div>
                             }
                             @if (item.Editable && !ReadOnly)

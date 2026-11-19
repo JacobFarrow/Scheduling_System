@@ -1,4 +1,5 @@
-@* Stacked column chart of hours worked: one column per day or week, one coloured segment per person.
+@* Chart of hours worked, one point or column per day or week. As lines (the default): one coloured line per person.
+   As columns: one stacked column, with a coloured segment per person.
    Hover (or tab to) a column to see who worked how much. The table below it on the Reports page has the same numbers. *@
 
 <div class="hours-chart">
@@ -12,7 +13,7 @@
         </div>
     }
 
-    @if (Buckets.Count == 0 || MaxTotal <= 0)
+    @if (Buckets.Count == 0 || MaxValue <= 0)
     {
         <div class="empty">No hours in these dates.</div>
     }
@@ -33,14 +34,32 @@
                         <span class="grid" style="bottom:@Pct(tick)%"></span>
                     }
 
+                    @if (Lines)
+                    {
+                        @* One line per person. The SVG stretches to fit; the dots are drawn on top as round HTML dots *@
+                        <svg class="lines" viewBox="0 0 @(Buckets.Count * 100) 100" preserveAspectRatio="none" aria-hidden="true">
+                            @foreach (ChartSeries s in VisibleSeries)
+                            {
+                                <polyline points="@Points(s)" stroke="@s.Color" />
+                            }
+                        </svg>
+                        @foreach (ChartSeries s in VisibleSeries)
+                        {
+                            @for (int i = 0; i < Buckets.Count; i++)
+                            {
+                                <span class="pt" style="left:@X(i)%;bottom:@Pct(Buckets[i].Hours.GetValueOrDefault(s.Id))%;background:@s.Color"></span>
+                            }
+                        }
+                    }
+
                     <div class="cols">
                         @for (int i = 0; i < Buckets.Count; i++)
                         {
                             ChartBucket b = Buckets[i];
                             double total = b.Total;
                             string side = Buckets.Count > 1 && i >= Buckets.Count / 2 ? "right" : "";
-                            <div class="slot @side" tabindex="0">
-                                @if (total > 0)
+                            <div class="slot @side @(Lines ? "line" : "")" tabindex="0">
+                                @if (!Lines && total > 0)
                                 {
                                     <span class="cap" style="bottom:@Pct(total)%">@total.ToString("0.#")</span>
                                     <div class="stack" style="height:@Pct(total)%">
@@ -108,14 +127,29 @@
     /// <summary>Only people with some hours get a legend entry.</summary>
     private List<ChartSeries> VisibleSeries => Series.Where(s => Buckets.Any(b => b.Hours.GetValueOrDefault(s.Id) > 0)).ToList();
 
-    private double MaxTotal => Buckets.Count == 0 ? 0 : Buckets.Max(b => b.Total);
+    /// <summary>Lines (the default) or stacked columns.</summary>
+    [Parameter] public bool Lines { get; set; } = true;
+
+    /// <summary>The top of the chart: the busiest person (lines) or the busiest column (columns).</summary>
+    private double MaxValue => Buckets.Count == 0 ? 0
+        : Lines ? Buckets.Max(b => b.Hours.Values.DefaultIfEmpty(0).Max())
+        : Buckets.Max(b => b.Total);
+
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    /// <summary>Across, as a percentage: the middle of the column.</summary>
+    private string X(int i) => ((i + 0.5) / Buckets.Count * 100).ToString("0.###", Inv);
+
+    /// <summary>One person's line, in the SVG's units (100 across per column, 100 high).</summary>
+    private string Points(ChartSeries s) => string.Join(" ", Buckets.Select((b, i) =>
+        FormattableString.Invariant($"{i * 100 + 50},{100 - b.Hours.GetValueOrDefault(s.Id) / AxisMax * 100:0.###}")));
 
     // A clean top for the axis (like 8, 10, 20, 40) with 2 to 5 gridlines under it
     private double Step
     {
         get
         {
-            double max = Math.Max(MaxTotal, 1);
+            double max = Math.Max(MaxValue, 1);
             foreach (double step in new[] { 1, 2, 4, 5, 10, 20, 25, 50, 100, 200, 500, 1000 })
             {
                 if (max / step <= 5)
@@ -127,7 +161,7 @@
         }
     }
 
-    private double AxisMax => Math.Ceiling(Math.Max(MaxTotal, 1) / Step) * Step;
+    private double AxisMax => Math.Ceiling(Math.Max(MaxValue, 1) / Step) * Step;
 
     private IEnumerable<double> Ticks
     {

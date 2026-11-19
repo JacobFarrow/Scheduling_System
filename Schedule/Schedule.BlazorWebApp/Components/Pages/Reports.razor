@@ -85,16 +85,22 @@
                 <div>
                     <MudText Typo="Typo.h6">Hours worked @(ByDay ? "per day" : "per week")</MudText>
                     <MudText Class="mud-text-secondary" Typo="Typo.caption">
-                        @(_personId == null ? "Each colour is a person. " : "")Hover over or tap a column for the details.
+                        @(_personId == null ? "Each colour is a person. " : "")Hover over or tap @(_lines ? "a day or week" : "a column") for the details.
                     </MudText>
                 </div>
+                <div class="chart-switches">
+                <MudToggleGroup T="bool" @bind-Value="_lines" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                    <MudToggleItem Value="true"><MudIcon Icon="@Icons.Material.Rounded.ShowChart" Size="Size.Small" Title="Lines" /></MudToggleItem>
+                    <MudToggleItem Value="false"><MudIcon Icon="@Icons.Material.Rounded.BarChart" Size="Size.Small" Title="Columns" /></MudToggleItem>
+                </MudToggleGroup>
                 <MudToggleGroup T="bool" Value="ByDay" ValueChanged="SetByDay" Color="Color.Primary" Size="Size.Small"
                                 Outlined="true" Disabled="@(DayCount > MaxDays)">
                     <MudToggleItem Value="true">By day</MudToggleItem>
                     <MudToggleItem Value="false">By week</MudToggleItem>
                 </MudToggleGroup>
+                </div>
             </div>
-            <HoursChart Series="_chartSeries" Buckets="_chartBuckets" />
+            <HoursChart Series="_chartSeries" Buckets="_chartBuckets" Lines="_lines" />
         </MudPaper>
 
         @* ---------- hours table ---------- *@

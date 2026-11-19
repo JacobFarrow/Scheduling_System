@@ -317,3 +317,45 @@
         padding-bottom: 64px;
     }
 }
+
+/* ---------- Day / Week / Month and the view switch ---------- */
+.head-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Meetings in the roster: the edge is striped in the colours of the people expected */
+.pill.meeting.has-people {
+    position: relative;
+    border-left: none;
+    padding-left: 10px;
+    overflow: hidden;
+}
+
+.pill.meeting.has-people::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--stripe);
+}
+
+.pill.meeting ::deep .ad {
+    margin-top: 3px;
+}
+
+@media (max-width: 700px) {
+    .page-head {
+        align-items: flex-start;
+    }
+
+    /* Just the icons for Calendar / Roster / List, so both switches fit on one line */
+    .view-name {
+        display: none;
+    }
+}

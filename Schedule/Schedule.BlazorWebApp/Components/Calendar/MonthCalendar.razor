@@ -1,0 +1,104 @@
+@*
+    A month at a glance: one row per week (Monday to Friday), each day listing its first few blocks.
+    Click a day (or "+3 more") -> OnDayClick, to open it in the day view. Click a block -> OnItemClick.
+*@
+@using Schedule.Core.Services
+
+<div class="mc">
+    <div class="mc-head">
+        @foreach (DateOnly day in WorkWeek.DaysOf(FirstWeek))
+        {
+            <span>@day.ToString("ddd")</span>
+        }
+    </div>
+
+    @for (DateOnly week = FirstWeek; week <= LastDay; week = week.AddDays(7))
+    {
+        <div class="mc-week">
+            @foreach (DateOnly day in WorkWeek.DaysOf(week))
+            {
+                List<CalendarItem> dayItems = Items.Where(it => it.Date == day)
+                    .OrderBy(it => it.Kind == CalendarItemKind.Meeting ? 0 : 1).ThenBy(it => it.Start).ThenBy(it => it.Title).ToList();
+                bool inMonth = day.Month == Month.Month;
+                int shown = dayItems.Count > MaxPerDay ? MaxPerDay - 1 : dayItems.Count;
+                <div class="mc-day @(inMonth ? "" : "other") @(day == Today ? "today" : "")">
+                    <button class="mc-date" @onclick="() => OnDayClick.InvokeAsync(day)" aria-label="@($"Open {day:dddd, MMMM d}")">
+                        @(day.Day == 1 ? day.ToString("MMM d") : day.Day.ToString())
+                    </button>
+
+                    @foreach (CalendarItem item in dayItems.Take(shown))
+                    {
+                        <button class="mc-item @KindClass(item)" style="@ColorStyle(item)" title="@Tooltip(item)"
+                                @onclick="() => OnItemClick.InvokeAsync(item)">
+                            <span class="mc-time">@ShortTime(item.Start)</span>
+                            <span class="mc-label">@(item.Title ?? $"{item.Hours:0.##} h")</span>
+                            @if (item.People.Count > 0)
+                            {
+                                <AttendeeDots People="item.People" Small="true" Max="3" />
+                            }
+                        </button>
+                    }
+                    @if (dayItems.Count > shown)
+                    {
+                        <button class="mc-more" @onclick="() => OnDayClick.InvokeAsync(day)">
+                            +@(dayItems.Count - shown) more
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Any day in the month to show (normally the 1st).</summary>
+    [Parameter, EditorRequired] public DateOnly Month { get; set; }
+
+    [Parameter] public IReadOnlyList<CalendarItem> Items { get; set; } = [];
+
+    [Parameter] public DateOnly? Today { get; set; }
+
+    /// <summary>How many blocks fit in a day before the rest become "+N more".</summary>
+    [Parameter] public int MaxPerDay { get; set; } = 4;
+
+    [Parameter] public EventCallback<DateOnly> OnDayClick { get; set; }
+    [Parameter] public EventCallback<CalendarItem> OnItemClick { get; set; }
+
+    /// <summary>The Monday of the first week shown.</summary>
+    private DateOnly FirstWeek => RangeOf(Month).From;
+
+    private DateOnly LastDay => RangeOf(Month).To;
+
+    /// <summary>The first and last days the month view shows: whole work weeks covering the month.</summary>
+    public static (DateOnly From, DateOnly To) RangeOf(DateOnly month)
+    {
+        DateOnly first = new(month.Year, month.Month, 1);
+        DateOnly last = first.AddMonths(1).AddDays(-1);
+
+        // A month that starts on a weekend begins with the next week; one that ends on a weekend stops on that Friday
+        DateOnly from = WorkWeek.IsWorkDay(first) ? ScheduleService.WeekStartOf(first) : ScheduleService.WeekStartOf(first).AddDays(7);
+        DateOnly to = WorkWeek.LastDay(ScheduleService.WeekStartOf(last));
+        return (from, to);
+    }
+
+    private static string ShortTime(TimeOnly t) =>
+        (t.Minute == 0 ? t.ToString("%h") : t.ToString("h:mm")) + (t.Hour < 12 ? "a" : "p");
+
+    private static string Tooltip(CalendarItem item)
+    {
+        string time = $"{item.Start:h:mm tt} – {item.End:h:mm tt}";
+        string who = item.People.Count > 0 ? $" · {string.Join(", ", item.People.Select(p => p.Name))}" : "";
+        return item.Title == null ? time : $"{item.Title}, {time}{who}";
+    }
+
+    private static string KindClass(CalendarItem item) => item.Kind switch
+    {
+        CalendarItemKind.Meeting => "meeting",
+        _ when item.Color != null => "custom",
+        CalendarItemKind.RecurringShift => "recurring",
+        _ => "shift"
+    };
+
+    private static string ColorStyle(CalendarItem item) =>
+        (item.Color == null ? "" : $"--item-color:{item.Color};") + CalendarStyle.Stripe(item.People);
+}

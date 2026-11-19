@@ -40,37 +40,34 @@ public partial class Team : ComponentBase
     private TeamView _view = TeamView.Calendar;
     private DateOnly _today;
     private int _nowMinutes;
-    private DateOnly _weekStart;
     private bool _loading = true;
     private bool _isBoss;
     private string _myUserId = "";
-    private bool _popupOpen;
     private int _groupId;
+
+    // Day, week or month, and the day / Monday / 1st being shown
+    private CalendarSpan _span = CalendarSpan.Week;
+    private DateOnly _anchor;
 
     private Employee? _me;
     private List<Employee> _people = [];
     private List<ShiftOccurrence> _shifts = [];
     private List<Meeting> _meetings = [];
     private readonly HashSet<int> _hidden = [];
+    private MeetingActions _meetingActions = default!;
 
-    private DateOnly ThisWeekStart => ScheduleService.WeekStartOf(_today);
+    private (DateOnly From, DateOnly To) Showing => SpanDates.RangeOf(_span, _anchor);
+
+    /// <summary>The days across the top of the calendar, roster and list: the work week, or just the one day.</summary>
+    private int DayCount => _span == CalendarSpan.Day ? 1 : WorkWeek.Days;
+
+    private IEnumerable<DateOnly> VisibleDays => Enumerable.Range(0, DayCount).Select(i => _anchor.AddDays(i));
 
     private IEnumerable<Employee> VisiblePeople => _people.Where(p => !_hidden.Contains(p.Id));
 
     private IEnumerable<ShiftOccurrence> VisibleShifts => _shifts.Where(s => !_hidden.Contains(s.EmployeeId));
 
-    private string WeekLabel
-    {
-        get
-        {
-            DateOnly end = WorkWeek.LastDay(_weekStart);
-            return _weekStart.Month == end.Month
-                ? $"{_weekStart:MMMM d} – {end.Day}, {end.Year}"
-                : $"{_weekStart:MMM d} – {end:MMM d}, {end.Year}";
-        }
-    }
-
-    /// <summary>Everything to draw on the calendar grid: visible people's hours, then meetings.</summary>
+    /// <summary>Everything to draw: visible people's hours, then meetings.</summary>
     private List<CalendarItem> CalendarItems
     {
         get
@@ -93,20 +90,7 @@ public partial class Team : ComponentBase
                     Tag = s
                 });
 
-            IEnumerable<CalendarItem> meetings = _meetings.Select(m => new CalendarItem
-            {
-                Key = $"meeting-{m.Id}",
-                Date = m.Date,
-                Start = m.StartTime,
-                End = m.EndTime,
-                Title = m.Title,
-                ShortTitle = "Mtg",
-                Kind = CalendarItemKind.Meeting,
-                Editable = false,
-                Tag = m
-            });
-
-            return shifts.Concat(meetings).ToList();
+            return shifts.Concat(_meetings.Select(MeetingItem.From)).ToList();
         }
     }
 
@@ -115,11 +99,12 @@ public partial class Team : ComponentBase
         DateTimeOffset now = Clock.Now;
         _today = DateOnly.FromDateTime(now.DateTime);
         _nowMinutes = now.Hour * 60 + now.Minute;
-        _weekStart = ThisWeekStart;
+        _anchor = SpanDates.Anchor(_span, _today);
 
         ClaimsPrincipal user = (await AuthState).User;
         _isBoss = (await AuthorizationService.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded;
         _myUserId = ClaimsHelper.UserId(user);
+        _meetingActions = new MeetingActions(DialogService, MeetingService, Snackbar) { IsBoss = _isBoss, MyUserId = _myUserId };
 
         // How they like this page to open (set on their profile; null = automatic)
         _preferredView = Enum.TryParse((await Profiles.GetAsync())?.TeamView, out TeamView v) ? v : null;
@@ -134,11 +119,13 @@ public partial class Team : ComponentBase
         }
         _groupId = current.Group.Id;
         _me = current.Me;
+        _meetingActions.GroupId = _groupId;
+        _meetingActions.Me = _me;
 
-        await LoadWeekAsync();
+        await LoadAsync();
     }
 
-    private async Task LoadWeekAsync()
+    private async Task LoadAsync()
     {
         if (_groupId == 0)
         {
@@ -146,33 +133,57 @@ public partial class Team : ComponentBase
         }
 
         _loading = true;
+        (DateOnly from, DateOnly to) = Showing;
 
         List<Employee> everyone = await EmployeeService.GetTeamAsync(_groupId);
         // You first, then everyone else by name
         _people = everyone.OrderBy(p => p.Id == _me?.Id ? 0 : 1).ThenBy(p => p.Name).ToList();
+        _meetingActions.People = _people;
 
-        _shifts = await ScheduleService.GetTeamWeekAsync(_groupId, _weekStart);
+        _shifts = await ScheduleService.GetTeamRangeAsync(_groupId, from, to);
 
         // Supervisors see every meeting in the group; everyone else sees the ones they're invited to or created
         _meetings = _isBoss
-            ? await MeetingService.GetWeekAsync(_groupId, _weekStart, attendeeId: null)
-            : await MeetingService.GetWeekAsync(_groupId, _weekStart, _me!.Id, orCreatedBy: _myUserId);
+            ? await MeetingService.GetRangeAsync(_groupId, from, to, attendeeId: null)
+            : await MeetingService.GetRangeAsync(_groupId, from, to, _me!.Id, orCreatedBy: _myUserId);
 
         _loading = false;
     }
 
     // ---------- toolbar ----------
 
-    private async Task ChangeWeek(int weeks)
+    private async Task Move(int steps)
     {
-        _weekStart = _weekStart.AddDays(7 * weeks);
-        await LoadWeekAsync();
+        _anchor = SpanDates.Move(_span, _anchor, steps);
+        await LoadAsync();
     }
 
     private async Task GoToToday()
     {
-        _weekStart = ThisWeekStart;
-        await LoadWeekAsync();
+        _anchor = SpanDates.Anchor(_span, _today);
+        await LoadAsync();
+    }
+
+    /// <summary>Day / Week / Month: stays around the same date (today if it's in view).</summary>
+    private async Task SetSpan(CalendarSpan span)
+    {
+        (DateOnly from, DateOnly to) = Showing;
+        DateOnly around = _today >= from && _today <= to ? _today : _anchor;
+        _span = span;
+        _anchor = SpanDates.Anchor(span, around);
+        await LoadAsync();
+    }
+
+    /// <summary>Clicking a day in the month view opens it in the day view.</summary>
+    private async Task OpenDay(DateOnly day)
+    {
+        _span = CalendarSpan.Day;
+        _anchor = SpanDates.Anchor(CalendarSpan.Day, day);
+        if (_view == TeamView.Roster)
+        {
+            _view = TeamView.Calendar;
+        }
+        await LoadAsync();
     }
 
     private void TogglePerson(int employeeId)
@@ -183,16 +194,7 @@ public partial class Team : ComponentBase
         }
     }
 
-    // ---------- meetings (anyone can add one; supervisors can change any, others only their own) ----------
-
-    private bool CanEdit(Meeting m) => _isBoss || m.CreatedById == _myUserId;
-
-    /// <summary>Supervisors can change any meeting; everyone else only meetings they created.</summary>
-    private string? OnlyIfCreatedBy => _isBoss ? null : _myUserId;
-
-    /// <summary>The "+" on a day in the list view: a new meeting that day, 10–11 to start with.</summary>
-    private Task NewMeetingOnDayAsync(DateOnly day) =>
-        NewMeetingAsync(new CalendarRange(day, new TimeOnly(10, 0), new TimeOnly(11, 0)));
+    // ---------- calendar, roster or list ----------
 
     private TeamView? _preferredView;
     private bool _preferenceLoaded;
@@ -243,95 +245,30 @@ public partial class Team : ComponentBase
         return _view != before;
     }
 
+    // ---------- meetings ----------
+
+    /// <summary>The "+" on a day in the list view: a new meeting that day, 10–11 to start with.</summary>
+    private Task NewMeetingOnDayAsync(DateOnly day) =>
+        NewMeetingAsync(new CalendarRange(day, new TimeOnly(10, 0), new TimeOnly(11, 0)));
+
     private Task NewMeetingFromButton()
     {
-        DateOnly day = _today >= _weekStart && _today <= WorkWeek.LastDay(_weekStart) ? _today : _weekStart;
+        (DateOnly from, DateOnly to) = Showing;
+        DateOnly day = _today >= from && _today <= to && WorkWeek.IsWorkDay(_today) ? _today : _anchor;
+        if (_span == CalendarSpan.Month && !(_today >= from && _today <= to))
+        {
+            day = SpanDates.Anchor(CalendarSpan.Day, _anchor); // the first work day of that month
+        }
         return NewMeetingAsync(new CalendarRange(day, new TimeOnly(10, 0), new TimeOnly(11, 0)));
     }
 
     /// <summary>Drag on the calendar (or press New meeting) to create a meeting.</summary>
     private async Task NewMeetingAsync(CalendarRange range)
     {
-        if (_groupId == 0)
+        if (await _meetingActions.CreateAsync(range))
         {
-            return;
+            await LoadAsync();
         }
-
-        MeetingDialogResult? choice = await OpenMeetingDialogAsync(null, range);
-        if (choice?.Action != MeetingDialogAction.Save)
-        {
-            return;
-        }
-
-        Result result = await MeetingService.CreateAsync(_groupId, choice.Input);
-        await AfterChangeAsync(result, "Meeting created");
-    }
-
-    private async Task EditMeetingAsync(Meeting meeting)
-    {
-        MeetingDialogResult? choice = await OpenMeetingDialogAsync(meeting, null);
-        if (choice == null)
-        {
-            return;
-        }
-
-        if (choice.Action == MeetingDialogAction.Delete)
-        {
-            bool? confirmed = await DialogService.ShowMessageBoxAsync(
-                "Delete meeting?",
-                $"\"{meeting.Title}\" will be removed from everyone's calendar.",
-                yesText: "Delete", cancelText: "Cancel");
-            if (confirmed != true)
-            {
-                return;
-            }
-
-            await AfterChangeAsync(await MeetingService.DeleteAsync(_groupId, meeting.Id, OnlyIfCreatedBy), "Meeting deleted");
-            return;
-        }
-
-        await AfterChangeAsync(await MeetingService.UpdateAsync(_groupId, meeting.Id, choice.Input, OnlyIfCreatedBy), "Meeting updated");
-    }
-
-    private async Task<MeetingDialogResult?> OpenMeetingDialogAsync(Meeting? existing, CalendarRange? range)
-    {
-        if (_popupOpen)
-        {
-            return null;
-        }
-
-        var parameters = new DialogParameters<MeetingDialog>
-        {
-            { d => d.GroupId, _groupId },
-            { d => d.People, _people },
-            { d => d.Existing, existing },
-            { d => d.IncludeByDefault, existing == null ? _me?.Id : null }
-        };
-        if (range != null)
-        {
-            parameters.Add(d => d.Date, range.Date);
-            parameters.Add(d => d.Start, range.Start);
-            parameters.Add(d => d.End, range.End);
-        }
-
-        _popupOpen = true;
-        try
-        {
-            IDialogReference dialog = await DialogService.ShowAsync<MeetingDialog>(null, parameters,
-                new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium });
-            DialogResult? result = await dialog.Result;
-            return result is { Canceled: false, Data: MeetingDialogResult choice } ? choice : null;
-        }
-        finally
-        {
-            _popupOpen = false;
-        }
-    }
-
-    private async Task AfterChangeAsync(Result result, string successMessage)
-    {
-        Snackbar.Add(result.Success ? successMessage : result.Error, result.Success ? Severity.Success : Severity.Error);
-        await LoadWeekAsync();
     }
 
     // ---------- clicking a block ----------
@@ -344,8 +281,13 @@ public partial class Team : ComponentBase
     };
 
     // Meetings you can change open the edit pop-up; others show read-only details
-    private Task ShowMeetingAsync(Meeting m) =>
-        CanEdit(m) ? EditMeetingAsync(m) : MeetingDetails.ShowAsync(DialogService, m);
+    private async Task ShowMeetingAsync(Meeting m)
+    {
+        if (await _meetingActions.OpenAsync(m))
+        {
+            await LoadAsync();
+        }
+    }
 
     private Task ShowShiftAsync(Employee person, ShiftOccurrence s)
     {

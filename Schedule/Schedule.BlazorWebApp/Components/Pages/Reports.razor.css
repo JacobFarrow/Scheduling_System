@@ -263,3 +263,9 @@ tfoot td {
         margin-bottom: 12px;
     }
 }
+
+.chart-switches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

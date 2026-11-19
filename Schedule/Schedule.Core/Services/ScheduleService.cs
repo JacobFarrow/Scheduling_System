@@ -69,12 +69,20 @@ namespace Schedule.Core.Services
         /// <summary>
         /// Everyone's shifts in a group (active members, supervisors included) in the week starting <paramref name="weekStart"/>.
         /// </summary>
-        public async Task<List<ShiftOccurrence>> GetTeamWeekAsync(int groupId, DateOnly weekStart)
+        public Task<List<ShiftOccurrence>> GetTeamWeekAsync(int groupId, DateOnly weekStart)
+        {
+            return GetTeamRangeAsync(groupId, WeekStartOf(weekStart), WeekStartOf(weekStart).AddDays(6));
+        }
+
+        /// <summary>
+        /// Everyone's shifts in a group (active members, supervisors included) between <paramref name="from"/> and
+        /// <paramref name="to"/> (both included). Used by the Team page's day, week and month views.
+        /// </summary>
+        public async Task<List<ShiftOccurrence>> GetTeamRangeAsync(int groupId, DateOnly from, DateOnly to)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
             return await GetOccurrencesAsync(
-                db.Shifts.Where(s => s.Employee.GroupId == groupId && s.Employee.IsActive),
-                WeekStartOf(weekStart), WeekStartOf(weekStart).AddDays(6));
+                db.Shifts.Where(s => s.Employee.GroupId == groupId && s.Employee.IsActive), from, to);
         }
 
         /// <summary>

@@ -6,6 +6,7 @@ using Schedule.BlazorWebApp.Components.Dialogs;
 using Schedule.Core.Common;
 using Schedule.Core.Entities;
 using Schedule.Core.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
@@ -19,6 +20,8 @@ public partial class MySchedule : ComponentBase
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private ScheduleService ScheduleService { get; set; } = default!;
     [Inject] private MeetingService MeetingService { get; set; } = default!;
+    [Inject] private EmployeeService EmployeeService { get; set; } = default!;
+    [Inject] private IAuthorizationService AuthorizationService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
@@ -30,37 +33,40 @@ public partial class MySchedule : ComponentBase
     private Employee? _employee;
     private DateOnly _today;
     private int _nowMinutes;
-    private DateOnly _weekStart;
     private List<CalendarItem> _items = [];
     private string? _loadError;
+    private MeetingActions _meetingActions = default!;
+
+    // Day, week or month, and the day / Monday / 1st being shown
+    private CalendarSpan _span = CalendarSpan.Week;
+    private DateOnly _anchor;
 
     // Stops a second pop-up opening if someone drags again while one is already open
     private bool _popupOpen;
 
-    private DateOnly ThisWeekStart => ScheduleService.WeekStartOf(_today);
+    private (DateOnly From, DateOnly To) Showing => SpanDates.RangeOf(_span, _anchor);
 
-    private string WeekLabel
-    {
-        get
-        {
-            DateOnly end = WorkWeek.LastDay(_weekStart);
-            return _weekStart.Month == end.Month
-                ? $"{_weekStart:MMMM d} – {end.Day}, {end.Year}"
-                : $"{_weekStart:MMM d} – {end:MMM d}, {end.Year}";
-        }
-    }
+    /// <summary>The days across the calendar and list: the work week, or just the one day.</summary>
+    private int DayCount => _span == CalendarSpan.Day ? 1 : WorkWeek.Days;
 
     protected override async Task OnInitializedAsync()
     {
         DateTimeOffset now = Clock.Now;
         _today = DateOnly.FromDateTime(now.DateTime);
         _nowMinutes = now.Hour * 60 + now.Minute;
-        _weekStart = ThisWeekStart;
+        _anchor = SpanDates.Anchor(_span, _today);
 
         // How they like this page to open (set on their profile; null = automatic)
         _preferredView = (await Profiles.GetAsync())?.MyScheduleView;
         _preferenceLoaded = true;
         ApplyDefaultView();
+
+        ClaimsPrincipal user = (await AuthState).User;
+        _meetingActions = new MeetingActions(DialogService, MeetingService, Snackbar)
+        {
+            IsBoss = (await AuthorizationService.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded,
+            MyUserId = ClaimsHelper.UserId(user)
+        };
 
         // Their hours in the group they're looking at right now
         _employee = (await Groups.GetAsync())?.Me;
@@ -71,20 +77,26 @@ public partial class MySchedule : ComponentBase
             return;
         }
 
-        await LoadWeekAsync();
+        _meetingActions.GroupId = _employee.GroupId;
+        _meetingActions.Me = _employee;
+        _meetingActions.People = (await EmployeeService.GetTeamAsync(_employee.GroupId))
+            .OrderBy(p => p.Id == _employee.Id ? 0 : 1).ThenBy(p => p.Name).ToList();
+
+        await LoadAsync();
     }
 
-    private async Task LoadWeekAsync()
+    private async Task LoadAsync()
     {
         if (_employee == null)
         {
             return;
         }
 
-        List<ShiftOccurrence> week = await ScheduleService.GetWeekAsync(_employee.Id, _weekStart);
-        List<Meeting> meetings = await MeetingService.GetWeekAsync(_employee.GroupId, _weekStart, _employee.Id);
+        (DateOnly from, DateOnly to) = Showing;
+        List<ShiftOccurrence> shifts = await ScheduleService.GetRangeAsync(_employee.GroupId, _employee.Id, from, to);
+        List<Meeting> meetings = await MeetingService.GetRangeAsync(_employee.GroupId, from, to, _employee.Id);
 
-        IEnumerable<CalendarItem> shiftItems = week.Select(o => new CalendarItem
+        IEnumerable<CalendarItem> shiftItems = shifts.Select(o => new CalendarItem
         {
             Key = $"shift-{o.ShiftId}-{o.Date:yyyyMMdd}",
             Date = o.Date,
@@ -94,38 +106,57 @@ public partial class MySchedule : ComponentBase
             Tag = o
         });
 
-        // Meetings you're invited to: shown alongside your hours, but you can't move them
-        IEnumerable<CalendarItem> meetingItems = meetings.Select(m => new CalendarItem
-        {
-            Key = $"meeting-{m.Id}",
-            Date = m.Date,
-            Start = m.StartTime,
-            End = m.EndTime,
-            Title = m.Title,
-            ShortTitle = "Mtg",
-            Kind = CalendarItemKind.Meeting,
-            Editable = false,
-            Tag = m
-        });
-
-        _items = shiftItems.Concat(meetingItems).ToList();
+        // Meetings you're invited to: shown alongside your hours, but they can't be dragged
+        _items = shiftItems.Concat(meetings.Select(MeetingItem.From)).ToList();
     }
 
-    /// <summary>Hours worked this week (meetings don't count towards the total).</summary>
-    private double WeekHours => _items.Where(i => i.Kind != CalendarItemKind.Meeting).Sum(i => i.Hours);
+    /// <summary>Hours worked in what's shown (meetings don't count towards the total).</summary>
+    private double TotalHours => _items.Where(i => i.Kind != CalendarItemKind.Meeting).Sum(i => i.Hours);
 
-    // ---------- week navigation ----------
+    // ---------- moving between days, weeks and months ----------
 
-    private async Task ChangeWeek(int weeks)
+    private async Task Move(int steps)
     {
-        _weekStart = _weekStart.AddDays(7 * weeks);
-        await LoadWeekAsync();
+        _anchor = SpanDates.Move(_span, _anchor, steps);
+        await LoadAsync();
     }
 
     private async Task GoToToday()
     {
-        _weekStart = ThisWeekStart;
-        await LoadWeekAsync();
+        _anchor = SpanDates.Anchor(_span, _today);
+        await LoadAsync();
+    }
+
+    /// <summary>Day / Week / Month: stays around the same date (today if it's in view).</summary>
+    private async Task SetSpan(CalendarSpan span)
+    {
+        (DateOnly from, DateOnly to) = Showing;
+        DateOnly around = _today >= from && _today <= to ? _today : _anchor;
+        _span = span;
+        _anchor = SpanDates.Anchor(span, around);
+        await LoadAsync();
+    }
+
+    /// <summary>Clicking a day in the month view opens it in the day view.</summary>
+    private async Task OpenDay(DateOnly day)
+    {
+        _span = CalendarSpan.Day;
+        _anchor = SpanDates.Anchor(CalendarSpan.Day, day);
+        await LoadAsync();
+    }
+
+    /// <summary>The day the Add hours and New meeting buttons start on: today if it's shown, otherwise the first day shown.</summary>
+    private DateOnly DefaultDay
+    {
+        get
+        {
+            (DateOnly from, DateOnly to) = Showing;
+            if (_today >= from && _today <= to && WorkWeek.IsWorkDay(_today))
+            {
+                return _today;
+            }
+            return _span == CalendarSpan.Month ? SpanDates.Anchor(CalendarSpan.Day, _anchor) : _anchor;
+        }
     }
 
     // ---------- calendar or list ----------
@@ -193,7 +224,7 @@ public partial class MySchedule : ComponentBase
 
     private async Task CopyLastWeekAsync()
     {
-        if (_employee == null)
+        if (_employee == null || _span != CalendarSpan.Week)
         {
             return;
         }
@@ -216,7 +247,7 @@ public partial class MySchedule : ComponentBase
         _copying = true;
         try
         {
-            var (copied, skipped) = await ScheduleService.CopyPreviousWeekAsync(_employee.Id, _weekStart);
+            var (copied, skipped) = await ScheduleService.CopyPreviousWeekAsync(_employee.Id, _anchor);
 
             if (copied == 0 && skipped == 0)
             {
@@ -236,7 +267,7 @@ public partial class MySchedule : ComponentBase
                 Snackbar.Add(message, copied > 0 ? Severity.Success : Severity.Warning);
             }
 
-            await LoadWeekAsync();
+            await LoadAsync();
         }
         finally
         {
@@ -244,14 +275,10 @@ public partial class MySchedule : ComponentBase
         }
     }
 
-    // ---------- adding ----------
+    // ---------- adding hours ----------
 
-    private Task AddFromButton()
-    {
-        // Default to today if it's in the week being shown, otherwise that week's Monday
-        DateOnly day = _today >= _weekStart && _today <= WorkWeek.LastDay(_weekStart) ? _today : _weekStart;
-        return CreateAsync(new CalendarRange(day, new TimeOnly(9, 0), new TimeOnly(17, 0)));
-    }
+    private Task AddFromButton() =>
+        CreateAsync(new CalendarRange(DefaultDay, new TimeOnly(9, 0), new TimeOnly(17, 0)));
 
     private async Task CreateAsync(CalendarRange range)
     {
@@ -270,13 +297,28 @@ public partial class MySchedule : ComponentBase
         await AfterChangeAsync(result, "Hours added");
     }
 
+    // ---------- meetings (the same as on the Team page) ----------
+
+    private async Task NewMeetingFromButton()
+    {
+        if (_employee != null && !_popupOpen &&
+            await _meetingActions.CreateAsync(new CalendarRange(DefaultDay, new TimeOnly(10, 0), new TimeOnly(11, 0))))
+        {
+            await LoadAsync();
+        }
+    }
+
     // ---------- editing (click a block) ----------
 
     private async Task EditAsync(CalendarItem item)
     {
         if (item.Tag is Meeting meeting)
         {
-            await MeetingDetails.ShowAsync(DialogService, meeting);
+            // Your own meetings (or any, for supervisors) open to be changed; others just show their details
+            if (await _meetingActions.OpenAsync(meeting))
+            {
+                await LoadAsync();
+            }
             return;
         }
 
@@ -402,6 +444,6 @@ public partial class MySchedule : ComponentBase
             Snackbar.Add(successMessage, Severity.Success);
         }
 
-        await LoadWeekAsync();
+        await LoadAsync();
     }
 }

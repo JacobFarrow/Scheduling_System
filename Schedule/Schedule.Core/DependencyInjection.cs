@@ -13,6 +13,7 @@ namespace Schedule.Core
             services.AddScoped<ReportService>();
             services.AddScoped<GroupService>();
             services.AddScoped<LocationService>();
+            services.AddScoped<AnnouncementService>();
 
             return services;
         }
