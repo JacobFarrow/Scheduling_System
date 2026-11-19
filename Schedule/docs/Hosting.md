@@ -118,6 +118,27 @@ Open the site's address. On first start the app creates all its tables in Azure 
 so the sign-in page goes straight to **Create supervisor account**: create yours and your group, then add your
 employees from the **People** page.
 
+## Taking the site down for maintenance
+
+While you work on something (like the database), you can show everyone a friendly "Back soon" page instead of the
+app. In the App Service → **Settings** → **Environment variables**, add:
+
+| Name | Value |
+|---|---|
+| `Maintenance__Enabled` | `true` |
+| `Maintenance__Message` | *(optional)* your own message, e.g. `We're moving to a new database. Back soon!` |
+| `Maintenance__Until` | *(optional)* when you expect to be back, e.g. `around 6 PM` (shows as "Back around 6 PM") |
+
+Press **Apply**. The app restarts and every page shows the maintenance page. To end it, delete
+`Maintenance__Enabled` (or set it to `false`) and press **Apply**. Anyone still looking at the page is taken back to
+the site by themselves within a minute.
+
+- **See it any time:** `/maintenance` on the site shows a preview of the page, even when maintenance is off.
+- **If the database can't be reached** when the app starts, it shows the same page by itself (instead of
+  crashing) and keeps trying every 30 seconds. The site comes back on its own once the database answers.
+- **Health check:** `/health` answers `OK` when the site is working and `503` when it's down. You can point
+  App Service → **Health check** at it if you like.
+
 ---
 
 ## Good to know

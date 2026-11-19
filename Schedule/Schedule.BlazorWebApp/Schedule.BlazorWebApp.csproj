@@ -31,4 +31,10 @@
     <ProjectReference Include="..\Schedule.Infrastructure\Schedule.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The "Back soon" page, built into the app so it can show even when nothing else works (see MaintenanceMode.cs) -->
+    <EmbeddedResource Include="Maintenance\maintenance.html" />
+    <Content Remove="Maintenance\maintenance.html" />
+  </ItemGroup>
+
 </Project>

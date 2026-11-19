@@ -35,13 +35,12 @@ using (IServiceScope scope = app.Services.CreateScope())
         await db.Database.EnsureDeletedAsync();
     }
 
-    await StartupRetry.RunAsync(async () =>
+    if (!await StartupRetry.TryRunAsync(() => DatabaseStartup.PrepareAsync(scope.ServiceProvider), app.Logger))
     {
-        await db.Database.MigrateAsync();
-        await scope.ServiceProvider.GetRequiredService<AccountService>().EnsureRolesAsync();
-    }, app.Logger);
-
-    if (app.Environment.IsDevelopment())
+        // Show the maintenance page instead of crashing, and keep trying in the background
+        MaintenanceMode.WaitForDatabase(app.Services, app.Logger);
+    }
+    else if (app.Environment.IsDevelopment())
     {
         await scope.ServiceProvider.GetRequiredService<DevDataSeeder>().SeedAsync();
     }

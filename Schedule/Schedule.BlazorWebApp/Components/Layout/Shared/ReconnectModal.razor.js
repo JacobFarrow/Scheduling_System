@@ -13,10 +13,26 @@ function handleReconnectStateChanged(event) {
         reconnectModal.showModal();
     } else if (event.detail.state === "hide") {
         reconnectModal.close();
+    } else if (event.detail.state === "retrying") {
+        goToMaintenancePageIfDown();
     } else if (event.detail.state === "failed") {
         document.addEventListener("visibilitychange", retryWhenDocumentBecomesVisible);
+        goToMaintenancePageIfDown();
     } else if (event.detail.state === "rejected") {
         location.reload();
+    }
+}
+
+// The server answers but says it's down for maintenance: reload, so the "Back soon" page shows
+// (it then brings them back by itself once the site is up again)
+async function goToMaintenancePageIfDown() {
+    try {
+        const response = await fetch("/health", { cache: "no-store" });
+        if (response.status === 503) {
+            location.reload();
+        }
+    } catch {
+        // Can't reach the server at all yet: keep trying to reconnect as normal
     }
 }
 
