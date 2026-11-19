@@ -17,6 +17,9 @@ public static class Configurer
 {
     public static void ConfigureWeb(this IServiceCollection services, IConfiguration config, IHostEnvironment env)
     {
+        // The "Back soon" page: while maintenance is switched on, or if the database can't be reached
+        services.AddMaintenancePage();
+
         // App settings (appsettings.json), checked at startup
         services.AddOptions<Settings>().Bind(config).ValidateDataAnnotations().ValidateOnStart();
         services.AddTransient(sp => sp.GetRequiredService<IOptionsSnapshot<Settings>>().Value);

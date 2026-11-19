@@ -1,31 +1,43 @@
-﻿<script type="module" src="@Assets["Components/Layout/Shared/ReconnectModal.razor.js"]"></script>
+﻿@* Shown when the page loses its live connection to the server (e.g. the site restarting after an update, or
+   going down for maintenance). Matches the "Back soon" page. The behaviour is in ReconnectModal.razor.js. *@
+<script type="module" src="@Assets["Components/Layout/Shared/ReconnectModal.razor.js"]"></script>
 
 <dialog id="components-reconnect-modal" data-nosnippet>
     <div class="components-reconnect-container">
-        <div class="components-rejoining-animation" aria-hidden="true">
-            <div></div>
-            <div></div>
+        <div class="rc-mascot" aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+                <rect x="8" y="14" width="48" height="44" rx="10" fill="#fff" stroke="#006eb6" stroke-width="3.5" />
+                <path d="M8 24a10 10 0 0 1 10-10h28a10 10 0 0 1 10 10v4H8z" fill="#006eb6" />
+                <rect x="19" y="8" width="5" height="11" rx="2.5" fill="#005492" />
+                <rect x="40" y="8" width="5" height="11" rx="2.5" fill="#005492" />
+                <circle class="rc-dot" cx="22" cy="43" r="3.5" fill="#006eb6" />
+                <circle class="rc-dot" cx="32" cy="43" r="3.5" fill="#7c3aed" />
+                <circle class="rc-dot" cx="42" cy="43" r="3.5" fill="#e91e63" />
+            </svg>
         </div>
+
+        <h2 class="components-reconnect-first-attempt-visible">Reconnecting…</h2>
         <p class="components-reconnect-first-attempt-visible">
-            Rejoining the server...
+            We lost touch with the server for a moment. This usually sorts itself out in a few seconds.
         </p>
+
+        <h2 class="components-reconnect-repeated-attempt-visible">Still reconnecting…</h2>
         <p class="components-reconnect-repeated-attempt-visible">
-            Rejoin failed... trying again in <span id="components-seconds-to-next-attempt"></span> seconds.
+            The site may be restarting after an update. Trying again in <b id="components-seconds-to-next-attempt"></b> seconds.
         </p>
+
+        <h2 class="components-reconnect-failed-visible">Can't reach the server</h2>
         <p class="components-reconnect-failed-visible">
-            Failed to rejoin.<br />Please retry or reload the page.
+            Check your internet connection, then try again. If the site is down for maintenance, we'll show you when it's back.
         </p>
-        <button id="components-reconnect-button" class="components-reconnect-failed-visible">
-            Retry
-        </button>
-        <p class="components-pause-visible">
-            The session has been paused by the server.
-        </p>
-        <button id="components-resume-button" class="components-pause-visible">
-            Resume
-        </button>
-        <p class="components-resume-failed-visible">
-            Failed to resume the session.<br />Please reload the page.
-        </p>
+        <button id="components-reconnect-button" class="components-reconnect-failed-visible">Try again</button>
+
+        <h2 class="components-pause-visible">Paused</h2>
+        <p class="components-pause-visible">This page was paused while you were away.</p>
+        <button id="components-resume-button" class="components-pause-visible">Carry on</button>
+
+        <h2 class="components-resume-failed-visible">Let's start fresh</h2>
+        <p class="components-resume-failed-visible">We couldn't pick up where you left off. Please reload the page.</p>
+        <button id="components-reload-button" class="components-resume-failed-visible" onclick="location.reload()">Reload</button>
     </div>
 </dialog>

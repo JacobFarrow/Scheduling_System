@@ -25,12 +25,11 @@ WebApplication app = builder.Build();
 // Create or update the database and make sure the Boss/Employee roles exist
 using (IServiceScope scope = app.Services.CreateScope())
 {
-    ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    await StartupRetry.RunAsync(async () =>
+    if (!await StartupRetry.TryRunAsync(() => DatabaseStartup.PrepareAsync(scope.ServiceProvider), app.Logger))
     {
-        await db.Database.MigrateAsync();
-        await scope.ServiceProvider.GetRequiredService<AccountService>().EnsureRolesAsync();
-    }, app.Logger);
+        // Show the maintenance page instead of crashing, and keep trying in the background
+        MaintenanceMode.WaitForDatabase(app.Services, app.Logger);
+    }
 }
 
 if (!app.Environment.IsDevelopment())
