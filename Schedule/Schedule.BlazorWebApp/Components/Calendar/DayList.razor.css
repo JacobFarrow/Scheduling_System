@@ -190,3 +190,9 @@
         padding-bottom: 6px;
     }
 }
+
+/* A meeting's edge: one band per person expected, in their colours */
+.dl-item.has-people .dl-bar {
+    width: 5px;
+    background: var(--stripe);
+}

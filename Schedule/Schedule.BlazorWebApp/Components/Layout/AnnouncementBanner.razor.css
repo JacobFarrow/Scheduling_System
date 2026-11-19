@@ -1,0 +1,98 @@
+.banners {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.banner {
+    --c: #006eb6;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 8px 10px 14px;
+    border: 1px solid color-mix(in srgb, var(--c) 28%, white);
+    border-left: 4px solid var(--c);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--c) 8%, white);
+    color: #0f172a;
+    font-size: 0.9rem;
+    line-height: 1.4;
+}
+
+.banner.event {
+    --c: #db2777;
+}
+
+.banner.important {
+    --c: #d97706;
+}
+
+.banner ::deep .banner-icon {
+    color: var(--c);
+    flex-shrink: 0;
+}
+
+.banner-text {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.banner-when {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c) 14%, white);
+    color: color-mix(in srgb, var(--c) 70%, black);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.banner-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: #64748b;
+    cursor: pointer;
+}
+
+.banner-close:hover {
+    background: color-mix(in srgb, var(--c) 14%, white);
+}
+
+/* Phones: the dates go under the message */
+@media (max-width: 700px) {
+    .banners {
+        margin-bottom: 12px;
+    }
+
+    .banner {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        row-gap: 4px;
+        padding: 8px 4px 8px 12px;
+        font-size: 0.85rem;
+    }
+
+    .banner-text {
+        flex-basis: calc(100% - 80px);
+    }
+
+    .banner-when {
+        order: 3;
+        margin-left: 30px;
+    }
+
+    .banner-close {
+        margin-left: auto;
+    }
+}

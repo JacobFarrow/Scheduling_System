@@ -18,6 +18,7 @@ namespace Schedule.Core.Entities.Common
         DbSet<Meeting> Meetings { get; }
         DbSet<MeetingAttendee> MeetingAttendees { get; }
         DbSet<MeetingLocation> MeetingLocations { get; }
+        DbSet<Announcement> Announcements { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = new CancellationToken());
 

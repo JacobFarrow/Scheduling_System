@@ -14,8 +14,11 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    /// <summary>The Monday of the week to show.</summary>
+    /// <summary>The first day to show: the Monday of the week, or the one day in the day view.</summary>
     [Parameter, EditorRequired] public DateOnly WeekStart { get; set; }
+
+    /// <summary>How many days, side by side (the work week, or 1 for the day view).</summary>
+    [Parameter] public int Days { get; set; } = WorkWeek.Days;
 
     [Parameter] public IReadOnlyList<CalendarItem> Items { get; set; } = [];
 

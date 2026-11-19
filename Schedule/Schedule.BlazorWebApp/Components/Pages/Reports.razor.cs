@@ -56,6 +56,9 @@ public partial class Reports : ComponentBase
     private List<ChartSeries> _chartSeries = [];
     private List<ChartBucket> _chartBuckets = [];
 
+    /// <summary>Show the chart as lines (the default) or stacked columns.</summary>
+    private bool _lines = true;
+
     /// <summary>Null until someone presses By day / By week (then their choice sticks until the dates change).</summary>
     private bool? _byDayChoice;
 

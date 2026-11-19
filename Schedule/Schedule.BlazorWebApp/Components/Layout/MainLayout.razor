@@ -83,6 +83,13 @@
     </header>
 
     <main class="content">
+        @* The group's announcements for today (supervisors post them on the Home page) *@
+        <AuthorizeView>
+            <Authorized>
+                <AnnouncementBanner />
+            </Authorized>
+        </AuthorizeView>
+
         <ErrorBoundary @ref="_errorBoundary">
             <ChildContent>
                 @Body

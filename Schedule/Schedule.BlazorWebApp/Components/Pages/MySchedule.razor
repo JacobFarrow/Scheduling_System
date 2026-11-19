@@ -9,7 +9,11 @@
         <div>
             <MudText Typo="Typo.h4" Class="page-title">My Schedule</MudText>
             <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                @if (_listView)
+                @if (_span == CalendarSpan.Month)
+                {
+                    <text>Your hours and meetings for the month. Click a day to see it in full.</text>
+                }
+                else if (_listView)
                 {
                     <text>Tap <b>+</b> on a day to add hours, or tap a block to change it.</text>
                 }
@@ -25,18 +29,26 @@
                 <span class="dot recurring"></span> Repeats weekly
                 <span class="dot meeting"></span> Meeting
             </div>
-            <MudToggleGroup T="bool" @bind-Value="_listView" Color="Color.Primary" Size="Size.Small" Outlined="true">
-                <MudToggleItem Value="false">
-                    <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
-                        <MudIcon Icon="@Icons.Material.Rounded.CalendarViewWeek" Size="Size.Small" /><span>Calendar</span>
-                    </MudStack>
-                </MudToggleItem>
-                <MudToggleItem Value="true">
-                    <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
-                        <MudIcon Icon="@Icons.Material.Rounded.ViewAgenda" Size="Size.Small" /><span>List</span>
-                    </MudStack>
-                </MudToggleItem>
+            <MudToggleGroup T="CalendarSpan" Value="_span" ValueChanged="SetSpan" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                <MudToggleItem Value="CalendarSpan.Day">Day</MudToggleItem>
+                <MudToggleItem Value="CalendarSpan.Week">Week</MudToggleItem>
+                <MudToggleItem Value="CalendarSpan.Month">Month</MudToggleItem>
             </MudToggleGroup>
+            @if (_span != CalendarSpan.Month)
+            {
+                <MudToggleGroup T="bool" @bind-Value="_listView" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                    <MudToggleItem Value="false">
+                        <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIcon Icon="@Icons.Material.Rounded.CalendarViewWeek" Size="Size.Small" /><span class="view-name">Calendar</span>
+                        </MudStack>
+                    </MudToggleItem>
+                    <MudToggleItem Value="true">
+                        <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIcon Icon="@Icons.Material.Rounded.ViewAgenda" Size="Size.Small" /><span class="view-name">List</span>
+                        </MudStack>
+                    </MudToggleItem>
+                </MudToggleGroup>
+            }
         </div>
     </div>
 
@@ -50,24 +62,32 @@
             <div class="toolbar">
                 <div class="nav">
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="GoToToday"
-                               Disabled="@(_weekStart == ThisWeekStart)">Today</MudButton>
-                    <MudIconButton Icon="@Icons.Material.Rounded.ChevronLeft" OnClick="() => ChangeWeek(-1)"
-                                   aria-label="Previous week" Size="Size.Small" />
-                    <MudIconButton Icon="@Icons.Material.Rounded.ChevronRight" OnClick="() => ChangeWeek(1)"
-                                   aria-label="Next week" Size="Size.Small" />
-                    <MudText Typo="Typo.h6" Class="week-label">@WeekLabel</MudText>
+                               Disabled="@SpanDates.ShowsToday(_span, _anchor, _today)">Today</MudButton>
+                    <MudIconButton Icon="@Icons.Material.Rounded.ChevronLeft" OnClick="() => Move(-1)"
+                                   aria-label="@($"Previous {SpanDates.Unit(_span)}")" Size="Size.Small" />
+                    <MudIconButton Icon="@Icons.Material.Rounded.ChevronRight" OnClick="() => Move(1)"
+                                   aria-label="@($"Next {SpanDates.Unit(_span)}")" Size="Size.Small" />
+                    <MudText Typo="Typo.h6" Class="week-label">@SpanDates.Label(_span, _anchor)</MudText>
                 </div>
                 <div class="nav actions">
                     <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
-                        @($"{WeekHours:0.##} h this week")
+                        @($"{TotalHours:0.##} h this {SpanDates.Noun(_span)}")
                     </MudChip>
-                    <MudTooltip Text="Copy last week's hours into this week (repeating hours already show)">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Rounded.ContentCopy" OnClick="CopyLastWeekAsync"
-                                   Disabled="@(_employee == null || _copying)" Class="copy-btn">
-                            Copy last week
-                        </MudButton>
-                    </MudTooltip>
+                    @if (_span == CalendarSpan.Week)
+                    {
+                        <MudTooltip Text="Copy last week's hours into this week (repeating hours already show)">
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Rounded.ContentCopy" OnClick="CopyLastWeekAsync"
+                                       Disabled="@(_employee == null || _copying)" Class="copy-btn">
+                                Copy last week
+                            </MudButton>
+                        </MudTooltip>
+                    }
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Rounded.GroupAdd" OnClick="NewMeetingFromButton"
+                               Disabled="@(_employee == null)" Class="desktop-only">
+                        New meeting
+                    </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
                                StartIcon="@Icons.Material.Rounded.Add" OnClick="AddFromButton"
                                Disabled="@(_employee == null)" Class="desktop-only">
@@ -85,9 +105,18 @@
             {
                 @* Wait until we know which view they like *@
             }
+            else if (_span == CalendarSpan.Month)
+            {
+                <MonthCalendar Month="_anchor"
+                               Items="_items"
+                               Today="_today"
+                               OnDayClick="OpenDay"
+                               OnItemClick="EditAsync" />
+            }
             else if (_listView)
             {
-                <DayList WeekStart="_weekStart"
+                <DayList WeekStart="_anchor"
+                         Days="DayCount"
                          Items="_items"
                          Today="_today"
                          EmptyText="Not working"
@@ -96,7 +125,8 @@
             }
             else
             {
-                <WeekCalendar WeekStart="_weekStart"
+                <WeekCalendar WeekStart="_anchor"
+                              Days="DayCount"
                               Items="_items"
                               Today="_today"
                               NowMinutes="_nowMinutes"
@@ -106,7 +136,9 @@
             }
         </MudPaper>
 
-        @* Phones: a round "+" in the corner instead of the Add hours button *@
+        @* Phones: round buttons in the corner instead of the Add hours and New meeting buttons *@
+        <MudFab Class="phone-fab second" Color="Color.Secondary" Size="Size.Small" StartIcon="@Icons.Material.Rounded.GroupAdd"
+                OnClick="NewMeetingFromButton" Disabled="@(_employee == null)" aria-label="New meeting" />
         <MudFab Class="phone-fab" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
                 OnClick="AddFromButton" Disabled="@(_employee == null)" aria-label="Add hours" />
     }

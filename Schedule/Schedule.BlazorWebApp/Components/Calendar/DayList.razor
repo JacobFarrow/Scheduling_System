@@ -4,7 +4,7 @@
 *@
 
 <div class="dl">
-    @for (int i = 0; i < WorkWeek.Days; i++)
+    @for (int i = 0; i < Days; i++)
     {
         DateOnly day = WeekStart.AddDays(i);
         List<CalendarItem> dayItems = Items.Where(it => it.Date == day).OrderBy(it => it.Start).ThenBy(it => it.Title).ToList();
@@ -46,7 +46,8 @@
                 <div class="dl-items">
                     @foreach (CalendarItem item in dayItems)
                     {
-                        <button class="dl-item @KindClass(item)" style="@ColorStyle(item)" @onclick="() => OnItemClick.InvokeAsync(item)">
+                        <button class="dl-item @KindClass(item) @(item.People.Count > 0 ? "has-people" : "")"
+                                style="@(ColorStyle(item) + CalendarStyle.Stripe(item.People))" @onclick="() => OnItemClick.InvokeAsync(item)">
                             <span class="dl-bar"></span>
                             <span class="dl-main">
                                 <span class="dl-time">@Range(item)</span>
@@ -61,6 +62,7 @@
                                     </span>
                                 }
                             </span>
+                            <AttendeeDots People="item.People" />
                             @if (item.Kind == CalendarItemKind.RecurringShift)
                             {
                                 <MudIcon Icon="@Icons.Material.Rounded.Repeat" Size="Size.Small" Class="dl-repeat" title="Repeats every week" />
@@ -79,8 +81,11 @@
 </div>
 
 @code {
-    /// <summary>The Monday of the week to show.</summary>
+    /// <summary>The first day to show: the Monday of the week, or the one day in the day view.</summary>
     [Parameter, EditorRequired] public DateOnly WeekStart { get; set; }
+
+    /// <summary>How many days to list (the work week, or 1 for the day view).</summary>
+    [Parameter] public int Days { get; set; } = WorkWeek.Days;
 
     [Parameter] public IReadOnlyList<CalendarItem> Items { get; set; } = [];
 

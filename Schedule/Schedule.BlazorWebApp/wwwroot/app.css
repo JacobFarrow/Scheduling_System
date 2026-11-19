@@ -498,6 +498,12 @@ h1:focus {
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25) !important;
     }
 
+    /* A smaller second button stacked above the main one (e.g. "New meeting" on My Schedule) */
+    .phone-fab.second {
+        right: 20px;
+        bottom: calc(148px + env(safe-area-inset-bottom));
+    }
+
     /* The normal button the round one replaces */
     .desktop-only {
         display: none !important;

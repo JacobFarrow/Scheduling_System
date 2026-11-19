@@ -142,3 +142,10 @@
         padding-bottom: 64px;
     }
 }
+
+/* Phones: just the icons for Calendar / List, so both switches fit */
+@media (max-width: 700px) {
+    .view-name {
+        display: none;
+    }
+}

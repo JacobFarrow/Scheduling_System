@@ -72,6 +72,19 @@
             </a>
         </AuthorizeView>
     </div>
+
+    @if (_group != null)
+    {
+        @* The banners at the top of every page; supervisors post them here *@
+        <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
+            <Authorized>
+                <AnnouncementsCard GroupId="_group.Id" CanManage="true" />
+            </Authorized>
+            <NotAuthorized>
+                <AnnouncementsCard GroupId="_group.Id" CanManage="false" />
+            </NotAuthorized>
+        </AuthorizeView>
+    }
 </div>
 
 @code {

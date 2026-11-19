@@ -216,3 +216,54 @@
     color: var(--ink);
     font-weight: 600;
 }
+
+/* ---------- lines ---------- */
+.lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.lines polyline {
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke; /* stays 2.5px thick however the chart is stretched */
+}
+
+.pt {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    margin: 0 0 -4px -4px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    box-sizing: content-box;
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Hovering a day or week in the line chart: a faint guide line down the middle */
+.slot.line::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: transparent;
+}
+
+.slot.line:hover,
+.slot.line:focus {
+    background: transparent;
+}
+
+.slot.line:hover::after,
+.slot.line:focus::after {
+    background: #cbd5e1;
+}

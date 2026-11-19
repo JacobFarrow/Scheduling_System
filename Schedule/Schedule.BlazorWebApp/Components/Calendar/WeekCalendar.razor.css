@@ -355,3 +355,48 @@
         font-weight: 700;
     }
 }
+
+/* ---------- meetings: coloured by who is expected ---------- */
+/* The left edge becomes one band per person, in their colours */
+.wc-item.has-people {
+    border-left-width: 0;
+    padding-left: 11px;
+}
+
+.wc-item.has-people::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 5px;
+    background: var(--stripe);
+}
+
+.wc-item.has-people.narrow {
+    padding-left: 6px;
+}
+
+.wc-item-time {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.wc-item-time > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wc-item-title ::deep .ad,
+.wc-item-time ::deep .ad {
+    margin-left: auto;
+}
+
+.wc-item-title > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

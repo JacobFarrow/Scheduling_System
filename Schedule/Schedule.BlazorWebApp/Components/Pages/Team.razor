@@ -12,7 +12,11 @@
             <MudText Typo="Typo.h4" Class="page-title">Team</MudText>
             <MudText Class="mud-text-secondary" Typo="Typo.body2">
                 <text>Everyone's hours, plus @(_isBoss ? "all meetings" : "the meetings you're in or created").&nbsp;</text>
-                @if (_view == TeamView.List)
+                @if (_span == CalendarSpan.Month)
+                {
+                    <text>Click a day to see it in full.</text>
+                }
+                else if (_view == TeamView.List)
                 {
                     <text>Tap <b>+</b> on a day or press <b>New meeting</b> to add one.</text>
                 }
@@ -26,35 +30,45 @@
                 }
             </MudText>
         </div>
-        <MudToggleGroup T="TeamView" @bind-Value="_view" Color="Color.Primary" Size="Size.Small" Outlined="true">
-            <MudToggleItem Value="TeamView.Calendar">
-                <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
-                    <MudIcon Icon="@Icons.Material.Rounded.CalendarViewWeek" Size="Size.Small" /><span>Calendar</span>
-                </MudStack>
-            </MudToggleItem>
-            <MudToggleItem Value="TeamView.Roster">
-                <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
-                    <MudIcon Icon="@Icons.Material.Rounded.TableRows" Size="Size.Small" /><span>Roster</span>
-                </MudStack>
-            </MudToggleItem>
-            <MudToggleItem Value="TeamView.List">
-                <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
-                    <MudIcon Icon="@Icons.Material.Rounded.ViewAgenda" Size="Size.Small" /><span>List</span>
-                </MudStack>
-            </MudToggleItem>
-        </MudToggleGroup>
+        <div class="head-right">
+            <MudToggleGroup T="CalendarSpan" Value="_span" ValueChanged="SetSpan" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                <MudToggleItem Value="CalendarSpan.Day">Day</MudToggleItem>
+                <MudToggleItem Value="CalendarSpan.Week">Week</MudToggleItem>
+                <MudToggleItem Value="CalendarSpan.Month">Month</MudToggleItem>
+            </MudToggleGroup>
+            @if (_span != CalendarSpan.Month)
+            {
+                <MudToggleGroup T="TeamView" @bind-Value="_view" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                    <MudToggleItem Value="TeamView.Calendar">
+                        <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIcon Icon="@Icons.Material.Rounded.CalendarViewWeek" Size="Size.Small" /><span class="view-name">Calendar</span>
+                        </MudStack>
+                    </MudToggleItem>
+                    <MudToggleItem Value="TeamView.Roster">
+                        <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIcon Icon="@Icons.Material.Rounded.TableRows" Size="Size.Small" /><span class="view-name">Roster</span>
+                        </MudStack>
+                    </MudToggleItem>
+                    <MudToggleItem Value="TeamView.List">
+                        <MudStack Row Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIcon Icon="@Icons.Material.Rounded.ViewAgenda" Size="Size.Small" /><span class="view-name">List</span>
+                        </MudStack>
+                    </MudToggleItem>
+                </MudToggleGroup>
+            }
+        </div>
     </div>
 
     <MudPaper Elevation="0" Outlined="true" Class="team-card">
         <div class="toolbar">
             <div class="nav">
                 <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="GoToToday"
-                           Disabled="@(_weekStart == ThisWeekStart)">Today</MudButton>
-                <MudIconButton Icon="@Icons.Material.Rounded.ChevronLeft" OnClick="() => ChangeWeek(-1)"
-                               aria-label="Previous week" Size="Size.Small" />
-                <MudIconButton Icon="@Icons.Material.Rounded.ChevronRight" OnClick="() => ChangeWeek(1)"
-                               aria-label="Next week" Size="Size.Small" />
-                <MudText Typo="Typo.h6" Class="week-label">@WeekLabel</MudText>
+                           Disabled="@SpanDates.ShowsToday(_span, _anchor, _today)">Today</MudButton>
+                <MudIconButton Icon="@Icons.Material.Rounded.ChevronLeft" OnClick="() => Move(-1)"
+                               aria-label="@($"Previous {SpanDates.Unit(_span)}")" Size="Size.Small" />
+                <MudIconButton Icon="@Icons.Material.Rounded.ChevronRight" OnClick="() => Move(1)"
+                               aria-label="@($"Next {SpanDates.Unit(_span)}")" Size="Size.Small" />
+                <MudText Typo="Typo.h6" Class="week-label">@SpanDates.Label(_span, _anchor)</MudText>
             </div>
             <div class="nav">
                 <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" Icon="@Icons.Material.Rounded.Schedule">
@@ -112,9 +126,18 @@
         @if (!_preferenceLoaded)
         {
         }
+        else if (_span == CalendarSpan.Month)
+        {
+            <MonthCalendar Month="_anchor"
+                           Items="CalendarItems"
+                           Today="_today"
+                           OnDayClick="OpenDay"
+                           OnItemClick="ShowDetailsAsync" />
+        }
         else if (_view == TeamView.Calendar)
         {
-            <WeekCalendar WeekStart="_weekStart"
+            <WeekCalendar WeekStart="_anchor"
+                          Days="DayCount"
                           Items="CalendarItems"
                           Today="_today"
                           NowMinutes="_nowMinutes"
@@ -124,7 +147,8 @@
         }
         else if (_view == TeamView.List)
         {
-            <DayList WeekStart="_weekStart"
+            <DayList WeekStart="_anchor"
+                     Days="DayCount"
                      Items="CalendarItems"
                      Today="_today"
                      EmptyText="No one scheduled"
@@ -135,13 +159,12 @@
         else
         {
             <div class="roster-scroll">
-                <table class="roster">
+                <table class="roster @(_span == CalendarSpan.Day ? "one-day" : "")">
                     <thead>
                         <tr>
                             <th class="who"></th>
-                            @for (int i = 0; i < WorkWeek.Days; i++)
+                            @foreach (DateOnly day in VisibleDays)
                             {
-                                DateOnly day = _weekStart.AddDays(i);
                                 <th class="@(day == _today ? "today" : "")">
                                     <span class="dow">@day.ToString("ddd")</span>
                                     <span class="date">@day.Day</span>
@@ -155,14 +178,16 @@
                         {
                             <tr class="meetings-row">
                                 <td class="who"><span class="label">Meetings</span></td>
-                                @for (int i = 0; i < WorkWeek.Days; i++)
+                                @foreach (DateOnly day in VisibleDays)
                                 {
-                                    DateOnly day = _weekStart.AddDays(i);
                                     <td class="@(day == _today ? "today" : "")">
                                         @foreach (Meeting m in _meetings.Where(m => m.Date == day))
                                         {
-                                            <button class="pill meeting" @onclick="() => ShowMeetingAsync(m)">
+                                            List<CalendarPerson> expected = MeetingItem.PeopleIn(m);
+                                            <button class="pill meeting @(expected.Count > 0 ? "has-people" : "")"
+                                                    style="@CalendarStyle.Stripe(expected)" @onclick="() => ShowMeetingAsync(m)">
                                                 <b>@m.Title</b><span>@Range(m.StartTime, m.EndTime)</span>
+                                                <AttendeeDots People="expected" Small="true" Max="5" />
                                             </button>
                                         }
                                     </td>
@@ -180,7 +205,7 @@
                                     @if (_isBoss)
                                     {
                                         @* Bosses can jump to this person's history *@
-                                        <a class="name link" href="@($"reports/person/{person.Id}?week={_weekStart:yyyy-MM-dd}")"
+                                        <a class="name link" href="@($"reports/person/{person.Id}?week={ScheduleService.WeekStartOf(_anchor):yyyy-MM-dd}")"
                                            title="See @person.Name's history">@person.Name</a>
                                     }
                                     else
@@ -194,9 +219,8 @@
                                         </span>
                                     }
                                 </td>
-                                @for (int i = 0; i < WorkWeek.Days; i++)
+                                @foreach (DateOnly day in VisibleDays)
                                 {
-                                    DateOnly day = _weekStart.AddDays(i);
                                     <td class="@(day == _today ? "today" : "")">
                                         @foreach (ShiftOccurrence s in theirs.Where(s => s.Date == day))
                                         {
@@ -217,7 +241,7 @@
 
                         @if (!VisiblePeople.Any() && !_loading)
                         {
-                            <tr><td colspan="@(WorkWeek.Days + 2)" class="empty">Nobody to show. Click a name above to show them.</td></tr>
+                            <tr><td colspan="@(DayCount + 2)" class="empty">Nobody to show. Click a name above to show them.</td></tr>
                         }
                     </tbody>
                 </table>

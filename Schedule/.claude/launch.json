@@ -12,6 +12,12 @@
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "Schedule.BlazorWebApp", "--launch-profile", "first-run"],
       "port": 5049
+    },
+    {
+      "name": "jonathan-app",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "C:\\Users\\jacob805ym\\Documents\\Dev\\jonathan_proj\\MudBlazorGame.BlazorWebApp", "--launch-profile", "http", "--urls", "http://localhost:5091"],
+      "port": 5091
     }
   ]
 }
