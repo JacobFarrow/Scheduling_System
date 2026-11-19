@@ -7,19 +7,18 @@
 <PageTitle>Reports</PageTitle>
 
 <div class="reports">
-    <div class="page-head">
-        <div>
-            <MudText Typo="Typo.h4" Class="page-title">Reports</MudText>
-            <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                Look back at hours worked and meetings. Click a person to see their weeks on the calendar.
-            </MudText>
-        </div>
-        <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false"
-                   StartIcon="@Icons.Material.Rounded.Download" OnClick="DownloadAsync"
-                   Disabled="@(_report == null || _downloading)">
-            @(_downloading ? "Preparing…" : "Download Excel")
-        </MudButton>
-    </div>
+    <PageHeader Title="Reports" Icon="@Icons.Material.Rounded.Insights" Color="#16a34a">
+        <ChildContent>
+            Look back at hours worked and meetings. Click a person to see their weeks on the calendar.
+        </ChildContent>
+        <Actions>
+            <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false"
+                       StartIcon="@Icons.Material.Rounded.Download" OnClick="DownloadAsync"
+                       Disabled="@(_report == null || _downloading)">
+                @(_downloading ? "Preparing…" : "Download Excel")
+            </MudButton>
+        </Actions>
+    </PageHeader>
 
     @* ---------- filters ---------- *@
     <MudPaper Elevation="0" Outlined="true" Class="filters">
@@ -61,19 +60,23 @@
     {
         @* ---------- summary tiles ---------- *@
         <div class="tiles">
-            <div class="tile">
+            <div class="tile" style="--c:#006eb6">
+                <span class="tile-icon"><MudIcon Icon="@Icons.Material.Rounded.Schedule" /></span>
                 <span class="tile-label">Total hours</span>
                 <span class="tile-value">@Hours(_report.TotalHours)</span>
             </div>
-            <div class="tile">
+            <div class="tile" style="--c:#ec4899">
+                <span class="tile-icon"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
                 <span class="tile-label">People with hours</span>
                 <span class="tile-value">@_report.People.Count(p => p.Total > 0)</span>
             </div>
-            <div class="tile">
+            <div class="tile" style="--c:#7c3aed">
+                <span class="tile-icon"><MudIcon Icon="@Icons.Material.Rounded.TrendingUp" /></span>
                 <span class="tile-label">Average per week</span>
                 <span class="tile-value">@Hours(_report.Weeks.Count == 0 ? 0 : _report.TotalHours / _report.Weeks.Count)</span>
             </div>
-            <div class="tile">
+            <div class="tile" style="--c:#f59e0b">
+                <span class="tile-icon"><MudIcon Icon="@Icons.Material.Rounded.EventAvailable" /></span>
                 <span class="tile-label">Meetings</span>
                 <span class="tile-value">@_report.Meetings.Count</span>
             </div>

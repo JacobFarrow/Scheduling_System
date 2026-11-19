@@ -343,3 +343,44 @@ tr.inactive .avatar {
         padding: 8px 0 2px 40px;
     }
 }
+
+/* ================================================================
+   The fresh look: rounder cards, bigger colourful avatars
+   ================================================================ */
+.people-page ::deep .group-card,
+.people-page ::deep .card {
+    border-radius: 18px;
+}
+
+.group-mark {
+    border-radius: 14px;
+    background: #fce7f3;
+    color: #db2777;
+}
+
+.group-name {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.avatar {
+    width: 36px;
+    height: 36px;
+    border: 2px solid #fff;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(11, 37, 71, 0.15);
+    transition: transform 0.25s var(--app-bounce);
+}
+
+tbody tr:hover .avatar {
+    transform: scale(1.1) rotate(-4deg);
+}
+
+.name {
+    font-weight: 700;
+}
+
+.role,
+.status {
+    font-weight: 700;
+}

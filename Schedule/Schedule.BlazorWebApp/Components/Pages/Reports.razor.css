@@ -269,3 +269,79 @@ tfoot td {
     flex-wrap: wrap;
     gap: 8px;
 }
+
+/* ================================================================
+   The fresh look: colourful number tiles that lift
+   ================================================================ */
+.tile {
+    position: relative;
+    padding: 16px 18px 18px;
+    border: none;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: var(--app-shadow);
+    overflow: hidden;
+    animation: tile-in 0.5s var(--app-bounce) backwards;
+    transition: transform 0.25s var(--app-bounce), box-shadow 0.25s;
+}
+
+.tile:nth-child(2) { animation-delay: 0.06s; }
+.tile:nth-child(3) { animation-delay: 0.12s; }
+.tile:nth-child(4) { animation-delay: 0.18s; }
+
+@keyframes tile-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.95);
+    }
+}
+
+.tile:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--app-shadow-lift);
+}
+
+/* A splash of the tile's colour in the corner */
+.tile::after {
+    content: "";
+    position: absolute;
+    right: -30px;
+    bottom: -30px;
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--c) 10%, white);
+}
+
+.tile-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    margin-bottom: 6px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--c) 14%, white);
+    color: var(--c);
+}
+
+.tile-label {
+    position: relative;
+    z-index: 1;
+    font-weight: 700;
+    color: var(--app-muted);
+}
+
+.tile-value {
+    position: relative;
+    z-index: 1;
+    font-size: 1.9rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    color: var(--app-text);
+}
+
+.reports ::deep .card,
+.reports ::deep .filters {
+    border-radius: 18px;
+}

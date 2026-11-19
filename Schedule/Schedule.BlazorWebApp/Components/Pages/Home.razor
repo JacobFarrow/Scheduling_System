@@ -1,77 +1,182 @@
 ﻿@page "/"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
 @inject GroupContext Groups
+@inject ScheduleService Schedules
+@inject MeetingService Meetings
+@inject EmployeeService Employees
+@inject IClock Clock
+@inject NavigationManager Navigation
 
 <PageTitle>Home</PageTitle>
 
 <div class="home">
-    <AuthorizeView>
-        <MudText Typo="Typo.h4" Class="home-title">Hi, @ClaimsHelper.FirstName(context.User)</MudText>
-        <MudText Typo="Typo.body1" Class="mud-text-secondary mb-6">
-            @(_group != null ? $"{_group.Name} · What would you like to do?" : "What would you like to do?")
-        </MudText>
-    </AuthorizeView>
+    @* ---------- the navy hero: a big hello ---------- *@
+    <section class="hero">
+        <span class="spark s1" aria-hidden="true">✦</span>
+        <span class="spark s2" aria-hidden="true">✦</span>
+        <span class="spark s3" aria-hidden="true">✦</span>
+
+        <div class="hero-date">
+            @_now.ToString("dddd, MMMM d")
+            @if (_group != null)
+            {
+                <span class="hero-dot">·</span>@_group.Name
+            }
+        </div>
+        <AuthorizeView>
+            <h1 class="hero-hi">@Greeting, @ClaimsHelper.FirstName(context.User)<span class="hero-spark" aria-hidden="true">✦</span></h1>
+        </AuthorizeView>
+        <p class="hero-sub">@Summary</p>
+    </section>
 
     @if (_loaded && _group == null)
     {
-        <MudAlert Severity="Severity.Info" Class="mb-6">
-            You're not in a group right now. Use the <b>Choose a group</b> menu at the top to create a new group,
-            or join one with the code another supervisor gives you.
-        </MudAlert>
+        <div class="up-next empty-group">
+            <span class="up-icon"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
+            <div class="up-main">
+                <div class="up-title">You're not in a group yet</div>
+                <div class="up-detail">Use the group menu at the top to create a new group, or join one with the code another supervisor gives you.</div>
+            </div>
+        </div>
+    }
+    else if (_loaded)
+    {
+        @* ---------- your next thing today ---------- *@
+        <a class="up-next" href="my-schedule">
+            @if (_nextMeeting != null)
+            {
+                <span class="up-icon meeting"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
+                <div class="up-main">
+                    <div class="up-label">@(_nextMeeting.StartTime <= NowTime ? "Happening now" : "Up next")</div>
+                    <div class="up-title">@_nextMeeting.Title</div>
+                    <div class="up-detail">
+                        @Range(_nextMeeting.StartTime, _nextMeeting.EndTime)
+                        @if (!string.IsNullOrWhiteSpace(_nextMeeting.Location))
+                        {
+                            <span> · @_nextMeeting.Location</span>
+                        }
+                    </div>
+                </div>
+                <div class="up-side">
+                    <span class="up-when">@Countdown(_nextMeeting.StartTime, _nextMeeting.EndTime)</span>
+                    <AttendeeDots People="MeetingItem.PeopleIn(_nextMeeting)" Max="4" />
+                </div>
+            }
+            else if (_myShifts.Count > 0)
+            {
+                <span class="up-icon shift"><MudIcon Icon="@Icons.Material.Rounded.WorkHistory" /></span>
+                <div class="up-main">
+                    <div class="up-label">Today</div>
+                    <div class="up-title">You're on @string.Join(" and ", _myShifts.Select(s => Range(s.StartTime, s.EndTime)))</div>
+                    <div class="up-detail">@($"{_myShifts.Sum(s => s.Hours):0.##} hours") · no more meetings today</div>
+                </div>
+                <div class="up-side">
+                    <span class="up-when calm">@ShiftStatus</span>
+                </div>
+            }
+            else
+            {
+                <span class="up-icon free"><MudIcon Icon="@Icons.Material.Rounded.WbSunny" /></span>
+                <div class="up-main">
+                    <div class="up-label">Today</div>
+                    <div class="up-title">Nothing on your schedule</div>
+                    <div class="up-detail">Working today? Tap here to add your hours.</div>
+                </div>
+                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="up-chevron" />
+            }
+        </a>
+
+        @* ---------- who's in today: everyone's colour, at a glance ---------- *@
+        <section class="who">
+            <div class="section-head">
+                <h2>Who's in today</h2>
+                <a href="team" class="see-all">See the team <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
+            </div>
+
+            @if (_inToday.Count == 0)
+            {
+                <div class="who-empty">
+                    @(WorkWeek.IsWorkDay(_today) ? "Nobody has added hours for today yet." : "It's the weekend, so nobody's in. Enjoy it!")
+                </div>
+            }
+            else
+            {
+                <div class="who-grid">
+                    @foreach (var (person, shifts) in _inToday)
+                    {
+                        bool now = shifts.Any(s => s.StartTime <= NowTime && s.EndTime > NowTime);
+                        <a class="who-tile @(now ? "on-now" : "")" href="team" style="--c:@PersonStyle.ColorFor(person)">
+                            <span class="who-avatar">@PersonStyle.Avatar(person)</span>
+                            <span class="who-name">@PersonStyle.FirstName(person.Name)@(person.Id == _me?.Id ? " (you)" : "")</span>
+                            <span class="who-hours">@string.Join(", ", shifts.Select(s => ShortRange(s.StartTime, s.EndTime)))</span>
+                            @if (now)
+                            {
+                                <span class="who-now"><i></i>In now</span>
+                            }
+                        </a>
+                    }
+                </div>
+            }
+        </section>
     }
 
-    <div class="cards">
-        <AuthorizeView Policy="@Security.Policies.Staff">
-            <a class="card" href="my-schedule">
-                <span class="card-icon" style="--c:#006eb6"><MudIcon Icon="@Icons.Material.Rounded.EditCalendar" /></span>
-                <div>
-                    <MudText Typo="Typo.h6">My Schedule</MudText>
-                    <MudText Class="mud-text-secondary" Typo="Typo.body2">Add and change your hours for each week.</MudText>
-                </div>
-                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
-            </a>
-        </AuthorizeView>
+    @* ---------- jump to a page ---------- *@
+    <section class="jump">
+        <div class="section-head"><h2>Jump to</h2></div>
+        <div class="cards">
+            <AuthorizeView Policy="@Security.Policies.Staff">
+                <a class="card" href="my-schedule" style="--c:#006eb6">
+                    <span class="card-icon"><MudIcon Icon="@Icons.Material.Rounded.EditCalendar" /></span>
+                    <div>
+                        <div class="card-title">My Schedule</div>
+                        <div class="card-text">Add and change your hours.</div>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+                </a>
+            </AuthorizeView>
 
-        <AuthorizeView Policy="@Security.Policies.Staff">
-            <a class="card" href="team">
-                <span class="card-icon" style="--c:#7c3aed"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
-                <div>
-                    <MudText Typo="Typo.h6">Team</MudText>
-                    <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                        See everyone's week and add meetings.
-                    </MudText>
-                </div>
-                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
-            </a>
-        </AuthorizeView>
+            <AuthorizeView Policy="@Security.Policies.Staff">
+                <a class="card" href="team" style="--c:#7c3aed">
+                    <span class="card-icon"><MudIcon Icon="@Icons.Material.Rounded.Groups" /></span>
+                    <div>
+                        <div class="card-title">Team</div>
+                        <div class="card-text">See everyone's week and add meetings.</div>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+                </a>
+            </AuthorizeView>
 
-        <AuthorizeView Policy="@Security.Policies.Boss">
-            <a class="card" href="reports">
-                <span class="card-icon" style="--c:#16a34a"><MudIcon Icon="@Icons.Material.Rounded.Insights" /></span>
-                <div>
-                    <MudText Typo="Typo.h6">Reports</MudText>
-                    <MudText Class="mud-text-secondary" Typo="Typo.body2">Look back at hours and meetings, and download to Excel.</MudText>
-                </div>
-                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
-            </a>
-        </AuthorizeView>
+            <AuthorizeView Policy="@Security.Policies.Boss">
+                <a class="card" href="reports" style="--c:#16a34a">
+                    <span class="card-icon"><MudIcon Icon="@Icons.Material.Rounded.Insights" /></span>
+                    <div>
+                        <div class="card-title">Reports</div>
+                        <div class="card-text">Look back at hours, and download to Excel.</div>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+                </a>
+            </AuthorizeView>
 
-        <AuthorizeView Policy="@Security.Policies.Staff">
-            <a class="card" href="people">
-                <span class="card-icon" style="--c:#334155"><MudIcon Icon="@Icons.Material.Rounded.ManageAccounts" /></span>
-                <div>
-                    <MudText Typo="Typo.h6">People</MudText>
-                    <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                        <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
-                            <Authorized>Add people, set roles and reset passwords.</Authorized>
-                            <NotAuthorized>See who's in your group and add meeting places.</NotAuthorized>
-                        </AuthorizeView>
-                    </MudText>
-                </div>
-                <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
-            </a>
-        </AuthorizeView>
-    </div>
+            <AuthorizeView Policy="@Security.Policies.Staff">
+                <a class="card" href="people" style="--c:#ec4899">
+                    <span class="card-icon"><MudIcon Icon="@Icons.Material.Rounded.ManageAccounts" /></span>
+                    <div>
+                        <div class="card-title">People</div>
+                        <div class="card-text">
+                            <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
+                                <Authorized>Add people, set roles and reset passwords.</Authorized>
+                                <NotAuthorized>See who's in your group.</NotAuthorized>
+                            </AuthorizeView>
+                        </div>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+                </a>
+            </AuthorizeView>
+        </div>
+    </section>
 
     @if (_group != null)
     {
@@ -88,12 +193,125 @@
 </div>
 
 @code {
-    private Schedule.Core.Entities.Group? _group;
+    private Group? _group;
+    private Employee? _me;
     private bool _loaded;
+    private DateTimeOffset _now;
+    private DateOnly _today;
+
+    private List<ShiftOccurrence> _myShifts = [];
+    private Meeting? _nextMeeting;
+    private int _meetingsToday;
+    private List<(Employee Person, List<ShiftOccurrence> Shifts)> _inToday = [];
+
+    private TimeOnly NowTime => TimeOnly.FromDateTime(_now.DateTime);
+
+    private string Greeting => _now.Hour switch
+    {
+        < 12 => "Good morning",
+        < 17 => "Good afternoon",
+        _ => "Good evening"
+    };
+
+    /// <summary>The line under the greeting: a quick feel for the day.</summary>
+    private string Summary
+    {
+        get
+        {
+            if (!_loaded || _group == null)
+            {
+                return "Welcome to your team's schedule.";
+            }
+            if (!WorkWeek.IsWorkDay(_today))
+            {
+                return "It's the weekend. See you on Monday!";
+            }
+
+            string people = _inToday.Count switch { 0 => "Nobody in yet", 1 => "1 person in today", int n => $"{n} people in today" };
+            string meetings = _meetingsToday switch { 0 => "no meetings for you", 1 => "1 meeting for you", int n => $"{n} meetings for you" };
+            string mood = _today.DayOfWeek switch
+            {
+                DayOfWeek.Monday => "Fresh week, fresh start.",
+                DayOfWeek.Friday => "Last day of the week, nearly there!",
+                _ => ""
+            };
+            return $"{people} · {meetings}. {mood}".TrimEnd();
+        }
+    }
+
+    /// <summary>Where you are in your shift right now.</summary>
+    private string ShiftStatus
+    {
+        get
+        {
+            TimeOnly now = NowTime;
+            if (_myShifts.Any(s => s.StartTime <= now && s.EndTime > now))
+            {
+                return "On now";
+            }
+            ShiftOccurrence? next = _myShifts.Where(s => s.StartTime > now).MinBy(s => s.StartTime);
+            return next != null ? $"Starts {Time(next.StartTime)}" : "Done for today";
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        _group = (await Groups.GetAsync())?.Group;
+        _now = Clock.Now;
+        _today = DateOnly.FromDateTime(_now.DateTime);
+
+        CurrentGroup? current = await Groups.GetAsync();
+        _group = current?.Group;
+        _me = current?.Me;
+
+        if (_group != null)
+        {
+            List<Employee> team = await Employees.GetTeamAsync(_group.Id);
+            List<ShiftOccurrence> shifts = await Schedules.GetTeamRangeAsync(_group.Id, _today, _today);
+
+            _inToday = team
+                .Select(p => (Person: p, Shifts: shifts.Where(s => s.EmployeeId == p.Id).OrderBy(s => s.StartTime).ToList()))
+                .Where(x => x.Shifts.Count > 0)
+                .OrderBy(x => x.Shifts[0].StartTime).ThenBy(x => x.Person.Name)
+                .ToList();
+
+            if (_me != null)
+            {
+                _myShifts = shifts.Where(s => s.EmployeeId == _me.Id).OrderBy(s => s.StartTime).ToList();
+                List<Meeting> mine = await Meetings.GetRangeAsync(_group.Id, _today, _today, _me.Id);
+                _meetingsToday = mine.Count;
+                _nextMeeting = mine.Where(m => m.EndTime > NowTime).OrderBy(m => m.StartTime).FirstOrDefault();
+            }
+        }
+
         _loaded = true;
+    }
+
+    /// <summary>"in 25 min", "in 2 h", "now", or the time.</summary>
+    private string Countdown(TimeOnly start, TimeOnly end)
+    {
+        TimeOnly now = NowTime;
+        if (start <= now)
+        {
+            return end > now ? "Now" : "Over";
+        }
+        int minutes = (int)(start - now).TotalMinutes;
+        return minutes switch
+        {
+            < 1 => "Starting",
+            < 60 => $"in {minutes} min",
+            < 180 => $"in {minutes / 60} h {minutes % 60:00}",
+            _ => $"at {Time(start)}"
+        };
+    }
+
+    private static string Time(TimeOnly t) => t.Minute == 0 ? t.ToString("h tt") : t.ToString("h:mm tt");
+
+    private static string Range(TimeOnly start, TimeOnly end) => $"{Time(start)} – {Time(end)}";
+
+    /// <summary>Compact, like "9–5" or "12:30–5".</summary>
+    private static string ShortRange(TimeOnly start, TimeOnly end)
+    {
+        static string S(TimeOnly t) => t.Minute == 0 ? t.ToString("%h") : t.ToString("h:mm");
+        return $"{S(start)}–{S(end)}";
     }
 }

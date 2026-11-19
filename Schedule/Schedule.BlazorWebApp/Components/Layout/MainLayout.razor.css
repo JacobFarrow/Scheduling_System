@@ -5,14 +5,13 @@
     background: var(--app-bg);
 }
 
-/* ---------- top bar ---------- */
+/* ---------- top bar: the bold navy band ---------- */
 .topbar {
     position: sticky;
     top: 0;
     z-index: 1100;
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: saturate(180%) blur(10px);
-    border-bottom: 1px solid var(--app-line);
+    background: var(--app-navy);
+    color: #fff;
 }
 
 .topbar-inner {
@@ -29,21 +28,39 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    color: var(--app-text);
+    color: #fff;
     text-decoration: none;
     flex-shrink: 0;
 }
 
 .brand-mark {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 36px;
     height: 36px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, #0a84d6 0%, var(--app-primary) 60%, #005492 100%);
+    border-radius: 11px;
+    background: var(--app-primary);
     color: #fff;
-    box-shadow: 0 4px 12px rgba(0, 110, 182, 0.25);
+    transition: transform 0.3s var(--app-bounce);
+}
+
+/* A little yellow sparkle on the logo, which twirls when you hover it */
+.brand-mark::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--app-navy);
+    border-radius: 50%;
+    background: var(--app-sun);
+}
+
+.brand:hover .brand-mark {
+    transform: rotate(-8deg) scale(1.06);
 }
 
 .brand-text {
@@ -53,14 +70,14 @@
 }
 
 .brand-title {
-    font-weight: 700;
+    font-weight: 800;
     font-size: 1.02rem;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
 }
 
 .brand-sub {
     font-size: 0.72rem;
-    color: var(--app-muted);
+    color: var(--app-navy-text);
 }
 
 /* ---------- navigation ---------- */
@@ -74,22 +91,31 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    color: var(--app-muted);
+    padding: 8px 13px;
+    border-radius: 999px;
+    color: var(--app-navy-text);
     font-size: 0.9rem;
-    font-weight: 600;
+    font-weight: 700;
     text-decoration: none;
-    transition: background 0.15s, color 0.15s;
+    transition: background 0.2s, color 0.2s, transform 0.2s var(--app-bounce);
 }
 
 .nav ::deep .nav-link:hover {
-    background: #f1f5f9;
-    color: var(--app-text);
+    background: var(--app-navy-2);
+    color: #fff;
 }
 
+.nav ::deep .nav-link:active {
+    transform: scale(0.95);
+}
+
+/* The page you're on: a bright pill */
 .nav ::deep .nav-link.active {
-    background: var(--app-primary-soft);
+    background: #fff;
+    color: var(--app-navy);
+}
+
+.nav ::deep .nav-link.active .mud-icon-root {
     color: var(--app-primary);
 }
 
@@ -103,20 +129,20 @@
     align-items: center;
     gap: 8px;
     padding: 4px 8px 4px 4px;
-    border: 1px solid var(--app-line);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 999px;
-    background: #fff;
-    color: var(--app-text);
+    background: transparent;
+    color: #fff;
     font: inherit;
     font-size: 0.88rem;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    transition: border-color 0.15s, background 0.15s;
 }
 
 .user-btn:hover {
-    border-color: #cbd5e1;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    border-color: rgba(255, 255, 255, 0.32);
+    background: var(--app-navy-2);
 }
 
 .user-avatar {
@@ -192,12 +218,17 @@
     border: none;
     border-radius: 10px;
     background: none;
-    color: var(--app-text);
+    color: #fff;
     cursor: pointer;
 }
 
 .menu-toggle:hover {
-    background: #f1f5f9;
+    background: var(--app-navy-2);
+}
+
+/* ---------- announcements: part of the navy band, under the header ---------- */
+.banner-band {
+    background: var(--app-navy);
 }
 
 /* ---------- page content ---------- */
@@ -224,7 +255,7 @@
     }
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1180px) {
     .brand-text {
         display: none;
     }
@@ -251,8 +282,8 @@
         flex-direction: column;
         gap: 2px;
         padding: 8px 12px 14px;
-        border-top: 1px solid var(--app-line);
-        background: #fff;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        background: var(--app-navy);
     }
 
     .content {

@@ -149,3 +149,9 @@
         display: none;
     }
 }
+
+/* The fresh look */
+.nav ::deep .week-label {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}

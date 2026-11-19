@@ -82,14 +82,16 @@
         }
     </header>
 
-    <main class="content">
-        @* The group's announcements for today (supervisors post them on the Home page) *@
+    @* The group's announcements for today, in the navy band under the header (anyone can post them on the Home page) *@
+    <div class="banner-band">
         <AuthorizeView>
             <Authorized>
                 <AnnouncementBanner />
             </Authorized>
         </AuthorizeView>
+    </div>
 
+    <main class="content">
         <ErrorBoundary @ref="_errorBoundary">
             <ChildContent>
                 @Body

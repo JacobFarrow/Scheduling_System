@@ -7,29 +7,27 @@
 <PageTitle>Team</PageTitle>
 
 <div class="team">
-    <div class="page-head">
-        <div>
-            <MudText Typo="Typo.h4" Class="page-title">Team</MudText>
-            <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                <text>Everyone's hours, plus @(_isBoss ? "all meetings" : "the meetings you're in or created").&nbsp;</text>
-                @if (_span == CalendarSpan.Month)
-                {
-                    <text>Click a day to see it in full.</text>
-                }
-                else if (_view == TeamView.List)
-                {
-                    <text>Tap <b>+</b> on a day or press <b>New meeting</b> to add one.</text>
-                }
-                else if (_view == TeamView.Calendar)
-                {
-                    <text>Drag on the calendar or press <b>New meeting</b> to add one.</text>
-                }
-                else
-                {
-                    <text>Press <b>New meeting</b> to add one.</text>
-                }
-            </MudText>
-        </div>
+    <PageHeader Title="Team" Icon="@Icons.Material.Rounded.Groups" Color="#7c3aed">
+        <ChildContent>
+            <text>Everyone's hours, plus @(_isBoss ? "all meetings" : "the meetings you're in or created").&nbsp;</text>
+            @if (_span == CalendarSpan.Month)
+            {
+                <text>Click a day to see it in full.</text>
+            }
+            else if (_view == TeamView.List)
+            {
+                <text>Tap <b>+</b> on a day or press <b>New meeting</b> to add one.</text>
+            }
+            else if (_view == TeamView.Calendar)
+            {
+                <text>Drag on the calendar or press <b>New meeting</b> to add one.</text>
+            }
+            else
+            {
+                <text>Press <b>New meeting</b> to add one.</text>
+            }
+        </ChildContent>
+        <Actions>
         <div class="head-right">
             <MudToggleGroup T="CalendarSpan" Value="_span" ValueChanged="SetSpan" Color="Color.Primary" Size="Size.Small" Outlined="true">
                 <MudToggleItem Value="CalendarSpan.Day">Day</MudToggleItem>
@@ -57,7 +55,8 @@
                 </MudToggleGroup>
             }
         </div>
-    </div>
+        </Actions>
+    </PageHeader>
 
     <MudPaper Elevation="0" Outlined="true" Class="team-card">
         <div class="toolbar">

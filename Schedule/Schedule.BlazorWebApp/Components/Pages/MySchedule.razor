@@ -5,24 +5,22 @@
 <PageTitle>My Schedule</PageTitle>
 
 <div class="my-schedule">
-    <div class="page-head">
-        <div>
-            <MudText Typo="Typo.h4" Class="page-title">My Schedule</MudText>
-            <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                @if (_span == CalendarSpan.Month)
-                {
-                    <text>Your hours and meetings for the month. Click a day to see it in full.</text>
-                }
-                else if (_listView)
-                {
-                    <text>Tap <b>+</b> on a day to add hours, or tap a block to change it.</text>
-                }
-                else
-                {
-                    <text>Drag on the calendar to add your hours. Drag a block to move it, or its bottom edge to resize.</text>
-                }
-            </MudText>
-        </div>
+    <PageHeader Title="My Schedule" Icon="@Icons.Material.Rounded.EditCalendar" Color="#0a84d6">
+        <ChildContent>
+            @if (_span == CalendarSpan.Month)
+            {
+                <text>Your hours and meetings for the month. Click a day to see it in full.</text>
+            }
+            else if (_listView)
+            {
+                <text>Tap <b>+</b> on a day to add hours, or tap a block to change it.</text>
+            }
+            else
+            {
+                <text>Drag on the calendar to add your hours. Drag a block to move it, or its bottom edge to resize.</text>
+            }
+        </ChildContent>
+        <Actions>
         <div class="head-right">
             <div class="legend">
                 <span class="dot shift"></span> This week only
@@ -50,7 +48,8 @@
                 </MudToggleGroup>
             }
         </div>
-    </div>
+        </Actions>
+    </PageHeader>
 
     @if (_loadError != null)
     {

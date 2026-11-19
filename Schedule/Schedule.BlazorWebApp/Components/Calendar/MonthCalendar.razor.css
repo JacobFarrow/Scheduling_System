@@ -185,3 +185,23 @@
         font-size: 0.62rem;
     }
 }
+
+/* ================================================================
+   The fresh look
+   ================================================================ */
+.mc-date {
+    font-weight: 800;
+}
+
+.mc-day.today .mc-date {
+    box-shadow: 0 4px 10px rgba(0, 110, 182, 0.35);
+}
+
+.mc-item {
+    font-weight: 600;
+    transition: background 0.15s, transform 0.2s var(--app-bounce);
+}
+
+.mc-item:hover {
+    transform: translateX(2px);
+}

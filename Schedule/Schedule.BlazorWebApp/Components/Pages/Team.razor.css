@@ -359,3 +359,42 @@
         display: none;
     }
 }
+
+/* ================================================================
+   The fresh look: chunkier people chips that bounce
+   ================================================================ */
+.person {
+    padding: 4px 14px 4px 4px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--c) 70%, black);
+    transition: opacity 0.15s, background 0.15s, transform 0.2s var(--app-bounce);
+}
+
+.person:hover {
+    transform: translateY(-2px);
+}
+
+.person:active {
+    transform: scale(0.95);
+}
+
+.person .avatar {
+    width: 28px;
+    height: 28px;
+    border: 2px solid #fff;
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--c) 35%, transparent);
+}
+
+.nav ::deep .week-label {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.pill {
+    border-radius: 10px;
+    transition: transform 0.2s var(--app-bounce), filter 0.15s;
+}
+
+.pill:hover {
+    transform: translateY(-1px);
+}
