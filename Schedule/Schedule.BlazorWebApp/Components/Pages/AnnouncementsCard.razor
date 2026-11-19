@@ -1,4 +1,5 @@
-@* Home page: the group's announcements showing now and coming up. Supervisors post, change and delete them here. *@
+@* Home page: the group's announcements showing now and coming up. Anyone can post one and change or delete their own;
+   supervisors can change or delete any of them. *@
 @using Schedule.BlazorWebApp.Components.Dialogs
 @using Schedule.Core.Common
 @using Schedule.Core.Entities
@@ -10,76 +11,85 @@
 @inject ISnackbar Snackbar
 @inject IClock Clock
 
-@if (CanManage || _list.Count > 0)
-{
-    <section class="announcements">
-        <div class="ann-head">
-            <div>
-                <MudText Typo="Typo.h6">Announcements</MudText>
-                <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                    @if (CanManage)
-                    {
-                        <text>Post a banner for everyone in the group, like a closure or a special event.</text>
-                    }
-                    else
-                    {
-                        <text>What's happening in your group.</text>
-                    }
-                </MudText>
-            </div>
-            @if (CanManage)
+<section class="announcements">
+    <div class="ann-head">
+        <div>
+            <MudText Typo="Typo.h6">Announcements</MudText>
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">
+                Post a banner for everyone in the group, like a closure, a special event or something to remember.
+                @if (IsBoss)
+                {
+                    <text>As a supervisor you can change or delete any of them.</text>
+                }
+                else
+                {
+                    <text>You can change or delete the ones you post.</text>
+                }
+            </MudText>
+        </div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Campaign"
+                   OnClick="AddAsync">New announcement</MudButton>
+    </div>
+
+    @if (_list.Count == 0)
+    {
+        <div class="ann-empty">No announcements right now.</div>
+    }
+    else
+    {
+        <div class="ann-list">
+            @foreach (Announcement a in _list)
             {
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Campaign"
-                           OnClick="AddAsync">New announcement</MudButton>
+                bool upcoming = a.StartsOn > _today;
+                bool canEdit = CanEdit(a);
+                <button class="ann @AnnouncementLook.CssClass(a.Kind) @(canEdit ? "editable" : "")"
+                        disabled="@(!canEdit)" @onclick="() => EditAsync(a)"
+                        title="@(canEdit ? "Change or delete" : "Only the person who posted this, or a supervisor, can change it")">
+                    <span class="ann-icon"><MudIcon Icon="@AnnouncementLook.Icon(a.Kind)" Size="Size.Small" /></span>
+                    <span class="ann-main">
+                        <span class="ann-text">@a.Message</span>
+                        <span class="ann-meta">
+                            <span class="ann-when">@AnnouncementLook.When(a, _today)</span>
+                            @if (upcoming)
+                            {
+                                <span class="ann-tag">Coming up</span>
+                            }
+                            @if (a.CreatedById == MyUserId)
+                            {
+                                <span>· Posted by you</span>
+                            }
+                            else if (!string.IsNullOrEmpty(a.CreatedByName))
+                            {
+                                <span>· @a.CreatedByName</span>
+                            }
+                        </span>
+                    </span>
+                    @if (canEdit)
+                    {
+                        <MudIcon Icon="@Icons.Material.Rounded.Edit" Size="Size.Small" Class="ann-edit" />
+                    }
+                </button>
             }
         </div>
-
-        @if (_list.Count == 0)
-        {
-            <div class="ann-empty">No announcements right now.</div>
-        }
-        else
-        {
-            <div class="ann-list">
-                @foreach (Announcement a in _list)
-                {
-                    bool upcoming = a.StartsOn > _today;
-                    <button class="ann @AnnouncementLook.CssClass(a.Kind) @(CanManage ? "editable" : "")"
-                            disabled="@(!CanManage)" @onclick="() => EditAsync(a)">
-                        <span class="ann-icon"><MudIcon Icon="@AnnouncementLook.Icon(a.Kind)" Size="Size.Small" /></span>
-                        <span class="ann-main">
-                            <span class="ann-text">@a.Message</span>
-                            <span class="ann-meta">
-                                <span class="ann-when">@AnnouncementLook.When(a, _today)</span>
-                                @if (upcoming)
-                                {
-                                    <span class="ann-tag">Coming up</span>
-                                }
-                                @if (!string.IsNullOrEmpty(a.CreatedByName))
-                                {
-                                    <span>· @a.CreatedByName</span>
-                                }
-                            </span>
-                        </span>
-                        @if (CanManage)
-                        {
-                            <MudIcon Icon="@Icons.Material.Rounded.Edit" Size="Size.Small" Class="ann-edit" />
-                        }
-                    </button>
-                }
-            </div>
-        }
-    </section>
-}
+    }
+</section>
 
 @code {
     [Parameter, EditorRequired] public int GroupId { get; set; }
 
-    /// <summary>Supervisors can post, change and delete announcements.</summary>
-    [Parameter] public bool CanManage { get; set; }
+    /// <summary>Supervisors can change and delete anyone's announcements.</summary>
+    [Parameter] public bool IsBoss { get; set; }
+
+    /// <summary>The signed-in account's id: everyone can change and delete what they posted.</summary>
+    [Parameter, EditorRequired] public string MyUserId { get; set; } = "";
 
     private List<Announcement> _list = [];
     private DateOnly _today;
+
+    private bool CanEdit(Announcement a) => IsBoss || a.CreatedById == MyUserId;
+
+    /// <summary>Supervisors can change any announcement; everyone else only their own (the service checks this too).</summary>
+    private string? OnlyIfCreatedBy => IsBoss ? null : MyUserId;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -103,7 +113,7 @@
 
     private async Task EditAsync(Announcement a)
     {
-        if (!CanManage)
+        if (!CanEdit(a))
         {
             return;
         }
@@ -120,12 +130,12 @@
                 "It'll disappear from everyone's pages.", yesText: "Delete", cancelText: "Cancel");
             if (sure == true)
             {
-                await AfterAsync(await Announcements.DeleteAsync(GroupId, a.Id), "Announcement deleted");
+                await AfterAsync(await Announcements.DeleteAsync(GroupId, a.Id, OnlyIfCreatedBy), "Announcement deleted");
             }
             return;
         }
 
-        await AfterAsync(await Announcements.UpdateAsync(GroupId, a.Id, choice.Input, _today), "Announcement updated");
+        await AfterAsync(await Announcements.UpdateAsync(GroupId, a.Id, choice.Input, _today, OnlyIfCreatedBy), "Announcement updated");
     }
 
     private async Task<AnnouncementDialogResult?> OpenAsync(Announcement? existing)

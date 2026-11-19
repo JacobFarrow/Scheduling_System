@@ -75,13 +75,13 @@
 
     @if (_group != null)
     {
-        @* The banners at the top of every page; supervisors post them here *@
+        @* The banners at the top of every page: anyone can post one here *@
         <AuthorizeView Policy="@Security.Policies.Boss" Context="boss">
             <Authorized>
-                <AnnouncementsCard GroupId="_group.Id" CanManage="true" />
+                <AnnouncementsCard GroupId="_group.Id" IsBoss="true" MyUserId="@ClaimsHelper.UserId(boss.User)" />
             </Authorized>
             <NotAuthorized>
-                <AnnouncementsCard GroupId="_group.Id" CanManage="false" />
+                <AnnouncementsCard GroupId="_group.Id" IsBoss="false" MyUserId="@ClaimsHelper.UserId(boss.User)" />
             </NotAuthorized>
         </AuthorizeView>
     }

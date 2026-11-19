@@ -107,6 +107,54 @@ namespace Schedule.Core.Test.Services
             Assert.Empty(_test.Db.Announcements);
         }
 
+        // The test database marks everything as posted by "unit-test-user"
+        private const string Poster = "unit-test-user";
+
+        [Fact]
+        public async Task A_coworker_can_change_and_delete_their_own()
+        {
+            await AddAsync("Mine", 0, 1);
+            int id = _test.Db.Announcements.Single().Id;
+
+            Result changed = await _announcements.UpdateAsync(_test.Group.Id, id,
+                new AnnouncementInput("Mine, fixed", AnnouncementKind.Info, Today, Today), Today, onlyIfCreatedBy: Poster);
+            Assert.True(changed.Success);
+            Assert.Equal("Mine, fixed", _test.Db.Announcements.Single().Message);
+
+            Assert.True((await _announcements.DeleteAsync(_test.Group.Id, id, onlyIfCreatedBy: Poster)).Success);
+            Assert.Empty(_test.Db.Announcements);
+        }
+
+        [Fact]
+        public async Task A_coworker_cannot_change_or_delete_someone_elses()
+        {
+            await AddAsync("A supervisor's", 0, 1);
+            int id = _test.Db.Announcements.Single().Id;
+
+            Result changed = await _announcements.UpdateAsync(_test.Group.Id, id,
+                new AnnouncementInput("Hijacked", AnnouncementKind.Info, Today, Today), Today, onlyIfCreatedBy: "someone-else");
+            Result deleted = await _announcements.DeleteAsync(_test.Group.Id, id, onlyIfCreatedBy: "someone-else");
+
+            Assert.False(changed.Success);
+            Assert.False(deleted.Success);
+            Assert.Equal("A supervisor's", _test.Db.Announcements.Single().Message);
+        }
+
+        [Fact]
+        public async Task A_supervisor_can_change_and_delete_anyones()
+        {
+            await AddAsync("A coworker's", 0, 1);
+            int id = _test.Db.Announcements.Single().Id;
+
+            // Supervisors pass no "only if created by", so any announcement in the group is theirs to manage
+            Result changed = await _announcements.UpdateAsync(_test.Group.Id, id,
+                new AnnouncementInput("Tidied up", AnnouncementKind.Event, Today, Today), Today);
+            Assert.True(changed.Success);
+
+            Assert.True((await _announcements.DeleteAsync(_test.Group.Id, id)).Success);
+            Assert.Empty(_test.Db.Announcements);
+        }
+
         [Fact]
         public async Task Another_group_cannot_delete_it()
         {
