@@ -14,12 +14,15 @@ namespace Schedule.Core.Services
     public record AnnouncementInput(string Message, AnnouncementKind Kind, DateOnly StartsOn, DateOnly EndsOn);
 
     /// <summary>
-    /// Banners for the whole group ("Office closed Friday"). Supervisors post them; everyone in the group sees them
-    /// at the top of every page between the start and end dates.
+    /// Banners for the whole group ("Office closed Friday"). Anyone in the group can post one; everyone sees them
+    /// at the top of every page between the start and end dates. Supervisors can change or delete any announcement,
+    /// everyone else only their own.
     /// </summary>
     public class AnnouncementService
     {
         public const int MaxLength = 300;
+
+        private const string NotYours = "You can only change announcements you posted. Ask a supervisor about this one.";
 
         /// <summary>An announcement can't run longer than this (so old ones don't hang around forever).</summary>
         public const int MaxDays = 366;
@@ -72,7 +75,12 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
-        public async Task<Result> UpdateAsync(int groupId, int announcementId, AnnouncementInput input, DateOnly today)
+        /// <summary>
+        /// Changes an announcement. Pass <paramref name="onlyIfCreatedBy"/> (a sign-in account id) for someone who isn't a
+        /// supervisor: it then only works on announcements they posted. Supervisors pass nothing and can change any.
+        /// </summary>
+        public async Task<Result> UpdateAsync(int groupId, int announcementId, AnnouncementInput input, DateOnly today,
+            string onlyIfCreatedBy = null)
         {
             Result check = Check(input, today);
             if (!check.Success)
@@ -86,6 +94,10 @@ namespace Schedule.Core.Services
             {
                 return Result.Fail("That announcement could not be found. It may have been deleted.");
             }
+            if (onlyIfCreatedBy != null && stored.CreatedById != onlyIfCreatedBy)
+            {
+                return Result.Fail(NotYours);
+            }
 
             stored.Message = input.Message.Trim();
             stored.Kind = input.Kind;
@@ -95,13 +107,18 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
-        public async Task<Result> DeleteAsync(int groupId, int announcementId)
+        /// <summary>Deletes an announcement (with the same <paramref name="onlyIfCreatedBy"/> rule as <see cref="UpdateAsync"/>).</summary>
+        public async Task<Result> DeleteAsync(int groupId, int announcementId, string onlyIfCreatedBy = null)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
             Announcement stored = await db.Announcements.FirstOrDefaultAsync(a => a.Id == announcementId && a.GroupId == groupId);
             if (stored == null)
             {
                 return Result.Fail("That announcement could not be found. It may have been deleted.");
+            }
+            if (onlyIfCreatedBy != null && stored.CreatedById != onlyIfCreatedBy)
+            {
+                return Result.Fail(NotYours);
             }
 
             db.Announcements.Remove(stored);
