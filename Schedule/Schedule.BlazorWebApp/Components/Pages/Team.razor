@@ -184,7 +184,8 @@
                                         {
                                             List<CalendarPerson> expected = MeetingItem.PeopleIn(m);
                                             <button class="pill meeting @(expected.Count > 0 ? "has-people" : "")"
-                                                    style="@CalendarStyle.Stripe(expected)" @onclick="() => ShowMeetingAsync(m)">
+                                                    style="@CalendarStyle.Stripe(expected)" @onclick="() => ShowMeetingAsync(m)" data-hovercard>
+                                                <HoverCard Item="MeetingItem.From(m)" />
                                                 <b>@m.Title</b><span>@Range(m.StartTime, m.EndTime)</span>
                                                 <AttendeeDots People="expected" Small="true" Max="5" />
                                             </button>
@@ -224,7 +225,8 @@
                                         @foreach (ShiftOccurrence s in theirs.Where(s => s.Date == day))
                                         {
                                             <button class="pill" style="--c:@ColorFor(person)"
-                                                    @onclick="() => ShowShiftAsync(person, s)">
+                                                    @onclick="() => ShowShiftAsync(person, s)" data-hovercard>
+                                                <HoverCard Item="MeetingItem.Shift(s, person, inTheirColour: true, editable: false)" />
                                                 @Range(s.StartTime, s.EndTime)
                                                 @if (s.IsRecurring)
                                                 {

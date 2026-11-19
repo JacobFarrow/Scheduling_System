@@ -76,19 +76,7 @@ public partial class Team : ComponentBase
 
             IEnumerable<CalendarItem> shifts = VisibleShifts
                 .Where(s => byId.ContainsKey(s.EmployeeId))
-                .Select(s => new CalendarItem
-                {
-                    Key = $"shift-{s.ShiftId}-{s.Date:yyyyMMdd}",
-                    Date = s.Date,
-                    Start = s.StartTime,
-                    End = s.EndTime,
-                    Title = FirstName(byId[s.EmployeeId]),
-                    ShortTitle = Initials(byId[s.EmployeeId].Name),
-                    Kind = s.IsRecurring ? CalendarItemKind.RecurringShift : CalendarItemKind.Shift,
-                    Color = ColorFor(byId[s.EmployeeId]),
-                    Editable = false,
-                    Tag = s
-                });
+                .Select(s => MeetingItem.Shift(s, byId[s.EmployeeId], inTheirColour: true, editable: false));
 
             return shifts.Concat(_meetings.Select(MeetingItem.From)).ToList();
         }

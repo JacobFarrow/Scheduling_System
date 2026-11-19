@@ -34,7 +34,6 @@
 }
 
 .brand-mark {
-    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -46,22 +45,6 @@
     transition: transform 0.3s var(--app-bounce);
 }
 
-/* A little yellow sparkle on the logo, which twirls when you hover it */
-.brand-mark::after {
-    content: "";
-    position: absolute;
-    top: -3px;
-    right: -3px;
-    width: 10px;
-    height: 10px;
-    border: 2px solid var(--app-navy);
-    border-radius: 50%;
-    background: var(--app-sun);
-}
-
-.brand:hover .brand-mark {
-    transform: rotate(-8deg) scale(1.06);
-}
 
 .brand-text {
     display: flex;

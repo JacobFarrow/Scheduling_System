@@ -9,19 +9,6 @@
     clip-path: inset(-2px -100vmax 0);
 }
 
-/* A soft glow in the page's own colour, top right */
-.page-band::before {
-    content: "";
-    position: absolute;
-    top: -160px;
-    right: 0;
-    width: 380px;
-    height: 380px;
-    border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--c) 45%, transparent), transparent 65%);
-    pointer-events: none;
-}
-
 .band-row {
     position: relative;
     display: flex;
@@ -40,15 +27,6 @@
     border-radius: 16px;
     background: var(--c);
     color: #fff;
-    box-shadow: 0 8px 20px color-mix(in srgb, var(--c) 40%, transparent);
-    animation: band-icon-in 0.6s var(--app-bounce) backwards;
-}
-
-@keyframes band-icon-in {
-    from {
-        transform: scale(0.4) rotate(-20deg);
-        opacity: 0;
-    }
 }
 
 .band-text {

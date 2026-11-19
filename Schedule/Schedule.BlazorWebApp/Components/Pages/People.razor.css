@@ -373,7 +373,7 @@ tr.inactive .avatar {
 }
 
 tbody tr:hover .avatar {
-    transform: scale(1.1) rotate(-4deg);
+    transform: scale(1.06);
 }
 
 .name {

@@ -1,0 +1,103 @@
+@*
+    The card that pops up when you hover over someone's hours or a meeting: who, what and when.
+    It sits hidden inside the block; wwwroot/js/hovercard.js copies it into a floating card on hover
+    (so it's never cut off by a scrolling calendar). Spans only, so it can sit inside a button.
+    Styles are in wwwroot/app.css (".hovercard"), because the floating card lives outside this component.
+*@
+
+<span class="hc-src" hidden>
+    <span class="hc @(Item.Kind == CalendarItemKind.Meeting ? "is-meeting" : "")" style="--c:@AccentColor">
+        <span class="hc-head">
+            @if (Item.Owner is { } owner)
+            {
+                <span class="hc-avatar" style="background:@owner.Color">
+                    @if (owner.Photo != null)
+                    {
+                        <img src="@owner.Photo" alt="" />
+                    }
+                    else
+                    {
+                        @owner.Initials
+                    }
+                </span>
+            }
+            else
+            {
+                <span class="hc-icon"><MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" /></span>
+            }
+            <span class="hc-titles">
+                <span class="hc-title">@(Item.Owner?.Name ?? Item.Title)</span>
+                <span class="hc-kind">@(Item.KindLabel ?? (Item.Kind == CalendarItemKind.Meeting ? "Meeting" : "Working"))</span>
+            </span>
+        </span>
+
+        <span class="hc-rows">
+            <span class="hc-row">
+                <MudIcon Icon="@Icons.Material.Rounded.CalendarToday" Size="Size.Small" />
+                <span>@Item.Date.ToString("dddd, MMMM d")</span>
+            </span>
+            <span class="hc-row">
+                <MudIcon Icon="@Icons.Material.Rounded.Schedule" Size="Size.Small" />
+                <span>@Time(Item.Start) – @Time(Item.End) <span class="hc-muted">· @Duration</span></span>
+            </span>
+            @if (Item.Location != null)
+            {
+                <span class="hc-row">
+                    <MudIcon Icon="@Icons.Material.Rounded.Place" Size="Size.Small" />
+                    <span>@Item.Location</span>
+                </span>
+            }
+        </span>
+
+        @if (Item.Kind == CalendarItemKind.Meeting)
+        {
+            <span class="hc-people">
+                <span class="hc-label">
+                    @(Item.People.Count == 0 ? "Nobody invited yet" : $"Attending · {Item.People.Count}")
+                </span>
+                @foreach (CalendarPerson p in Item.People.Take(MaxPeople))
+                {
+                    <span class="hc-person">
+                        <span class="hc-dot" style="background:@p.Color">
+                            @if (p.Photo != null)
+                            {
+                                <img src="@p.Photo" alt="" />
+                            }
+                            else
+                            {
+                                @p.Initials
+                            }
+                        </span>
+                        <span>@p.Name</span>
+                    </span>
+                }
+                @if (Item.People.Count > MaxPeople)
+                {
+                    <span class="hc-more">and @(Item.People.Count - MaxPeople) more</span>
+                }
+            </span>
+        }
+    </span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public CalendarItem Item { get; set; } = default!;
+
+    private const int MaxPeople = 8;
+
+    private string AccentColor => Item.Kind == CalendarItemKind.Meeting ? "#f59e0b"
+        : Item.Owner?.Color ?? (Item.Kind == CalendarItemKind.RecurringShift ? "#7c3aed" : "#006eb6");
+
+    private string Duration
+    {
+        get
+        {
+            TimeSpan length = Item.End - Item.Start;
+            return length.TotalMinutes < 60
+                ? $"{length.TotalMinutes:0} min"
+                : length.Minutes == 0 ? $"{length.Hours} h" : $"{length.Hours} h {length.Minutes} min";
+        }
+    }
+
+    private static string Time(TimeOnly t) => t.Minute == 0 ? t.ToString("h tt") : t.ToString("h:mm tt");
+}

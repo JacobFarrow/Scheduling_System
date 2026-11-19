@@ -31,6 +31,15 @@ public class CalendarItem
     /// <summary>Who is expected at a meeting: drawn as coloured bubbles and a striped edge, so you can see at a glance.</summary>
     public IReadOnlyList<CalendarPerson> People { get; init; } = [];
 
+    /// <summary>Whose hours these are (shown on the hover card). Empty for meetings.</summary>
+    public CalendarPerson? Owner { get; init; }
+
+    /// <summary>Where a meeting is (shown on the hover card).</summary>
+    public string? Location { get; init; }
+
+    /// <summary>What kind of thing it is, for the hover card ("Meeting", "Event", "Repeats every week"...).</summary>
+    public string? KindLabel { get; init; }
+
     /// <summary>Can it be dragged and resized?</summary>
     public bool Editable { get; init; } = true;
 
@@ -40,8 +49,12 @@ public class CalendarItem
     public double Hours => (End - Start).TotalHours;
 }
 
-/// <summary>Someone expected at a meeting, in their own colour.</summary>
-public record CalendarPerson(string Name, string Initials, string Color);
+/// <summary>Someone on the calendar, in their own colour (with their photo, if they've added one).</summary>
+public record CalendarPerson(string Name, string Initials, string Color, string? Photo = null)
+{
+    public static CalendarPerson From(Schedule.Core.Entities.Employee e) =>
+        new(e.Name, Common.PersonStyle.Initials(e.Name), Common.PersonStyle.ColorFor(e), Common.PersonStyle.PhotoUrl(e));
+}
 
 public static class CalendarStyle
 {

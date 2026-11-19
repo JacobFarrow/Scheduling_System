@@ -15,10 +15,6 @@
 <div class="home">
     @* ---------- the navy hero: a big hello ---------- *@
     <section class="hero">
-        <span class="spark s1" aria-hidden="true">✦</span>
-        <span class="spark s2" aria-hidden="true">✦</span>
-        <span class="spark s3" aria-hidden="true">✦</span>
-
         <div class="hero-date">
             @_now.ToString("dddd, MMMM d")
             @if (_group != null)
@@ -27,7 +23,7 @@
             }
         </div>
         <AuthorizeView>
-            <h1 class="hero-hi">@Greeting, @ClaimsHelper.FirstName(context.User)<span class="hero-spark" aria-hidden="true">✦</span></h1>
+            <h1 class="hero-hi">@Greeting, @ClaimsHelper.FirstName(context.User)</h1>
         </AuthorizeView>
         <p class="hero-sub">@Summary</p>
     </section>
@@ -99,7 +95,7 @@
             @if (_inToday.Count == 0)
             {
                 <div class="who-empty">
-                    @(WorkWeek.IsWorkDay(_today) ? "Nobody has added hours for today yet." : "It's the weekend, so nobody's in. Enjoy it!")
+                    @(WorkWeek.IsWorkDay(_today) ? "Nobody has added hours for today yet." : "It's the weekend, so nobody's in.")
                 </div>
             }
             else
@@ -224,18 +220,12 @@
             }
             if (!WorkWeek.IsWorkDay(_today))
             {
-                return "It's the weekend. See you on Monday!";
+                return "It's the weekend.";
             }
 
             string people = _inToday.Count switch { 0 => "Nobody in yet", 1 => "1 person in today", int n => $"{n} people in today" };
             string meetings = _meetingsToday switch { 0 => "no meetings for you", 1 => "1 meeting for you", int n => $"{n} meetings for you" };
-            string mood = _today.DayOfWeek switch
-            {
-                DayOfWeek.Monday => "Fresh week, fresh start.",
-                DayOfWeek.Friday => "Last day of the week, nearly there!",
-                _ => ""
-            };
-            return $"{people} · {meetings}. {mood}".TrimEnd();
+            return $"{people} · {meetings}.";
         }
     }
 
