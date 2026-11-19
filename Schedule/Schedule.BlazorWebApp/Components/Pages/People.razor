@@ -5,28 +5,27 @@
 <PageTitle>People</PageTitle>
 
 <div class="people-page">
-    <div class="page-head">
-        <div>
-            <MudText Typo="Typo.h4" Class="page-title">People</MudText>
-            <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                @if (_isBoss)
-                {
-                    <text>Add employees and supervisors, change roles, reset passwords, or remove someone who has left.</text>
-                }
-                else
-                {
-                    <text>Everyone in your group, and the places you usually meet.</text>
-                }
-            </MudText>
-        </div>
-        @if (_isBoss)
-        {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
-                       StartIcon="@Icons.Material.Rounded.PersonAdd" OnClick="AddAsync" Disabled="@(_group == null)">
-                Add person
-            </MudButton>
-        }
-    </div>
+    <PageHeader Title="People" Icon="@Icons.Material.Rounded.ManageAccounts" Color="#ec4899">
+        <ChildContent>
+            @if (_isBoss)
+            {
+                <text>Add employees and supervisors, change roles, reset passwords, or remove someone who has left.</text>
+            }
+            else
+            {
+                <text>Everyone in your group, and the places you usually meet.</text>
+            }
+        </ChildContent>
+        <Actions>
+            @if (_isBoss)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
+                           StartIcon="@Icons.Material.Rounded.PersonAdd" OnClick="AddAsync" Disabled="@(_group == null)">
+                    Add person
+                </MudButton>
+            }
+        </Actions>
+    </PageHeader>
 
     @if (_group != null && !_isBoss)
     {

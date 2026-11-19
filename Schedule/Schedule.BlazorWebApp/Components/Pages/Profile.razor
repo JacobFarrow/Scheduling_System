@@ -8,14 +8,9 @@
 <PageTitle>My profile</PageTitle>
 
 <div class="profile">
-    <div class="page-head">
-        <div>
-            <MudText Typo="Typo.h4" Class="page-title">My profile</MudText>
-            <MudText Class="mud-text-secondary" Typo="Typo.body2">
-                How you show up to everyone else, and how your pages open.
-            </MudText>
-        </div>
-    </div>
+    <PageHeader Title="My profile" Icon="@Icons.Material.Rounded.AccountCircle" Color="#f59e0b">
+        How you show up to everyone else, and how your pages open.
+    </PageHeader>
 
     @if (_profile == null)
     {

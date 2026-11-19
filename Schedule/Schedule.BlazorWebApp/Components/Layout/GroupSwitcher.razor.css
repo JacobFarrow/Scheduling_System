@@ -4,30 +4,42 @@
     align-items: center;
     gap: 6px;
     max-width: 220px;
-    padding: 6px 10px;
-    border-radius: 10px;
-    background: #f1f5f9;
-    color: #334155;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--app-navy-2);
+    color: #fff;
     font: inherit;
     font-size: 0.85rem;
-    font-weight: 600;
+    font-weight: 700;
     white-space: nowrap;
 }
 
 .group-btn {
     border: 1px solid transparent;
     cursor: pointer;
-    transition: border-color 0.15s, background 0.15s;
+    transition: border-color 0.15s, background 0.15s, transform 0.2s var(--app-bounce);
 }
 
 .group-btn:hover {
-    border-color: #cbd5e1;
-    background: #e9eef5;
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+.group-btn:active {
+    transform: scale(0.96);
+}
+
+.group-btn ::deep .mud-icon-root,
+.group-chip ::deep .mud-icon-root {
+    color: var(--app-navy-text);
 }
 
 .group-btn.empty {
-    background: #fef3c7;
-    color: #92400e;
+    background: var(--app-sun);
+    color: var(--app-navy);
+}
+
+.group-btn.empty ::deep .mud-icon-root {
+    color: var(--app-navy);
 }
 
 .group-btn-name {

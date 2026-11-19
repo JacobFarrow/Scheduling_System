@@ -1,4 +1,4 @@
-@* Layout for the sign-in pages: a simple centred card, no menu. *@
+@* Layout for the sign-in pages: a card on the navy, with a friendly calendar peeking over the top. *@
 @inherits LayoutComponentBase
 @inject Settings Settings
 
@@ -7,20 +7,46 @@
 <MudSnackbarProvider />
 
 <div class="auth-page">
-    <MudPaper Elevation="0" Class="auth-card">
-        <a class="auth-brand" href="">
-            <span class="auth-mark">
-                <MudIcon Icon="@Icons.Material.Rounded.CalendarMonth" Size="Size.Small" />
-            </span>
-            <span>
-                <span class="auth-app">@Settings.AppTitle</span>
-                @if (!string.IsNullOrWhiteSpace(Settings.AppSubtitle))
-                {
-                    <span class="auth-app-sub">@Settings.AppSubtitle</span>
-                }
-            </span>
-        </a>
+    @* Little calendar squares drifting up the navy, in the people colours *@
+    <div class="auth-confetti" aria-hidden="true">
+        <span style="left:6%;background:#006eb6;animation-duration:19s;animation-delay:-3s"></span>
+        <span style="left:16%;background:#ec4899;animation-duration:24s;animation-delay:-11s;width:12px;height:12px"></span>
+        <span style="left:27%;background:#ffc53d;animation-duration:21s;animation-delay:-6s"></span>
+        <span style="left:71%;background:#7c3aed;animation-duration:23s;animation-delay:-14s;width:20px;height:20px"></span>
+        <span style="left:82%;background:#16a34a;animation-duration:18s;animation-delay:-2s;width:12px;height:12px"></span>
+        <span style="left:92%;background:#0ea5e9;animation-duration:26s;animation-delay:-9s"></span>
+    </div>
 
-        @Body
-    </MudPaper>
+    <div class="auth-wrap">
+        @* The mascot: a happy calendar, waving *@
+        <svg class="auth-mascot" viewBox="0 0 120 100" aria-hidden="true">
+            <rect x="20" y="22" width="80" height="74" rx="16" fill="#fff" stroke="#006eb6" stroke-width="5" />
+            <path d="M20 38a16 16 0 0 1 16-16h48a16 16 0 0 1 16 16v4H20z" fill="#006eb6" />
+            <rect x="38" y="12" width="7" height="16" rx="3.5" fill="#00568f" />
+            <rect x="75" y="12" width="7" height="16" rx="3.5" fill="#00568f" />
+            <ellipse class="auth-eye" cx="48" cy="62" rx="4.5" ry="5.5" fill="#0b2547" />
+            <ellipse class="auth-eye" cx="72" cy="62" rx="4.5" ry="5.5" fill="#0b2547" />
+            <circle cx="40" cy="73" r="4.5" fill="#f472b6" opacity=".45" />
+            <circle cx="80" cy="73" r="4.5" fill="#f472b6" opacity=".45" />
+            <path d="M52 75q8 8 16 0" fill="none" stroke="#0b2547" stroke-width="3.5" stroke-linecap="round" />
+            <path class="auth-wave" d="M100 62q12-6 14-20" fill="none" stroke="#006eb6" stroke-width="5" stroke-linecap="round" />
+        </svg>
+
+        <MudPaper Elevation="0" Class="auth-card">
+            <a class="auth-brand" href="">
+                <span class="auth-mark">
+                    <MudIcon Icon="@Icons.Material.Rounded.CalendarMonth" Size="Size.Small" />
+                </span>
+                <span>
+                    <span class="auth-app">@Settings.AppTitle</span>
+                    @if (!string.IsNullOrWhiteSpace(Settings.AppSubtitle))
+                    {
+                        <span class="auth-app-sub">@Settings.AppSubtitle</span>
+                    }
+                </span>
+            </a>
+
+            @Body
+        </MudPaper>
+    </div>
 </div>

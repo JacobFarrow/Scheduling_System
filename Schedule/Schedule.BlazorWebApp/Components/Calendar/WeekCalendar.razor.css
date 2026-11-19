@@ -400,3 +400,56 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* ================================================================
+   The fresh look: bold dates, a bouncy "today", rounder blocks that lift
+   ================================================================ */
+.wc-dow {
+    color: var(--app-muted);
+    font-weight: 700;
+}
+
+.wc-date {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--app-text);
+}
+
+.wc-dayhead.today .wc-date {
+    box-shadow: 0 6px 14px rgba(0, 110, 182, 0.35);
+    animation: wc-today-pop 0.6s var(--app-bounce) 0.2s backwards;
+}
+
+@keyframes wc-today-pop {
+    from {
+        transform: scale(0.5);
+    }
+}
+
+.wc-item {
+    border-radius: 10px;
+    transition: box-shadow 0.2s, transform 0.2s var(--app-bounce), opacity 0.15s;
+}
+
+.wc-item:hover {
+    transform: translateY(-1px);
+}
+
+.wc-item-title {
+    font-weight: 700;
+}
+
+/* The "now" line: a dot that gently pulses */
+.wc-now::before {
+    animation: wc-now-pulse 2s ease-out infinite;
+}
+
+@keyframes wc-now-pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5);
+    }
+
+    70%, 100% {
+        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+    }
+}

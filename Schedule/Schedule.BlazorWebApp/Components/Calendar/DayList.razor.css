@@ -196,3 +196,38 @@
     width: 5px;
     background: var(--stripe);
 }
+
+/* ================================================================
+   The fresh look: bold dates, rounder blocks that lift
+   ================================================================ */
+.dl-num {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.dl-dow {
+    color: var(--app-muted);
+}
+
+.dl-label {
+    font-weight: 600;
+    color: var(--app-muted);
+}
+
+.dl-item {
+    border-radius: 14px;
+    transition: background 0.15s, transform 0.2s var(--app-bounce), box-shadow 0.2s;
+}
+
+.dl-item:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px color-mix(in srgb, var(--c) 18%, transparent);
+}
+
+.dl-item:active {
+    transform: scale(0.98);
+}
+
+.dl-time {
+    font-weight: 800;
+}
