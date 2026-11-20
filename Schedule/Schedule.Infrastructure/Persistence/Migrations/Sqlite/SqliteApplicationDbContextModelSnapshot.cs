@@ -241,6 +241,21 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("DayReports");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.DayReportCard", b =>
+                {
+                    b.Property<int>("DayReportId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TaskCardId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("DayReportId", "TaskCardId");
+
+                    b.HasIndex("TaskCardId");
+
+                    b.ToTable("DayReportCards");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.Employee", b =>
                 {
                     b.Property<int>("Id")
@@ -923,6 +938,25 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("Employee");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.DayReportCard", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.DayReport", "DayReport")
+                        .WithMany("Cards")
+                        .HasForeignKey("DayReportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
+                        .WithMany()
+                        .HasForeignKey("TaskCardId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DayReport");
+
+                    b.Navigation("TaskCard");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.Employee", b =>
                 {
                     b.HasOne("Schedule.Core.Entities.Group", "Group")
@@ -1058,6 +1092,11 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .IsRequired();
 
                     b.Navigation("TaskCard");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.DayReport", b =>
+                {
+                    b.Navigation("Cards");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.Employee", b =>

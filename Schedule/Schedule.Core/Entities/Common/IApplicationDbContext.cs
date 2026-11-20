@@ -20,6 +20,7 @@ namespace Schedule.Core.Entities.Common
         DbSet<MeetingLocation> MeetingLocations { get; }
         DbSet<Announcement> Announcements { get; }
         DbSet<DayReport> DayReports { get; }
+        DbSet<DayReportCard> DayReportCards { get; }
         DbSet<TaskCard> TaskCards { get; }
         DbSet<TaskCardPerson> TaskCardPeople { get; }
         DbSet<TaskChecklistItem> TaskChecklistItems { get; }

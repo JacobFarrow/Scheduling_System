@@ -10,6 +10,7 @@
 @inject IClock Clock
 @inject NavigationManager Navigation
 @inject DayReportService DayReports
+@inject TaskService TaskService
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
@@ -146,6 +147,51 @@
         </section>
     }
 
+    @* ---------- your cards on the Tasks board ---------- *@
+    @if (_loaded && _me != null)
+    {
+        <section class="my-cards">
+            <div class="section-head">
+                <h2>Your cards</h2>
+                <a href="tasks" class="see-all">Open the board <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
+            </div>
+            @if (_myCards.Count == 0)
+            {
+                <div class="who-empty">You're not on any cards. Pick one up on the <a href="tasks">Tasks board</a>.</div>
+            }
+            else
+            {
+                <div class="card-grid">
+                    @foreach (var card in _myCards.Take(6))
+                    {
+                        <a class="task-tile" href="tasks" style="--col:@ColumnColor(card.Column)">
+                            <span class="task-col">@Schedule.Core.Services.TaskService.ColumnName(card.Column)</span>
+                            <span class="task-title">@card.Title</span>
+                            <span class="task-meta">
+                                @if (card.Checklist.Count > 0)
+                                {
+                                    <span><MudIcon Icon="@Icons.Material.Rounded.CheckBox" Size="Size.Small" /> @card.Checklist.Count(i => i.IsDone)/@card.Checklist.Count</span>
+                                }
+                                @if (card.DueDate is { } due)
+                                {
+                                    <span class="@(due < _today ? "late" : "")"><MudIcon Icon="@Icons.Material.Rounded.Event" Size="Size.Small" /> @due.ToString("MMM d")</span>
+                                }
+                                @if (card.SentBackNote != null && card.Column == Schedule.Core.Entities.Enums.TaskColumn.InProgress)
+                                {
+                                    <span class="late"><MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" /> Sent back</span>
+                                }
+                            </span>
+                        </a>
+                    }
+                </div>
+                @if (_myCards.Count > 6)
+                {
+                    <a href="tasks" class="see-all more-cards">and @(_myCards.Count - 6) more on the board</a>
+                }
+            }
+        </section>
+    }
+
     @* ---------- jump to a page ---------- *@
     <section class="jump">
         <div class="section-head"><h2>Jump to</h2></div>
@@ -238,6 +284,15 @@
     private int _meetingsToday;
     private List<(Employee Person, List<ShiftOccurrence> Shifts)> _inToday = [];
     private DayReport? _todayReport;
+    private List<TaskCard> _myCards = [];
+
+    private static string ColumnColor(Schedule.Core.Entities.Enums.TaskColumn c) => c switch
+    {
+        Schedule.Core.Entities.Enums.TaskColumn.Backlog => "#64748b",
+        Schedule.Core.Entities.Enums.TaskColumn.ThisSprint => "#006eb6",
+        Schedule.Core.Entities.Enums.TaskColumn.InProgress => "#7c3aed",
+        _ => "#d97706"
+    };
 
     /// <summary>Show the day report card once your first shift today has started (or once you've sent it).</summary>
     private bool ShowReportCard => _me != null && (_todayReport != null || _myShifts.Any(s => s.StartTime <= NowTime));
@@ -313,6 +368,7 @@
                 _meetingsToday = mine.Count;
                 _nextMeeting = mine.Where(m => m.EndTime > NowTime).OrderBy(m => m.StartTime).FirstOrDefault();
                 _todayReport = await DayReports.GetAsync(_me.Id, _today);
+                _myCards = await TaskService.GetCardsForPersonAsync(_group.Id, _me.Id);
             }
         }
 
@@ -325,8 +381,8 @@
         {
             return;
         }
-        var actions = new Schedule.BlazorWebApp.Components.Dialogs.DayReportActions(DialogService, DayReports, Snackbar, Clock);
-        if (await actions.OpenAsync(_me.Id, _today))
+        var actions = new Schedule.BlazorWebApp.Components.Dialogs.DayReportActions(DialogService, DayReports, TaskService, Snackbar, Clock);
+        if (await actions.OpenAsync(_me.Id, _me.GroupId, _today))
         {
             _todayReport = await DayReports.GetAsync(_me.Id, _today);
         }

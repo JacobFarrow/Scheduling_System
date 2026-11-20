@@ -103,6 +103,21 @@ namespace Schedule.Core.Services
             return card;
         }
 
+        /// <summary>
+        /// The cards someone is on that are still on the board (for Home and the day report), furthest along first:
+        /// Review, Work in progress, This sprint, then Backlog.
+        /// </summary>
+        public async Task<List<TaskCard>> GetCardsForPersonAsync(int groupId, int employeeId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            List<TaskCard> cards = await db.TaskCards.AsNoTracking()
+                .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Checklist)
+                .Where(t => t.GroupId == groupId && t.Column != TaskColumn.Done && t.People.Any(p => p.EmployeeId == employeeId))
+                .ToListAsync();
+            return cards.OrderByDescending(t => t.Column).ThenBy(t => t.Position).ToList();
+        }
+
         /// <summary>The column's name as people say it ("Work in progress").</summary>
         public static string ColumnName(TaskColumn c) => c switch
         {
@@ -418,6 +433,7 @@ namespace Schedule.Core.Services
 
             await CloseGapAsync(db, card);
             db.TaskCardPeople.RemoveRange(card.People);
+            db.DayReportCards.RemoveRange(await db.DayReportCards.Where(c => c.TaskCardId == card.Id).ToListAsync());
             db.TaskChecklistItems.RemoveRange(await db.TaskChecklistItems.Where(i => i.TaskCardId == card.Id).ToListAsync());
             db.TaskComments.RemoveRange(await db.TaskComments.Where(c => c.TaskCardId == card.Id).ToListAsync());
             db.TaskEvents.RemoveRange(await db.TaskEvents.Where(e => e.TaskCardId == card.Id).ToListAsync());

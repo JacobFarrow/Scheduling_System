@@ -36,7 +36,7 @@ public static class MeetingItem
     /// (<paramref name="inTheirColour"/>); on My Schedule it's the usual blue or purple.
     /// </summary>
     public static CalendarItem Shift(ShiftOccurrence s, Employee person, bool inTheirColour, bool editable,
-        DayReportInfo? dayReport = null) => new()
+        DayReportInfo? dayReport = null, IReadOnlyList<string>? workingOn = null) => new()
     {
         Key = $"shift-{s.ShiftId}-{s.Date:yyyyMMdd}",
         Date = s.Date,
@@ -49,6 +49,7 @@ public static class MeetingItem
         Color = inTheirColour ? Common.PersonStyle.ColorFor(person) : null,
         Owner = CalendarPerson.From(person),
         DayReport = dayReport,
+        WorkingOn = workingOn ?? [],
         Editable = editable,
         Tag = s
     };

@@ -233,6 +233,10 @@
                                                 <span class="more">+@(lines.Count - 1) more</span>
                                             }
                                         }
+                                        @if (r.Report?.Cards.Count > 0)
+                                        {
+                                            <span class="more" title="@string.Join(", ", r.Report.Cards.Select(c => c.TaskCard?.Title))">· @r.Report.Cards.Count card@(r.Report.Cards.Count == 1 ? "" : "s")</span>
+                                        }
                                     </td>
                                 </tr>
                             }

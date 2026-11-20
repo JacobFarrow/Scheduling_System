@@ -72,6 +72,30 @@
                         }
                     </span>
                 }
+                @if (report.Cards is { Count: > 0 } cards)
+                {
+                    <span class="hc-cards">
+                        <span class="hc-cards-label">Worked on</span>
+                        @foreach (string title in cards)
+                        {
+                            <span class="hc-card">@title</span>
+                        }
+                    </span>
+                }
+            </span>
+        }
+
+        @if (Item.WorkingOn.Count > 0)
+        {
+            @* The Tasks cards they're on in Work in progress right now *@
+            <span class="hc-report">
+                <span class="hc-label">Working on</span>
+                <span class="hc-cards">
+                    @foreach (string title in Item.WorkingOn)
+                    {
+                        <span class="hc-card">@title</span>
+                    }
+                </span>
             </span>
         }
 

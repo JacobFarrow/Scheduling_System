@@ -35,6 +35,7 @@ public partial class Team : ComponentBase
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private ProfileService Profiles { get; set; } = default!;
     [Inject] private DayReportService DayReports { get; set; } = default!;
+    [Inject] private TaskService TaskService { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -58,6 +59,9 @@ public partial class Team : ComponentBase
     // Day reports in view, by person and day (supervisors see everyone's; everyone else only their own)
     private Dictionary<(int EmployeeId, DateOnly Date), DayReport> _dayReports = [];
     private DateOnly _trackedFrom;
+
+    // The Tasks cards each person is on in Work in progress (shown on today's and upcoming hours)
+    private Dictionary<int, List<string>> _workingOn = [];
     private readonly HashSet<int> _hidden = [];
     private MeetingActions _meetingActions = default!;
 
@@ -146,6 +150,11 @@ public partial class Team : ComponentBase
         _dayReports = reports.ToDictionary(r => (r.EmployeeId, r.Date));
         // Days before the group started sending day reports aren't counted (today always is)
         _trackedFrom = await DayReports.GetFirstDateAsync(_groupId) ?? _today;
+        _workingOn = (await TaskService.GetBoardAsync(_groupId))
+            .Where(c => c.Column == Schedule.Core.Entities.Enums.TaskColumn.InProgress)
+            .SelectMany(c => c.People.Select(p => (p.EmployeeId, c.Title)))
+            .GroupBy(x => x.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Title).ToList());
 
         _loading = false;
     }
@@ -321,7 +330,8 @@ public partial class Team : ComponentBase
 
     /// <summary>Someone's hours as a block, with that day's report for the hover card (if you're allowed to see it).</summary>
     private CalendarItem ShiftItem(ShiftOccurrence s, Employee person) =>
-        MeetingItem.Shift(s, person, inTheirColour: true, editable: false, dayReport: ReportFor(person.Id, s.Date));
+        MeetingItem.Shift(s, person, inTheirColour: true, editable: false, dayReport: ReportFor(person.Id, s.Date),
+            workingOn: s.Date >= _today ? _workingOn.GetValueOrDefault(person.Id) : null);
 
     /// <summary>Supervisors see everyone's day reports; everyone else only their own.</summary>
     private DayReportInfo? ReportFor(int employeeId, DateOnly date) =>

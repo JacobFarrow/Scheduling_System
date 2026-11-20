@@ -20,3 +20,23 @@ namespace Schedule.Infrastructure.Persistence.Configurations
         }
     }
 }
+
+namespace Schedule.Infrastructure.Persistence.Configurations
+{
+    public class DayReportCardConfiguration : IEntityTypeConfiguration<DayReportCard>
+    {
+        public void Configure(EntityTypeBuilder<DayReportCard> builder)
+        {
+            // The pair (report, card) is the key, so a card is only listed once per report
+            builder.HasKey(c => new { c.DayReportId, c.TaskCardId });
+
+            builder.HasOne(c => c.DayReport)
+                .WithMany(r => r.Cards)
+                .HasForeignKey(c => c.DayReportId);
+
+            builder.HasOne(c => c.TaskCard)
+                .WithMany()
+                .HasForeignKey(c => c.TaskCardId);
+        }
+    }
+}

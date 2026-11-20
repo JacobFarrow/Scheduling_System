@@ -46,6 +46,9 @@ public class CalendarItem
     /// </summary>
     public DayReportInfo? DayReport { get; init; }
 
+    /// <summary>The Tasks cards this person is working on now (shown on today's and upcoming hours).</summary>
+    public IReadOnlyList<string> WorkingOn { get; init; } = [];
+
     /// <summary>Can it be dragged and resized?</summary>
     public bool Editable { get; init; } = true;
 
@@ -56,7 +59,8 @@ public class CalendarItem
 }
 
 /// <summary>A day report as the hover card shows it: where it stands, what it says and when it was sent.</summary>
-public record DayReportInfo(Schedule.Core.Services.DayReportStatus Status, string? Text, DateTimeOffset? SubmittedOn)
+public record DayReportInfo(Schedule.Core.Services.DayReportStatus Status, string? Text, DateTimeOffset? SubmittedOn,
+    IReadOnlyList<string>? Cards = null)
 {
     /// <summary>
     /// For a day someone worked: their report (or none), as of today. Null for days still to come, and for days
@@ -65,7 +69,8 @@ public record DayReportInfo(Schedule.Core.Services.DayReportStatus Status, strin
     public static DayReportInfo? For(DateOnly date, Schedule.Core.Entities.DayReport? report, DateOnly today, DateOnly trackedFrom) =>
         report == null && (date > today || date < trackedFrom)
             ? null
-            : new(Schedule.Core.Services.DayReportService.StatusOf(date, report, today), report?.Text, report?.SubmittedOn);
+            : new(Schedule.Core.Services.DayReportService.StatusOf(date, report, today), report?.Text, report?.SubmittedOn,
+                report?.Cards.Select(c => c.TaskCard?.Title).OfType<string>().ToList());
 }
 
 /// <summary>Someone on the calendar, in their own colour (with their photo, if they've added one).</summary>
