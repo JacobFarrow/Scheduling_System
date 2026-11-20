@@ -125,6 +125,7 @@ namespace Schedule.Core.Services
                 await db.MeetingAttendees.Where(a => a.Meeting.GroupId == groupId).ExecuteDeleteAsync();
                 await db.Meetings.Where(m => m.GroupId == groupId).ExecuteDeleteAsync();
                 await db.MeetingLocations.Where(l => l.GroupId == groupId).ExecuteDeleteAsync();
+                await db.DayReportCards.Where(c => c.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskCardPeople.Where(p => p.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskChecklistItems.Where(i => i.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskComments.Where(c => c.TaskCard.GroupId == groupId).ExecuteDeleteAsync();

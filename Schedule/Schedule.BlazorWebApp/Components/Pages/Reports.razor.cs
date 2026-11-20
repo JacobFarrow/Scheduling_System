@@ -243,6 +243,9 @@ public partial class Reports : ComponentBase
             new(Icons.Material.Rounded.Send, $"Sent {r.Report.SubmittedOn:dddd, MMM d 'at' h:mm tt}")
         };
         lines.AddRange(DayReportService.Lines(r.Report.Text).Select(l => new Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine(Icons.Material.Rounded.ChevronRight, l)));
+        // The Tasks cards they worked on that day
+        lines.AddRange(r.Report.Cards.Where(c => c.TaskCard != null)
+            .Select(c => new Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine(Icons.Material.Rounded.ViewKanban, $"Worked on: {c.TaskCard.Title}")));
 
         return Schedule.BlazorWebApp.Components.Dialogs.MeetingDetails.ShowAsync(DialogService,
             $"{r.Employee.Name}'s day report", PersonStyle.ColorFor(r.Employee), lines);

@@ -161,5 +161,76 @@ namespace Schedule.Core.Test.Services
 
             Assert.Empty(await _test.Db.DayReports.ToListAsync());
         }
+        // ---------- linking to Tasks cards ----------
+
+        private async Task<int> CardAsync(string title, Group group = null)
+        {
+            var (result, id) = await new TaskService(_test.Factory).CreateAsync((group ?? _test.Group).Id,
+                new TaskInput(title, Entities.Enums.StoryStyle.FreeText, "Story", null, null, null, null, null, []));
+            Assert.True(result.Success);
+            return id;
+        }
+
+        [Fact]
+        public async Task A_report_can_list_the_cards_worked_on()
+        {
+            Employee alex = await _test.AddEmployeeAsync("Alex");
+            int stock = await CardAsync("Stock room");
+            int phones = await CardAsync("Phone list");
+
+            await _dayReports.SaveAsync(alex.Id, Today, "Busy day", FivePmToday, [stock, phones]);
+            DayReport saved = await _dayReports.GetAsync(alex.Id, Today);
+            Assert.Equal(new[] { "Phone list", "Stock room" }, saved.Cards.Select(c => c.TaskCard.Title).OrderBy(t => t));
+
+            // Changing the list replaces it; leaving it out keeps it
+            await _dayReports.SaveAsync(alex.Id, Today, "Busy day", FivePmToday, [phones]);
+            await _dayReports.SaveAsync(alex.Id, Today, "Busy day, edited", FivePmToday);
+            Assert.Equal("Phone list", Assert.Single((await _dayReports.GetAsync(alex.Id, Today)).Cards).TaskCard.Title);
+        }
+
+        [Fact]
+        public async Task Another_group_s_cards_cannot_be_listed()
+        {
+            Employee alex = await _test.AddEmployeeAsync("Alex");
+            Group other = await _test.AddGroupAsync("Other");
+            int theirs = await CardAsync("Their card", other);
+
+            await _dayReports.SaveAsync(alex.Id, Today, "Busy day", FivePmToday, [theirs]);
+
+            Assert.Empty((await _dayReports.GetAsync(alex.Id, Today)).Cards);
+        }
+
+        [Fact]
+        public async Task Deleting_a_card_takes_it_off_reports()
+        {
+            Employee alex = await _test.AddEmployeeAsync("Alex");
+            int stock = await CardAsync("Stock room");
+            await _dayReports.SaveAsync(alex.Id, Today, "Busy day", FivePmToday, [stock]);
+
+            await new TaskService(_test.Factory).DeleteAsync(_test.Group.Id, stock,
+                new TaskActor("boss", "Windy", IsSupervisor: true, FivePmToday));
+
+            DayReport report = await _dayReports.GetAsync(alex.Id, Today);
+            Assert.Equal("Busy day", report.Text);
+            Assert.Empty(report.Cards);
+        }
+
+        [Fact]
+        public async Task Someone_s_open_cards_are_listed_furthest_along_first()
+        {
+            Employee alex = await _test.AddEmployeeAsync("Alex");
+            var tasks = new TaskService(_test.Factory);
+            var boss = new TaskActor("boss", "Windy", IsSupervisor: true, FivePmToday);
+            var (_, backlog) = await tasks.CreateAsync(_test.Group.Id, new TaskInput("In backlog", Entities.Enums.StoryStyle.FreeText, "s", null, null, null, null, null, [alex.Id]));
+            var (_, review) = await tasks.CreateAsync(_test.Group.Id, new TaskInput("In review", Entities.Enums.StoryStyle.FreeText, "s", null, null, null, null, null, [alex.Id]));
+            var (_, notMine) = await tasks.CreateAsync(_test.Group.Id, new TaskInput("Not mine", Entities.Enums.StoryStyle.FreeText, "s", null, null, null, null, null, []));
+            await tasks.ApproveStoryAsync(_test.Group.Id, review, boss);
+            await tasks.MoveAsync(_test.Group.Id, review, Entities.Enums.TaskColumn.Review, 0);
+
+            var mine = await tasks.GetCardsForPersonAsync(_test.Group.Id, alex.Id);
+
+            Assert.Equal(new[] { "In review", "In backlog" }, mine.Select(c => c.Title));
+        }
+
     }
 }

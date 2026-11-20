@@ -27,6 +27,7 @@ public partial class MySchedule : ComponentBase
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private ProfileService Profiles { get; set; } = default!;
     [Inject] private DayReportService DayReports { get; set; } = default!;
+    [Inject] private TaskService TaskService { get; set; } = default!;
 
     // Blazor gives every page the signed-in user through this
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -70,7 +71,7 @@ public partial class MySchedule : ComponentBase
         ApplyDefaultView();
 
         ClaimsPrincipal user = (await AuthState).User;
-        _dayReportActions = new DayReportActions(DialogService, DayReports, Snackbar, Clock);
+        _dayReportActions = new DayReportActions(DialogService, DayReports, TaskService, Snackbar, Clock);
         _meetingActions = new MeetingActions(DialogService, MeetingService, Snackbar)
         {
             IsBoss = (await AuthorizationService.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded,
@@ -322,7 +323,7 @@ public partial class MySchedule : ComponentBase
 
     private async Task WriteReportAsync(DateOnly day)
     {
-        if (_employee != null && await _dayReportActions.OpenAsync(_employee.Id, day))
+        if (_employee != null && await _dayReportActions.OpenAsync(_employee.Id, _employee.GroupId, day))
         {
             await LoadAsync();
         }

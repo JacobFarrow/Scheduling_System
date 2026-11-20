@@ -22,5 +22,21 @@ namespace Schedule.Core.Entities
 
         /// <summary>When it was first sent (in the team's time zone). Changing it later doesn't change this.</summary>
         public DateTimeOffset SubmittedOn { get; set; }
+
+        /// <summary>The Tasks cards they worked on that day (optional).</summary>
+        public System.Collections.Generic.List<DayReportCard> Cards { get; set; } = new();
+    }
+}
+
+namespace Schedule.Core.Entities
+{
+    /// <summary>"On this day, they worked on this card." Links a day report to a card on the Tasks board.</summary>
+    public class DayReportCard
+    {
+        public int DayReportId { get; set; }
+        public DayReport DayReport { get; set; }
+
+        public int TaskCardId { get; set; }
+        public TaskCard TaskCard { get; set; }
     }
 }

@@ -41,7 +41,9 @@ namespace Schedule.Core.Services
         public async Task<DayReport> GetAsync(int employeeId, DateOnly date)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
-            return await db.DayReports.AsNoTracking().FirstOrDefaultAsync(r => r.EmployeeId == employeeId && r.Date == date);
+            return await db.DayReports.AsNoTracking()
+                .Include(r => r.Cards).ThenInclude(c => c.TaskCard)
+                .FirstOrDefaultAsync(r => r.EmployeeId == employeeId && r.Date == date);
         }
 
         /// <summary>
@@ -53,6 +55,7 @@ namespace Schedule.Core.Services
             await using IApplicationDbContext db = _dbFactory.Create();
             IQueryable<DayReport> query = db.DayReports.AsNoTracking()
                 .Include(r => r.Employee)
+                .Include(r => r.Cards).ThenInclude(c => c.TaskCard)
                 .Where(r => r.Employee.GroupId == groupId && r.Date >= from && r.Date <= to);
             if (employeeId != null)
             {
@@ -74,8 +77,11 @@ namespace Schedule.Core.Services
 
         /// <summary>
         /// Sends someone's report for a day, or updates it if they already sent one (it keeps the time it was first sent).
+        /// <paramref name="cardIds"/> are the Tasks cards they worked on (only their group's cards count); leave it
+        /// null to keep the cards already on the report.
         /// </summary>
-        public async Task<Result> SaveAsync(int employeeId, DateOnly date, string text, DateTimeOffset now)
+        public async Task<Result> SaveAsync(int employeeId, DateOnly date, string text, DateTimeOffset now,
+            IReadOnlyCollection<int> cardIds = null)
         {
             text = Tidy(text);
             if (text.Length == 0)
@@ -92,19 +98,35 @@ namespace Schedule.Core.Services
             }
 
             await using IApplicationDbContext db = _dbFactory.Create();
-            if (!await db.Employees.AnyAsync(e => e.Id == employeeId))
+            Employee employee = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+            if (employee == null)
             {
                 return Result.Fail("That person could not be found.");
             }
 
-            DayReport existing = await db.DayReports.FirstOrDefaultAsync(r => r.EmployeeId == employeeId && r.Date == date);
-            if (existing == null)
+            DayReport report = await db.DayReports.Include(r => r.Cards)
+                .FirstOrDefaultAsync(r => r.EmployeeId == employeeId && r.Date == date);
+            if (report == null)
             {
-                db.DayReports.Add(new DayReport { EmployeeId = employeeId, Date = date, Text = text, SubmittedOn = now });
+                report = new DayReport { EmployeeId = employeeId, Date = date, Text = text, SubmittedOn = now };
+                db.DayReports.Add(report);
             }
             else
             {
-                existing.Text = text;
+                report.Text = text;
+            }
+
+            if (cardIds != null)
+            {
+                // Only cards on their own group's board can be listed
+                List<int> valid = cardIds.Count == 0 ? [] : await db.TaskCards
+                    .Where(t => t.GroupId == employee.GroupId && cardIds.Contains(t.Id))
+                    .Select(t => t.Id).ToListAsync();
+                report.Cards.RemoveAll(c => !valid.Contains(c.TaskCardId));
+                foreach (int id in valid.Where(id => report.Cards.All(c => c.TaskCardId != id)))
+                {
+                    report.Cards.Add(new DayReportCard { TaskCardId = id });
+                }
             }
 
             await db.SaveChangesAsync();

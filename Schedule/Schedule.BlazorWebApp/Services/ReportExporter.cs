@@ -313,7 +313,7 @@ public class ReportExporter
     private static void AddDayReportsSheet(XLWorkbook workbook, HoursReport report, string groupName)
     {
         IXLWorksheet sheet = workbook.Worksheets.Add("Day reports");
-        string[] headers = ["Date", "Day", "Person", "Hours", "Report", "Sent at", "What they did"];
+        string[] headers = ["Date", "Day", "Person", "Hours", "Report", "Sent at", "What they did", "Cards worked on"];
         AddTitle(sheet, report, groupName, "Day reports", headers.Length);
 
         for (int i = 0; i < headers.Length; i++)
@@ -338,6 +338,7 @@ public class ReportExporter
             {
                 sheet.Cell(row, 6).Value = r.Report.SubmittedOn.DateTime;
                 sheet.Cell(row, 7).Value = string.Join("\n", DayReportService.Lines(r.Report.Text).Select(l => "• " + l));
+                sheet.Cell(row, 8).Value = string.Join("\n", r.Report.Cards.Select(c => c.TaskCard?.Title).OfType<string>());
             }
 
             XLColor? fill = r.Status switch
@@ -362,10 +363,12 @@ public class ReportExporter
         sheet.Column(4).Style.NumberFormat.Format = "General";
         sheet.Column(6).Style.NumberFormat.Format = "mmm d, h:mm AM/PM";
         sheet.Column(7).Style.Alignment.WrapText = true;
+        sheet.Column(8).Style.Alignment.WrapText = true;
         sheet.Rows().Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
 
         StyleHeader(sheet, headers.Length);
         sheet.Column(7).Width = 70;
+        sheet.Column(8).Width = 40;
         sheet.SetAutoFilter();
     }
 

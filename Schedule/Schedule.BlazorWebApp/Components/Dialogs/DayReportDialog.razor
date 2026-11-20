@@ -27,6 +27,25 @@
                           Placeholder="@("One thing per line, like:\nAnswered the phones and front desk emails\nFiled the November invoices\nSet up Room 214 for training")"
                           HelperText="One thing per line. Only you and your supervisors can see this." />
 
+            @* The Tasks cards they worked on (optional) *@
+            @if (Cards.Count > 0)
+            {
+                <div>
+                    <MudText Typo="Typo.subtitle2">Cards you worked on <span class="drd-optional">(optional)</span></MudText>
+                    <div class="drd-cards">
+                        @foreach (TaskCard card in Cards)
+                        {
+                            bool on = _cards.Contains(card.Id);
+                            <button type="button" class="drd-card @(on ? "on" : "")" @onclick="() => ToggleCard(card.Id)">
+                                <MudIcon Icon="@(on ? Icons.Material.Rounded.CheckBox : Icons.Material.Rounded.CheckBoxOutlineBlank)" Size="Size.Small" />
+                                <span class="drd-card-title">@card.Title</span>
+                                <span class="drd-card-col">@TaskService.ColumnName(card.Column)</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
             @if (_error != null)
             {
                 <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
@@ -48,6 +67,17 @@
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
         width: 40px; height: 40px; border-radius: 12px; background: #dcfce7; color: #15803d;
     }
+    .drd-optional { font-weight: 500; color: #94a3b8; }
+    .drd-cards { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 220px; overflow-y: auto; }
+    .drd-card {
+        display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1.5px solid #e2e8f0; border-radius: 10px;
+        background: #fff; font: inherit; font-size: .88rem; text-align: left; cursor: pointer;
+    }
+    .drd-card .mud-icon-root { color: #94a3b8; }
+    .drd-card.on { border-color: #0d9488; background: #f0fdfa; }
+    .drd-card.on .mud-icon-root { color: #0d9488; }
+    .drd-card-title { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .drd-card-col { flex-shrink: 0; font-size: .72rem; font-weight: 700; color: #64748b; }
 </style>
 
 @code {
@@ -59,10 +89,29 @@
     /// <summary>The report already sent for this day, if there is one.</summary>
     [Parameter] public DayReport? Existing { get; set; }
 
+    /// <summary>Cards they could tick: the ones they're on, plus any already on this report.</summary>
+    [Parameter] public List<TaskCard> Cards { get; set; } = [];
+
+    /// <summary>What the pop-up returns: the report, and the cards ticked.</summary>
+    public record DayReportDialogResult(string Text, List<int> CardIds);
+
     private string _text = "";
     private string? _error;
+    private readonly HashSet<int> _cards = [];
 
-    protected override void OnInitialized() => _text = Existing?.Text ?? "";
+    protected override void OnInitialized()
+    {
+        _text = Existing?.Text ?? "";
+        _cards.UnionWith(Existing?.Cards.Select(c => c.TaskCardId) ?? []);
+    }
+
+    private void ToggleCard(int id)
+    {
+        if (!_cards.Remove(id))
+        {
+            _cards.Add(id);
+        }
+    }
 
     private void Send()
     {
@@ -71,6 +120,6 @@
             _error = "Write at least one thing you did.";
             return;
         }
-        MudDialog.Close(DialogResult.Ok(_text));
+        MudDialog.Close(DialogResult.Ok(new DayReportDialogResult(_text, _cards.ToList())));
     }
 }

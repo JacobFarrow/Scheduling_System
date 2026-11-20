@@ -905,3 +905,32 @@ h1:focus {
     border-radius: 50%;
     background: var(--c);
 }
+
+/* Tasks cards inside a hover card (worked on that day / working on now) */
+.hovercard .hc-cards {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.hovercard .hc-cards-label {
+    margin-right: 2px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--app-muted);
+}
+
+.hovercard .hc-card {
+    max-width: 100%;
+    padding: 2px 8px;
+    border-left: 3px solid #0d9488;
+    border-radius: 0 6px 6px 0;
+    background: #f0fdfa;
+    color: #134e4a;
+    font-size: 0.75rem;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
