@@ -1,0 +1,297 @@
+@* Pop-up for a card on the Tasks board: write or change it, and (for supervisors) approve it. *@
+@using Schedule.Core.Entities
+@using Schedule.Core.Entities.Enums
+@using Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <div class="tcd-head">
+            <span class="tcd-icon"><MudIcon Icon="@Icons.Material.Rounded.StickyNote2" Size="Size.Small" /></span>
+            <div>
+                <MudText Typo="Typo.h6">@(Card == null ? "New card" : ReadOnly ? Card.Title : "Card")</MudText>
+                @if (Card != null)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                        @ColumnName(Card.Column)@(Card.CreatedByName != null ? $" · written by {Card.CreatedByName}" : "")
+                    </MudText>
+                }
+            </div>
+        </div>
+    </TitleContent>
+
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="width: min(600px, 84vw)">
+            @if (Card?.SentBackNote != null && Card.Column == TaskColumn.InProgress)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Text" Icon="@Icons.Material.Rounded.Undo">
+                    <b>Sent back by @Card.SentBackByName:</b> @Card.SentBackNote
+                </MudAlert>
+            }
+
+            @if (Card != null)
+            {
+                @* Where the story's approval stands *@
+                <div class="tcd-approval @(Card.IsApproved ? "ok" : "")">
+                    <MudIcon Icon="@(Card.IsApproved ? Icons.Material.Rounded.Verified : Icons.Material.Rounded.HourglassTop)" Size="Size.Small" />
+                    @if (Card.Column == TaskColumn.Done)
+                    {
+                        <span>Finished @Card.CompletedOn?.ToString("MMM d, yyyy") · approved by @Card.CompletedByName</span>
+                    }
+                    else if (Card.IsApproved)
+                    {
+                        <span>Story approved by @Card.ApprovedByName on @Card.ApprovedOn?.ToString("MMM d")</span>
+                    }
+                    else
+                    {
+                        <span>Waiting for a supervisor to approve the story. It can go into the sprint once it's approved.</span>
+                    }
+                </div>
+            }
+
+            <MudTextField @bind-Value="_title" Label="Title" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                          AutoFocus="@(Card == null)" ReadOnly="ReadOnly" MaxLength="TaskService.MaxTitle"
+                          Placeholder="Tidy the stock room" HelperText="The short name on the front of the card." />
+
+            @* ---------- the story ---------- *@
+            <div>
+                <div class="tcd-story-head">
+                    <MudText Typo="Typo.subtitle2">Story</MudText>
+                    @if (!ReadOnly)
+                    {
+                        <MudToggleGroup T="StoryStyle" @bind-Value="_style" Size="Size.Small" Color="Color.Primary" Outlined="true">
+                            <MudToggleItem Value="StoryStyle.FreeText">Free text</MudToggleItem>
+                            <MudToggleItem Value="StoryStyle.WhoWhatWhy">Who, what, why</MudToggleItem>
+                        </MudToggleGroup>
+                    }
+                </div>
+
+                @if (_style == StoryStyle.WhoWhatWhy)
+                {
+                    <div class="tcd-template">
+                        <MudTextField @bind-Value="_who" Label="As a… (who)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      Immediate="true" ReadOnly="ReadOnly" MaxLength="TaskService.MaxPart" Placeholder="front desk worker" />
+                        <MudTextField @bind-Value="_what" Label="I want… (what)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      Immediate="true" ReadOnly="ReadOnly" MaxLength="TaskService.MaxPart" Lines="2" AutoGrow="true"
+                                      Placeholder="the stock room labelled by shelf" />
+                        <MudTextField @bind-Value="_why" Label="So that… (why)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      Immediate="true" ReadOnly="ReadOnly" MaxLength="TaskService.MaxPart" Lines="2" AutoGrow="true"
+                                      Placeholder="anyone can find supplies quickly" />
+                        @if (Preview.Length > 0)
+                        {
+                            <div class="tcd-preview">“@Preview”</div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <MudTextField @bind-Value="_story" Variant="Variant.Outlined" Lines="5" AutoGrow="true" MaxLines="14"
+                                  Immediate="true" ReadOnly="ReadOnly" MaxLength="TaskService.MaxStory"
+                                  Placeholder="Who it's for, what needs doing, and why it matters." />
+                }
+            </div>
+
+            @* ---------- optional details ---------- *@
+            <div class="tcd-row">
+                <MudSelect T="TaskPriority?" @bind-Value="_priority" Label="Priority (optional)" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" Dense="true" ReadOnly="ReadOnly" Clearable="true">
+                    <MudSelectItem T="TaskPriority?" Value="@((TaskPriority?)null)">None</MudSelectItem>
+                    @foreach (TaskPriority p in Enum.GetValues<TaskPriority>())
+                    {
+                        <MudSelectItem T="TaskPriority?" Value="@p">@p</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudDatePicker @bind-Date="_due" Label="Due date (optional)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                               DateFormat="ddd, MMM d" FirstDayOfWeek="DayOfWeek.Monday" ReadOnly="ReadOnly" Clearable="true" />
+            </div>
+
+            @* ---------- who's on it ---------- *@
+            <div>
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Who's on it</MudText>
+                <div class="tcd-people">
+                    @foreach (Employee p in People)
+                    {
+                        bool on = _people.Contains(p.Id);
+                        <button type="button" class="tcd-person @(on ? "on" : "")" style="--c:@PersonStyle.ColorFor(p)"
+                                disabled="@ReadOnly" @onclick="() => TogglePerson(p.Id)">
+                            <span class="tcd-avatar">@PersonStyle.Avatar(p)</span>
+                            @PersonStyle.FirstName(p.Name)@(p.Id == MyEmployeeId ? " (you)" : "")
+                            @if (on)
+                            {
+                                <MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+
+    <DialogActions>
+        <div class="tcd-actions">
+            <div class="tcd-left">
+                @if (Card != null && CanDelete)
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Rounded.Delete"
+                               OnClick="() => Close(TaskDialogAction.Delete)">Delete</MudButton>
+                }
+                @if (Card != null && IsBoss && !Card.IsApproved && Card.Column != TaskColumn.Done)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Rounded.Verified"
+                               OnClick="() => Close(TaskDialogAction.ApproveStory)">Approve story</MudButton>
+                }
+                @if (Card is { Column: TaskColumn.Review } && IsBoss)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Rounded.Undo"
+                               OnClick="() => Close(TaskDialogAction.SendBack)">Send back</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false" StartIcon="@Icons.Material.Rounded.TaskAlt"
+                               OnClick="() => Close(TaskDialogAction.ApproveWork)">Approve as finished</MudButton>
+                }
+                @if (Card is { Column: TaskColumn.Done } && IsBoss)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Restore"
+                               OnClick="() => Close(TaskDialogAction.Restore)">Put back on the board</MudButton>
+                }
+            </div>
+            <div class="tcd-right">
+                <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">@(ReadOnly ? "Close" : "Cancel")</MudButton>
+                @if (!ReadOnly)
+                {
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" DropShadow="false" OnClick="Save">
+                        @(Card == null ? "Add card" : "Save")
+                    </MudButton>
+                }
+            </div>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .tcd-head { display: flex; align-items: center; gap: 12px; }
+    .tcd-icon {
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+        width: 40px; height: 40px; border-radius: 12px; background: #ccfbf1; color: #0f766e;
+    }
+    .tcd-approval {
+        display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px;
+        background: #fef3c7; color: #92400e; font-size: .85rem; font-weight: 600;
+    }
+    .tcd-approval.ok { background: #dcfce7; color: #166534; }
+    .tcd-story-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .tcd-template { display: flex; flex-direction: column; gap: 10px; }
+    .tcd-preview {
+        padding: 10px 12px; border-left: 3px solid #0d9488; border-radius: 0; background: #f0fdfa;
+        color: #134e4a; font-size: .9rem; font-style: italic;
+    }
+    .tcd-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .tcd-people { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tcd-person {
+        display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 3px;
+        border: 1.5px solid #e2e8f0; border-radius: 999px; background: #fff;
+        font: inherit; font-size: .85rem; font-weight: 600; color: #334155; cursor: pointer;
+    }
+    .tcd-person.on {
+        border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, white);
+        color: color-mix(in srgb, var(--c) 70%, black);
+    }
+    .tcd-person:disabled { cursor: default; }
+    .tcd-avatar {
+        display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+        border-radius: 50%; background: var(--c); color: #fff; font-size: .65rem; font-weight: 800; overflow: hidden;
+    }
+    .tcd-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; width: 100%; }
+    .tcd-left, .tcd-right { display: flex; flex-wrap: wrap; gap: 8px; }
+    @@media (max-width: 560px) { .tcd-row { grid-template-columns: 1fr; } }
+</style>
+
+@code {
+    public enum TaskDialogAction { Save, Delete, ApproveStory, ApproveWork, SendBack, Restore }
+
+    /// <summary>What the pop-up returns: what to do, and (for Save) what was typed.</summary>
+    public record TaskDialogResult(TaskDialogAction Action, TaskInput? Input);
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>The card being opened, or null for a new one.</summary>
+    [Parameter] public TaskCard? Card { get; set; }
+
+    /// <summary>Everyone in the group who can be put on a card.</summary>
+    [Parameter] public List<Employee> People { get; set; } = [];
+
+    [Parameter] public bool IsBoss { get; set; }
+    [Parameter] public int? MyEmployeeId { get; set; }
+    [Parameter] public string MyUserId { get; set; } = "";
+
+    /// <summary>Archived cards are just for reading.</summary>
+    private bool ReadOnly => Card?.Column == TaskColumn.Done;
+
+    private bool CanDelete => IsBoss || Card?.CreatedById == MyUserId;
+
+    private string _title = "";
+    private StoryStyle _style = StoryStyle.FreeText;
+    private string _story = "", _who = "", _what = "", _why = "";
+    private TaskPriority? _priority;
+    private DateTime? _due;
+    private readonly HashSet<int> _people = [];
+    private string? _error;
+
+    private string Preview => TaskService.StoryText(new TaskCard { StoryStyle = StoryStyle.WhoWhatWhy, Who = _who, What = _what, Why = _why });
+
+    protected override void OnInitialized()
+    {
+        if (Card != null)
+        {
+            _title = Card.Title;
+            _style = Card.StoryStyle;
+            _story = Card.Story ?? "";
+            _who = Card.Who ?? "";
+            _what = Card.What ?? "";
+            _why = Card.Why ?? "";
+            _priority = Card.Priority;
+            _due = Card.DueDate?.ToDateTime(TimeOnly.MinValue);
+            _people.UnionWith(Card.People.Select(p => p.EmployeeId));
+        }
+        else if (MyEmployeeId is int me)
+        {
+            _people.Add(me); // you're on cards you write, unless you take yourself off
+        }
+    }
+
+    private void TogglePerson(int id)
+    {
+        if (!_people.Remove(id))
+        {
+            _people.Add(id);
+        }
+    }
+
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(_title))
+        {
+            _error = "Give the card a title.";
+            return;
+        }
+        Close(TaskDialogAction.Save);
+    }
+
+    private void Close(TaskDialogAction action)
+    {
+        var input = new TaskInput(_title, _style, _story, _who, _what, _why, _priority,
+            _due is DateTime d ? DateOnly.FromDateTime(d) : null, _people.ToList());
+        MudDialog.Close(DialogResult.Ok(new TaskDialogResult(action, input)));
+    }
+
+    public static string ColumnName(TaskColumn c) => c switch
+    {
+        TaskColumn.Backlog => "Backlog",
+        TaskColumn.ThisSprint => "This sprint",
+        TaskColumn.InProgress => "Work in progress",
+        TaskColumn.Review => "Review",
+        _ => "Finished"
+    };
+}

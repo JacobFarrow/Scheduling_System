@@ -31,6 +31,8 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<MeetingLocation> MeetingLocations { get; set; }
         public DbSet<Announcement> Announcements { get; set; }
         public DbSet<DayReport> DayReports { get; set; }
+        public DbSet<TaskCard> TaskCards { get; set; }
+        public DbSet<TaskCardPerson> TaskCardPeople { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
             : this((DbContextOptions)options, clock, currentUserService)

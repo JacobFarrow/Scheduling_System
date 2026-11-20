@@ -172,6 +172,17 @@
                 </a>
             </AuthorizeView>
 
+            <AuthorizeView Policy="@Security.Policies.Staff">
+                <a class="card" href="tasks" style="--c:#0d9488">
+                    <span class="card-icon"><MudIcon Icon="@Icons.Material.Rounded.ViewKanban" /></span>
+                    <div>
+                        <div class="card-title">Tasks</div>
+                        <div class="card-text">The team's board: what's planned, in progress and in review.</div>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
+                </a>
+            </AuthorizeView>
+
             <AuthorizeView Policy="@Security.Policies.Boss">
                 <a class="card" href="reports" style="--c:#16a34a">
                     <span class="card-icon"><MudIcon Icon="@Icons.Material.Rounded.Insights" /></span>

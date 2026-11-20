@@ -39,6 +39,7 @@ public static class Configurer
         services.AddScoped<PasswordResetService>();
         services.AddScoped<GroupContext>();
         services.AddScoped<AnnouncementNotifier>();
+        services.AddSingleton<TaskBoardNotifier>();
         services.AddMemoryCache();
         services.AddSingleton<SignInTicketService>();
 

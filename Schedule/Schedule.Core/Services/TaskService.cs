@@ -1,0 +1,463 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Schedule.Core.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Entities.Common;
+using Schedule.Core.Entities.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace Schedule.Core.Services
+{
+    /// <summary>What's typed into the card pop-up.</summary>
+    public record TaskInput(
+        string Title,
+        StoryStyle Style,
+        string Story,
+        string Who,
+        string What,
+        string Why,
+        TaskPriority? Priority,
+        DateOnly? DueDate,
+        IReadOnlyCollection<int> PeopleIds);
+
+    /// <summary>Who is doing something on the board, and when (supervisors can approve; anyone can do the rest).</summary>
+    public record TaskActor(string UserId, string Name, bool IsSupervisor, DateTimeOffset Now);
+
+    /// <summary>
+    /// The group's Tasks board: Backlog, This sprint, Work in progress and Review. Anyone can add cards and move them,
+    /// with two rules: a supervisor approves a card's story before it leaves the Backlog, and only a supervisor can
+    /// approve finished work out of Review (it then goes to the archive) or send it back to Work in progress.
+    /// </summary>
+    public class TaskService
+    {
+        public const int MaxTitle = 200;
+        public const int MaxStory = 4000;
+        public const int MaxPart = 1000;
+        public const int MaxNote = 1000;
+
+        /// <summary>The columns on the board (Done cards are in the archive instead).</summary>
+        public static readonly IReadOnlyList<TaskColumn> BoardColumns =
+            [TaskColumn.Backlog, TaskColumn.ThisSprint, TaskColumn.InProgress, TaskColumn.Review];
+
+        private readonly IApplicationDbContextFactory _dbFactory;
+
+        public TaskService(IApplicationDbContextFactory dbFactory)
+        {
+            _dbFactory = dbFactory;
+        }
+
+        // ---------- reading ----------
+
+        /// <summary>Every card on the board (not the archive), with its people, in column order.</summary>
+        public async Task<List<TaskCard>> GetBoardAsync(int groupId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await db.TaskCards.AsNoTracking()
+                .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Where(t => t.GroupId == groupId && t.Column != TaskColumn.Done)
+                .OrderBy(t => t.Column).ThenBy(t => t.Position)
+                .ToListAsync();
+        }
+
+        /// <summary>Finished cards, most recently finished first. <paramref name="search"/> matches the title or story.</summary>
+        public async Task<List<TaskCard>> GetArchiveAsync(int groupId, string search = null)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            List<TaskCard> done = await db.TaskCards.AsNoTracking()
+                .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Where(t => t.GroupId == groupId && t.Column == TaskColumn.Done)
+                .ToListAsync();
+
+            search = search?.Trim();
+            if (!string.IsNullOrEmpty(search))
+            {
+                done = done.Where(t => new[] { t.Title, t.Story, t.Who, t.What, t.Why }
+                        .Any(s => s != null && s.Contains(search, StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+            }
+            return done.OrderByDescending(t => t.CompletedOn).ToList();
+        }
+
+        public async Task<TaskCard> GetAsync(int groupId, int cardId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await db.TaskCards.AsNoTracking()
+                .Include(t => t.People).ThenInclude(p => p.Employee)
+                .FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+        }
+
+        // ---------- writing ----------
+
+        /// <summary>A new card, at the bottom of the Backlog. Its story needs a supervisor's approval before the sprint.</summary>
+        public async Task<(Result Result, int CardId)> CreateAsync(int groupId, TaskInput input)
+        {
+            Result check = Check(input);
+            if (!check.Success)
+            {
+                return (check, 0);
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            HashSet<int> people = await InGroupAsync(db, groupId, input.PeopleIds);
+            int bottom = await db.TaskCards.Where(t => t.GroupId == groupId && t.Column == TaskColumn.Backlog)
+                .Select(t => (int?)t.Position).MaxAsync() ?? -1;
+
+            var card = new TaskCard { GroupId = groupId, Column = TaskColumn.Backlog, Position = bottom + 1 };
+            Apply(card, input);
+            card.People = people.Select(id => new TaskCardPerson { EmployeeId = id }).ToList();
+
+            db.TaskCards.Add(card);
+            await db.SaveChangesAsync();
+            return (Result.Ok(), card.Id);
+        }
+
+        /// <summary>Changes a card. An approved story stays approved (the approval isn't lost by fixing a typo).</summary>
+        public async Task<Result> UpdateAsync(int groupId, int cardId, TaskInput input)
+        {
+            Result check = Check(input);
+            if (!check.Success)
+            {
+                return check;
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+
+            Apply(card, input);
+            HashSet<int> wanted = await InGroupAsync(db, groupId, input.PeopleIds);
+            card.People.RemoveAll(p => !wanted.Contains(p.EmployeeId));
+            foreach (int id in wanted.Where(id => card.People.All(p => p.EmployeeId != id)))
+            {
+                card.People.Add(new TaskCardPerson { EmployeeId = id });
+            }
+
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>
+        /// Drags a card to a column, at <paramref name="index"/> (0 = the top; past the end = the bottom).
+        /// A card can't leave the Backlog until its story is approved, and it can't be dragged into the archive.
+        /// </summary>
+        public async Task<Result> MoveAsync(int groupId, int cardId, TaskColumn to, int index)
+        {
+            if (to == TaskColumn.Done)
+            {
+                return Result.Fail("A supervisor approves finished work from Review, and it then goes to the archive.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (card.Column == TaskColumn.Done)
+            {
+                return Result.Fail("That card is finished. A supervisor can put it back on the board from the archive.");
+            }
+            if (to != TaskColumn.Backlog && !card.IsApproved)
+            {
+                return Result.Fail("A supervisor needs to approve this card's story before it goes into the sprint.");
+            }
+
+            await PlaceAsync(db, card, to, index);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Adds someone to a card ("I'll take this").</summary>
+        public async Task<Result> PickUpAsync(int groupId, int cardId, int employeeId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if ((await InGroupAsync(db, groupId, [employeeId])).Count == 0)
+            {
+                return Result.Fail("You're not in this group.");
+            }
+            if (card.People.All(p => p.EmployeeId != employeeId))
+            {
+                card.People.Add(new TaskCardPerson { EmployeeId = employeeId });
+                await db.SaveChangesAsync();
+            }
+            return Result.Ok();
+        }
+
+        /// <summary>Takes someone off a card.</summary>
+        public async Task<Result> LeaveAsync(int groupId, int cardId, int employeeId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            card.People.RemoveAll(p => p.EmployeeId == employeeId);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>A supervisor approves the card's story, so it can go into the sprint.</summary>
+        public async Task<Result> ApproveStoryAsync(int groupId, int cardId, TaskActor actor)
+        {
+            if (!actor.IsSupervisor)
+            {
+                return Result.Fail("Only a supervisor can approve a story.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (!HasStory(card))
+            {
+                return Result.Fail(card.StoryStyle == StoryStyle.WhoWhatWhy
+                    ? "Fill in the who, what and why before the story can be approved."
+                    : "Write the story before it can be approved.");
+            }
+
+            card.IsApproved = true;
+            card.ApprovedById = actor.UserId;
+            card.ApprovedByName = actor.Name;
+            card.ApprovedOn = actor.Now;
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>A supervisor approves finished work in Review: the card leaves the board for the archive.</summary>
+        public async Task<Result> ApproveWorkAsync(int groupId, int cardId, TaskActor actor)
+        {
+            if (!actor.IsSupervisor)
+            {
+                return Result.Fail("Only a supervisor can approve finished work.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (card.Column != TaskColumn.Review)
+            {
+                return Result.Fail("Only cards in Review can be approved as finished.");
+            }
+
+            await CloseGapAsync(db, card);
+            card.Column = TaskColumn.Done;
+            card.Position = 0;
+            card.CompletedOn = actor.Now;
+            card.CompletedByName = actor.Name;
+            card.SentBackNote = null;
+            card.SentBackByName = null;
+            card.SentBackOn = null;
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>A supervisor sends work in Review back to Work in progress, saying what still needs doing.</summary>
+        public async Task<Result> SendBackAsync(int groupId, int cardId, string note, TaskActor actor)
+        {
+            if (!actor.IsSupervisor)
+            {
+                return Result.Fail("Only a supervisor can send work back.");
+            }
+            note = note?.Trim() ?? "";
+            if (note.Length == 0)
+            {
+                return Result.Fail("Say what still needs doing, so they know what to fix.");
+            }
+            if (note.Length > MaxNote)
+            {
+                return Result.Fail($"Keep the note under {MaxNote} characters.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (card.Column != TaskColumn.Review)
+            {
+                return Result.Fail("Only cards in Review can be sent back.");
+            }
+
+            await PlaceAsync(db, card, TaskColumn.InProgress, 0);
+            card.SentBackNote = note;
+            card.SentBackByName = actor.Name;
+            card.SentBackOn = actor.Now;
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>A supervisor puts a finished card back on the board (at the top of the Backlog).</summary>
+        public async Task<Result> RestoreAsync(int groupId, int cardId, TaskActor actor)
+        {
+            if (!actor.IsSupervisor)
+            {
+                return Result.Fail("Only a supervisor can put a finished card back on the board.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (card.Column != TaskColumn.Done)
+            {
+                return Result.Fail("That card is already on the board.");
+            }
+
+            await PlaceAsync(db, card, TaskColumn.Backlog, 0);
+            card.CompletedOn = null;
+            card.CompletedByName = null;
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Deletes a card for good. Supervisors can delete any card; everyone else only cards they wrote.</summary>
+        public async Task<Result> DeleteAsync(int groupId, int cardId, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (!actor.IsSupervisor && card.CreatedById != actor.UserId)
+            {
+                return Result.Fail("You can only delete cards you wrote. Ask a supervisor about this one.");
+            }
+
+            await CloseGapAsync(db, card);
+            db.TaskCardPeople.RemoveRange(card.People);
+            db.TaskCards.Remove(card);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        // ---------- helpers ----------
+
+        /// <summary>Whether the story has been written (all three parts, for the template).</summary>
+        public static bool HasStory(TaskCard card) => card.StoryStyle == StoryStyle.WhoWhatWhy
+            ? !string.IsNullOrWhiteSpace(card.Who) && !string.IsNullOrWhiteSpace(card.What) && !string.IsNullOrWhiteSpace(card.Why)
+            : !string.IsNullOrWhiteSpace(card.Story);
+
+        /// <summary>The story as one line of text, e.g. "As a supervisor, I want…, so that…".</summary>
+        public static string StoryText(TaskCard card) => card.StoryStyle == StoryStyle.WhoWhatWhy
+            ? HasStory(card) ? $"As {Article(card.Who)}, I want {card.What.Trim()}, so that {card.Why.Trim()}" : ""
+            : card.Story?.Trim() ?? "";
+
+        // "As a supervisor" / "As an employee" / "As the front desk": only adds "a"/"an" if they didn't write one
+        private static string Article(string who)
+        {
+            who = who.Trim();
+            string lower = who.ToLowerInvariant();
+            if (lower.StartsWith("a ") || lower.StartsWith("an ") || lower.StartsWith("the ") || lower.StartsWith("my ") || lower.StartsWith("our "))
+            {
+                return who;
+            }
+            return ("aeiou".Contains(lower[0]) ? "an " : "a ") + who;
+        }
+
+        private static readonly Result NotFound = Result.Fail("That card could not be found. It may have been deleted.");
+
+        private static Result Check(TaskInput input)
+        {
+            string title = input.Title?.Trim() ?? "";
+            if (title.Length == 0)
+            {
+                return Result.Fail("Give the card a title.");
+            }
+            if (title.Length > MaxTitle)
+            {
+                return Result.Fail($"Keep the title under {MaxTitle} characters.");
+            }
+            if ((input.Story?.Length ?? 0) > MaxStory)
+            {
+                return Result.Fail($"Keep the story under {MaxStory} characters.");
+            }
+            if (new[] { input.Who, input.What, input.Why }.Any(s => (s?.Length ?? 0) > MaxPart))
+            {
+                return Result.Fail($"Keep each part of the story under {MaxPart} characters.");
+            }
+            return Result.Ok();
+        }
+
+        private static void Apply(TaskCard card, TaskInput input)
+        {
+            card.Title = input.Title.Trim();
+            card.StoryStyle = input.Style;
+            card.Story = Blank(input.Story);
+            card.Who = Blank(input.Who);
+            card.What = Blank(input.What);
+            card.Why = Blank(input.Why);
+            card.Priority = input.Priority;
+            card.DueDate = input.DueDate;
+        }
+
+        private static string Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+        /// <summary>The people from the list who are active in the group (anyone else is ignored).</summary>
+        private static async Task<HashSet<int>> InGroupAsync(IApplicationDbContext db, int groupId, IReadOnlyCollection<int> ids)
+        {
+            if (ids == null || ids.Count == 0)
+            {
+                return [];
+            }
+            List<int> found = await db.Employees
+                .Where(e => e.GroupId == groupId && e.IsActive && ids.Contains(e.Id))
+                .Select(e => e.Id)
+                .ToListAsync();
+            return found.ToHashSet();
+        }
+
+        /// <summary>Puts a card into a column at a position, closing the gap it left and renumbering both columns.</summary>
+        private static async Task PlaceAsync(IApplicationDbContext db, TaskCard card, TaskColumn to, int index)
+        {
+            if (card.Column != to)
+            {
+                await CloseGapAsync(db, card);
+            }
+
+            List<TaskCard> column = await db.TaskCards
+                .Where(t => t.GroupId == card.GroupId && t.Column == to && t.Id != card.Id)
+                .OrderBy(t => t.Position)
+                .ToListAsync();
+
+            column.Insert(Math.Clamp(index, 0, column.Count), card);
+            card.Column = to;
+            for (int i = 0; i < column.Count; i++)
+            {
+                column[i].Position = i;
+            }
+        }
+
+        /// <summary>Renumbers the card's old column without it, so there are no gaps.</summary>
+        private static async Task CloseGapAsync(IApplicationDbContext db, TaskCard card)
+        {
+            List<TaskCard> rest = await db.TaskCards
+                .Where(t => t.GroupId == card.GroupId && t.Column == card.Column && t.Id != card.Id)
+                .OrderBy(t => t.Position)
+                .ToListAsync();
+            for (int i = 0; i < rest.Count; i++)
+            {
+                rest[i].Position = i;
+            }
+        }
+    }
+}
