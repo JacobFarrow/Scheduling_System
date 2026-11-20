@@ -47,3 +47,43 @@ namespace Schedule.Infrastructure.Persistence.Configurations
         }
     }
 }
+
+namespace Schedule.Infrastructure.Persistence.Configurations
+{
+    public class TaskChecklistItemConfiguration : IEntityTypeConfiguration<TaskChecklistItem>
+    {
+        public void Configure(EntityTypeBuilder<TaskChecklistItem> builder)
+        {
+            builder.Property(i => i.Text).HasMaxLength(TaskService.MaxChecklistItem).IsRequired();
+            builder.Property(i => i.DoneByName).HasMaxLength(200);
+
+            builder.HasOne(i => i.TaskCard)
+                .WithMany(t => t.Checklist)
+                .HasForeignKey(i => i.TaskCardId);
+        }
+    }
+
+    public class TaskCommentConfiguration : IEntityTypeConfiguration<TaskComment>
+    {
+        public void Configure(EntityTypeBuilder<TaskComment> builder)
+        {
+            builder.Property(c => c.Text).HasMaxLength(TaskService.MaxComment).IsRequired();
+
+            builder.HasOne(c => c.TaskCard)
+                .WithMany(t => t.Comments)
+                .HasForeignKey(c => c.TaskCardId);
+        }
+    }
+
+    public class TaskEventConfiguration : IEntityTypeConfiguration<TaskEvent>
+    {
+        public void Configure(EntityTypeBuilder<TaskEvent> builder)
+        {
+            builder.Property(e => e.Text).HasMaxLength(500).IsRequired();
+
+            builder.HasOne(e => e.TaskCard)
+                .WithMany(t => t.History)
+                .HasForeignKey(e => e.TaskCardId);
+        }
+    }
+}

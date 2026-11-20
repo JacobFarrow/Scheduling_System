@@ -441,3 +441,21 @@
         padding-bottom: 64px;
     }
 }
+
+/* Checklist progress and comment count on the front of a card */
+.meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #64748b;
+}
+
+.meta ::deep .mud-icon-root {
+    font-size: 0.95rem;
+}
+
+.meta.all {
+    color: #15803d;
+}
