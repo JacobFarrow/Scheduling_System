@@ -33,6 +33,7 @@ public class ReportExporter
         AddHoursByDaySheet(workbook, report, groupName);
         AddTimesheetSheet(workbook, report, groupName);
         AddMeetingsSheet(workbook, report, groupName);
+        AddDayReportsSheet(workbook, report, groupName);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -304,6 +305,68 @@ public class ReportExporter
         sheet.Column(5).Style.NumberFormat.Format = "General";
 
         StyleHeader(sheet, headers.Length);
+    }
+
+    // ---------- Day reports ----------
+
+    /// <summary>Each day someone worked: whether their day report came in, when, and what it said.</summary>
+    private static void AddDayReportsSheet(XLWorkbook workbook, HoursReport report, string groupName)
+    {
+        IXLWorksheet sheet = workbook.Worksheets.Add("Day reports");
+        string[] headers = ["Date", "Day", "Person", "Hours", "Report", "Sent at", "What they did"];
+        AddTitle(sheet, report, groupName, "Day reports", headers.Length);
+
+        for (int i = 0; i < headers.Length; i++)
+        {
+            sheet.Cell(HeaderRow, i + 1).Value = headers[i];
+        }
+
+        int row = HeaderRow + 1;
+        foreach (DayReportRow r in report.DayReports.OrderBy(r => r.Date).ThenBy(r => r.Employee.Name))
+        {
+            sheet.Cell(row, 1).Value = r.Date.ToDateTime(TimeOnly.MinValue);
+            sheet.Cell(row, 2).Value = r.Date.DayOfWeek.ToString();
+            sheet.Cell(row, 3).Value = r.Employee.Name;
+            sheet.Cell(row, 4).Value = r.Hours;
+            sheet.Cell(row, 5).Value = r.Status switch
+            {
+                DayReportStatus.Sent => "Sent",
+                DayReportStatus.Missing => "Not sent",
+                _ => "Due today"
+            };
+            if (r.Report != null)
+            {
+                sheet.Cell(row, 6).Value = r.Report.SubmittedOn.DateTime;
+                sheet.Cell(row, 7).Value = string.Join("\n", DayReportService.Lines(r.Report.Text).Select(l => "• " + l));
+            }
+
+            XLColor? fill = r.Status switch
+            {
+                DayReportStatus.Missing => XLColor.FromHtml("#FEE2E2"),
+                _ => null
+            };
+            if (fill != null)
+            {
+                sheet.Cell(row, 5).Style.Fill.BackgroundColor = fill;
+            }
+            row++;
+        }
+
+        if (report.DayReports.Count == 0)
+        {
+            sheet.Cell(row, 1).Value = "Nobody worked in these dates.";
+            sheet.Cell(row, 1).Style.Font.FontColor = Muted;
+        }
+
+        sheet.Column(1).Style.NumberFormat.Format = "ddd mmm d, yyyy";
+        sheet.Column(4).Style.NumberFormat.Format = "General";
+        sheet.Column(6).Style.NumberFormat.Format = "mmm d, h:mm AM/PM";
+        sheet.Column(7).Style.Alignment.WrapText = true;
+        sheet.Rows().Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+
+        StyleHeader(sheet, headers.Length);
+        sheet.Column(7).Width = 70;
+        sheet.SetAutoFilter();
     }
 
     // ---------- shared pieces ----------

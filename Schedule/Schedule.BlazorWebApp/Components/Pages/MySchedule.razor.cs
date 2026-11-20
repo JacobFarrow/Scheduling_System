@@ -26,6 +26,7 @@ public partial class MySchedule : ComponentBase
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private ProfileService Profiles { get; set; } = default!;
+    [Inject] private DayReportService DayReports { get; set; } = default!;
 
     // Blazor gives every page the signed-in user through this
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -36,6 +37,13 @@ public partial class MySchedule : ComponentBase
     private List<CalendarItem> _items = [];
     private string? _loadError;
     private MeetingActions _meetingActions = default!;
+    private DayReportActions _dayReportActions = default!;
+
+    // Your day reports for the days in view
+    private Dictionary<DateOnly, DayReport> _reports = [];
+
+    // Days before the group started sending day reports aren't asked for (today always is)
+    private DateOnly _trackedFrom;
 
     // Day, week or month, and the day / Monday / 1st being shown
     private CalendarSpan _span = CalendarSpan.Week;
@@ -62,6 +70,7 @@ public partial class MySchedule : ComponentBase
         ApplyDefaultView();
 
         ClaimsPrincipal user = (await AuthState).User;
+        _dayReportActions = new DayReportActions(DialogService, DayReports, Snackbar, Clock);
         _meetingActions = new MeetingActions(DialogService, MeetingService, Snackbar)
         {
             IsBoss = (await AuthorizationService.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded,
@@ -95,10 +104,14 @@ public partial class MySchedule : ComponentBase
         (DateOnly from, DateOnly to) = Showing;
         List<ShiftOccurrence> shifts = await ScheduleService.GetRangeAsync(_employee.GroupId, _employee.Id, from, to);
         List<Meeting> meetings = await MeetingService.GetRangeAsync(_employee.GroupId, from, to, _employee.Id);
+        _reports = (await DayReports.GetRangeAsync(_employee.GroupId, from, to, _employee.Id)).ToDictionary(r => r.Date);
+        _trackedFrom = await DayReports.GetFirstDateAsync(_employee.GroupId) ?? _today;
 
         // Your hours, in the usual blue (or purple for repeating ones), and you can drag them
         Employee me = _employee;
-        IEnumerable<CalendarItem> shiftItems = shifts.Select(o => MeetingItem.Shift(o, me, inTheirColour: false, editable: true));
+        IEnumerable<CalendarItem> shiftItems = shifts.Select(o =>
+            MeetingItem.Shift(o, me, inTheirColour: false, editable: true, DayReportInfo.For(o.Date, _reports.GetValueOrDefault(o.Date), _today, _trackedFrom)));
+        _workedDays = shifts.Select(o => o.Date).ToHashSet();
 
         // Meetings you're invited to: shown alongside your hours, but they can't be dragged
         _items = shiftItems.Concat(meetings.Select(MeetingItem.From)).ToList();
@@ -266,6 +279,52 @@ public partial class MySchedule : ComponentBase
         finally
         {
             _copying = false;
+        }
+    }
+
+    // ---------- day reports ----------
+
+    private HashSet<DateOnly> _workedDays = [];
+
+    /// <summary>The days in view that need (or have) a report: days you worked, up to today, plus any you reported on.</summary>
+    private List<(DateOnly Day, DayReportStatus Status)> ReportDays
+    {
+        get
+        {
+            (DateOnly from, DateOnly to) = Showing;
+            return _workedDays.Concat(_reports.Keys).Distinct()
+                .Where(d => d >= from && d <= to && d <= _today && (d >= _trackedFrom || _reports.ContainsKey(d)))
+                .OrderBy(d => d)
+                .Select(d => (d, DayReportService.StatusOf(d, _reports.GetValueOrDefault(d), _today)))
+                .ToList();
+        }
+    }
+
+    private static string RsClass(DayReportStatus s) => s switch
+    {
+        DayReportStatus.Sent => "ok",
+        DayReportStatus.Missing => "missing",
+        _ => "due"
+    };
+
+    private static string RsIcon(DayReportStatus s) => s switch
+    {
+        DayReportStatus.Sent => Icons.Material.Rounded.CheckCircle,
+        _ => Icons.Material.Rounded.EditNote
+    };
+
+    private static string RsText(DayReportStatus s) => s switch
+    {
+        DayReportStatus.Sent => "Sent",
+        DayReportStatus.Missing => "Write it",
+        _ => "Write it"
+    };
+
+    private async Task WriteReportAsync(DateOnly day)
+    {
+        if (_employee != null && await _dayReportActions.OpenAsync(_employee.Id, day))
+        {
+            await LoadAsync();
         }
     }
 

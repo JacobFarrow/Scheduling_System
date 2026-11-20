@@ -9,6 +9,9 @@
 @inject EmployeeService Employees
 @inject IClock Clock
 @inject NavigationManager Navigation
+@inject DayReportService DayReports
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
 
 <PageTitle>Home</PageTitle>
 
@@ -84,6 +87,30 @@
                 <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="up-chevron" />
             }
         </a>
+
+        @* ---------- your day report: what you did today, for your supervisors ---------- *@
+        @if (ShowReportCard)
+        {
+            <div class="day-report @(_todayReport != null ? "sent" : "")">
+                <span class="dr-icon"><MudIcon Icon="@(_todayReport != null ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.Checklist)" /></span>
+                <div class="dr-main">
+                    @if (_todayReport != null)
+                    {
+                        <div class="dr-title">Today's report is in</div>
+                        <div class="dr-detail">Sent at @_todayReport.SubmittedOn.ToString("h:mm tt"). You can still add to it.</div>
+                    }
+                    else
+                    {
+                        <div class="dr-title">What did you get done today?</div>
+                        <div class="dr-detail">Send your supervisors a quick list before you head home.</div>
+                    }
+                </div>
+                <MudButton Variant="@(_todayReport != null ? Variant.Outlined : Variant.Filled)" Color="Color.Primary" DropShadow="false"
+                           StartIcon="@(_todayReport != null ? Icons.Material.Rounded.Edit : Icons.Material.Rounded.Send)" OnClick="WriteReportAsync">
+                    @(_todayReport != null ? "Add to it" : "Write today's report")
+                </MudButton>
+            </div>
+        }
 
         @* ---------- who's in today: everyone's colour, at a glance ---------- *@
         <section class="who">
@@ -199,6 +226,10 @@
     private Meeting? _nextMeeting;
     private int _meetingsToday;
     private List<(Employee Person, List<ShiftOccurrence> Shifts)> _inToday = [];
+    private DayReport? _todayReport;
+
+    /// <summary>Show the day report card once your first shift today has started (or once you've sent it).</summary>
+    private bool ShowReportCard => _me != null && (_todayReport != null || _myShifts.Any(s => s.StartTime <= NowTime));
 
     private TimeOnly NowTime => TimeOnly.FromDateTime(_now.DateTime);
 
@@ -270,10 +301,24 @@
                 List<Meeting> mine = await Meetings.GetRangeAsync(_group.Id, _today, _today, _me.Id);
                 _meetingsToday = mine.Count;
                 _nextMeeting = mine.Where(m => m.EndTime > NowTime).OrderBy(m => m.StartTime).FirstOrDefault();
+                _todayReport = await DayReports.GetAsync(_me.Id, _today);
             }
         }
 
         _loaded = true;
+    }
+
+    private async Task WriteReportAsync()
+    {
+        if (_me == null)
+        {
+            return;
+        }
+        var actions = new Schedule.BlazorWebApp.Components.Dialogs.DayReportActions(DialogService, DayReports, Snackbar, Clock);
+        if (await actions.OpenAsync(_me.Id, _today))
+        {
+            _todayReport = await DayReports.GetAsync(_me.Id, _today);
+        }
     }
 
     /// <summary>"in 25 min", "in 2 h", "now", or the time.</summary>

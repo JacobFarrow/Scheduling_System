@@ -195,6 +195,52 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("Announcements");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.DayReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("SubmittedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("DayReports");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.Employee", b =>
                 {
                     b.Property<int>("Id")
@@ -610,6 +656,17 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .IsRequired();
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.DayReport", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.Employee", b =>

@@ -14,6 +14,7 @@ namespace Schedule.Core
             services.AddScoped<GroupService>();
             services.AddScoped<LocationService>();
             services.AddScoped<AnnouncementService>();
+            services.AddScoped<DayReportService>();
 
             return services;
         }

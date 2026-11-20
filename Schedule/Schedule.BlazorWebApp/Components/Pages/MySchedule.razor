@@ -1,6 +1,7 @@
 @page "/my-schedule"
 @attribute [Authorize(Policy = Security.Policies.Staff)]
 @using Microsoft.AspNetCore.Authorization
+@using Schedule.Core.Services
 
 <PageTitle>My Schedule</PageTitle>
 
@@ -94,6 +95,28 @@
                     </MudButton>
                 </div>
             </div>
+
+            @* Day reports: what you did on each day you worked, for your supervisors *@
+            @if (_span != CalendarSpan.Month && ReportDays.Count > 0)
+            {
+                <div class="report-strip">
+                    <span class="rs-label">
+                        <MudIcon Icon="@Icons.Material.Rounded.Checklist" Size="Size.Small" />
+                        Day reports
+                    </span>
+                    @foreach (var (day, status) in ReportDays)
+                    {
+                        <button class="rs-chip @RsClass(status)" @onclick="() => WriteReportAsync(day)"
+                                title="@(status == DayReportStatus.Sent ? "See or add to your report" : "Write your report for this day")">
+                            <span class="rs-day">@(day == _today ? "Today" : day.ToString("ddd d"))</span>
+                            <span class="rs-state">
+                                <MudIcon Icon="@RsIcon(status)" Size="Size.Small" />
+                                @RsText(status)
+                            </span>
+                        </button>
+                    }
+                </div>
+            }
 
             @if (_employee == null)
             {

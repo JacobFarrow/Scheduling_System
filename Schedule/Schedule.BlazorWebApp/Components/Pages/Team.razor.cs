@@ -34,6 +34,7 @@ public partial class Team : ComponentBase
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private ProfileService Profiles { get; set; } = default!;
+    [Inject] private DayReportService DayReports { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -53,6 +54,10 @@ public partial class Team : ComponentBase
     private List<Employee> _people = [];
     private List<ShiftOccurrence> _shifts = [];
     private List<Meeting> _meetings = [];
+
+    // Day reports in view, by person and day (supervisors see everyone's; everyone else only their own)
+    private Dictionary<(int EmployeeId, DateOnly Date), DayReport> _dayReports = [];
+    private DateOnly _trackedFrom;
     private readonly HashSet<int> _hidden = [];
     private MeetingActions _meetingActions = default!;
 
@@ -76,7 +81,7 @@ public partial class Team : ComponentBase
 
             IEnumerable<CalendarItem> shifts = VisibleShifts
                 .Where(s => byId.ContainsKey(s.EmployeeId))
-                .Select(s => MeetingItem.Shift(s, byId[s.EmployeeId], inTheirColour: true, editable: false));
+                .Select(s => ShiftItem(s, byId[s.EmployeeId]));
 
             return shifts.Concat(_meetings.Select(MeetingItem.From)).ToList();
         }
@@ -134,6 +139,13 @@ public partial class Team : ComponentBase
         _meetings = _isBoss
             ? await MeetingService.GetRangeAsync(_groupId, from, to, attendeeId: null)
             : await MeetingService.GetRangeAsync(_groupId, from, to, _me!.Id, orCreatedBy: _myUserId);
+
+        List<DayReport> reports = _isBoss ? await DayReports.GetRangeAsync(_groupId, from, to)
+            : _me != null ? await DayReports.GetRangeAsync(_groupId, from, to, _me.Id)
+            : [];
+        _dayReports = reports.ToDictionary(r => (r.EmployeeId, r.Date));
+        // Days before the group started sending day reports aren't counted (today always is)
+        _trackedFrom = await DayReports.GetFirstDateAsync(_groupId) ?? _today;
 
         _loading = false;
     }
@@ -289,8 +301,33 @@ public partial class Team : ComponentBase
             lines.Add(new(Icons.Material.Rounded.Repeat, $"Repeats every {s.Date.DayOfWeek}"));
         }
 
+        // What they did that day (supervisors, or your own)
+        if (ReportFor(person.Id, s.Date) is { } report)
+        {
+            lines.Add(new(Icons.Material.Rounded.Checklist, report.Status switch
+            {
+                DayReportStatus.Sent => $"Day report sent {report.SubmittedOn:ddd, MMM d 'at' h:mm tt}",
+                DayReportStatus.Missing => "No day report sent",
+                _ => "Day report not sent yet"
+            }));
+            foreach (string line in DayReportService.Lines(report.Text))
+            {
+                lines.Add(new(Icons.Material.Rounded.ChevronRight, line));
+            }
+        }
+
         return MeetingDetails.ShowAsync(DialogService, person.Name, ColorFor(person), lines);
     }
+
+    /// <summary>Someone's hours as a block, with that day's report for the hover card (if you're allowed to see it).</summary>
+    private CalendarItem ShiftItem(ShiftOccurrence s, Employee person) =>
+        MeetingItem.Shift(s, person, inTheirColour: true, editable: false, dayReport: ReportFor(person.Id, s.Date));
+
+    /// <summary>Supervisors see everyone's day reports; everyone else only their own.</summary>
+    private DayReportInfo? ReportFor(int employeeId, DateOnly date) =>
+        _isBoss || employeeId == _me?.Id
+            ? DayReportInfo.For(date, _dayReports.GetValueOrDefault((employeeId, date)), _today, _trackedFrom)
+            : null;
 
     // ---------- formatting ----------
 

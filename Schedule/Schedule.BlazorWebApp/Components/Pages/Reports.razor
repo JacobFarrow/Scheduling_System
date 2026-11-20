@@ -167,6 +167,85 @@
             </div>
         </MudPaper>
 
+        @* ---------- day reports: what people did, and who sent theirs ---------- *@
+        <MudPaper Elevation="0" Outlined="true" Class="card">
+            <div class="card-head row">
+                <div>
+                    <MudText Typo="Typo.h6">Day reports</MudText>
+                    <MudText Class="mud-text-secondary" Typo="Typo.caption">
+                        What people did on each day they worked. Click a row to read it.
+                    </MudText>
+                </div>
+                <MudToggleGroup T="string" @bind-Value="_reportFilter" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                    <MudToggleItem Value="@("All")">All</MudToggleItem>
+                    <MudToggleItem Value="@("Missing")">Not sent</MudToggleItem>
+                </MudToggleGroup>
+            </div>
+
+            @if (_report.DayReports.Count == 0)
+            {
+                <div class="empty">Nobody worked in these dates yet, so there are no day reports.</div>
+            }
+            else
+            {
+                <div class="dr-summary">
+                    <span class="dr-pill ok"><b>@Count(DayReportStatus.Sent)</b> sent</span>
+                    <span class="dr-pill missing"><b>@Count(DayReportStatus.Missing)</b> not sent</span>
+                    @if (Count(DayReportStatus.Due) > 0)
+                    {
+                        <span class="dr-pill due"><b>@Count(DayReportStatus.Due)</b> due today</span>
+                    }
+                    <span class="dr-sep"></span>
+                    @foreach (var person in DayReportPeople)
+                    {
+                        <span class="dr-person" title="@($"{person.Name}: sent {person.Sent} of {person.Days} days")">
+                            <span class="avatar small" style="background:@PersonStyle.ColorFor(person.Employee)">@PersonStyle.Avatar(person.Employee)</span>
+                            @PersonStyle.FirstName(person.Name)
+                            <b class="@(person.Sent == person.Days ? "all" : "")">@person.Sent/@person.Days</b>
+                        </span>
+                    }
+                </div>
+
+                <div class="table-scroll">
+                    <table class="day-reports">
+                        <thead>
+                            <tr><th>Date</th><th>Person</th><th class="num">Hours</th><th>Report</th><th>Sent</th><th>What they did</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (DayReportRow r in FilteredDayReports)
+                            {
+                                List<string> lines = DayReportService.Lines(r.Report?.Text);
+                                <tr class="@(r.Report != null ? "clickable" : "")" @onclick="() => ShowDayReportAsync(r)">
+                                    <td class="nowrap">@r.Date.ToString("ddd, MMM d")</td>
+                                    <td class="nowrap">
+                                        <span class="avatar small" style="background:@PersonStyle.ColorFor(r.Employee)">@PersonStyle.Avatar(r.Employee)</span>
+                                        <span class="name">@r.Employee.Name</span>
+                                    </td>
+                                    <td class="num">@(r.Hours > 0 ? Hours(r.Hours) : "—")</td>
+                                    <td><span class="dr-status @StatusClass(r.Status)">@StatusText(r.Status)</span></td>
+                                    <td class="nowrap muted">@(r.Report?.SubmittedOn.ToString("MMM d, h:mm tt") ?? "—")</td>
+                                    <td class="dr-preview">
+                                        @if (lines.Count > 0)
+                                        {
+                                            <span>@lines[0]</span>
+                                            @if (lines.Count > 1)
+                                            {
+                                                <span class="more">+@(lines.Count - 1) more</span>
+                                            }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            @if (!FilteredDayReports.Any())
+                            {
+                                <tr><td colspan="6" class="empty">Nothing to show here. Nice!</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </MudPaper>
+
         @* ---------- meetings ---------- *@
         <MudPaper Elevation="0" Outlined="true" Class="card">
             <div class="card-head">

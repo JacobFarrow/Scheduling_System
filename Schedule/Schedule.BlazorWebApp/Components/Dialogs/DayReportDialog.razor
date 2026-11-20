@@ -1,0 +1,76 @@
+@* Pop-up for writing (or changing) a day report: the list of things someone did on a day they worked. *@
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <div class="drd-title">
+            <span class="drd-icon"><MudIcon Icon="@Icons.Material.Rounded.Checklist" Size="Size.Small" /></span>
+            <div>
+                <MudText Typo="Typo.h6">@(Existing == null ? "Day report" : "Your day report")</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@Date.ToString("dddd, MMMM d")@(Date == Today ? " (today)" : "")</MudText>
+            </div>
+        </div>
+    </TitleContent>
+
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="width: min(520px, 82vw)">
+            @if (Existing != null)
+            {
+                <MudAlert Severity="Severity.Success" Dense="true" Variant="Variant.Text">
+                    Sent @Existing.SubmittedOn.ToString("dddd, MMM d 'at' h:mm tt"). You can still add to it.
+                </MudAlert>
+            }
+
+            <MudTextField @bind-Value="_text" Label="What did you do?" Variant="Variant.Outlined" Lines="8" AutoGrow="true" MaxLines="16"
+                          Immediate="true" AutoFocus="true" MaxLength="DayReportService.MaxLength"
+                          Placeholder="@("One thing per line, like:\nAnswered the phones and front desk emails\nFiled the November invoices\nSet up Room 214 for training")"
+                          HelperText="One thing per line. Only you and your supervisors can see this." />
+
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" DropShadow="false" StartIcon="@Icons.Material.Rounded.Send" OnClick="Send">
+            @(Existing == null ? "Send report" : "Save changes")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .drd-title { display: flex; align-items: center; gap: 12px; }
+    .drd-icon {
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+        width: 40px; height: 40px; border-radius: 12px; background: #dcfce7; color: #15803d;
+    }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public DateOnly Date { get; set; }
+    [Parameter, EditorRequired] public DateOnly Today { get; set; }
+
+    /// <summary>The report already sent for this day, if there is one.</summary>
+    [Parameter] public DayReport? Existing { get; set; }
+
+    private string _text = "";
+    private string? _error;
+
+    protected override void OnInitialized() => _text = Existing?.Text ?? "";
+
+    private void Send()
+    {
+        if (DayReportService.Lines(_text).Count == 0)
+        {
+            _error = "Write at least one thing you did.";
+            return;
+        }
+        MudDialog.Close(DialogResult.Ok(_text));
+    }
+}

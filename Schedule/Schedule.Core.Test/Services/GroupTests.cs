@@ -30,7 +30,7 @@ namespace Schedule.Core.Test.Services
             _employees = new EmployeeService(_test.Factory);
             _schedule = new ScheduleService(_test.Factory);
             _meetings = new MeetingService(_test.Factory);
-            _reports = new ReportService(_employees, _schedule, _meetings);
+            _reports = new ReportService(_employees, _schedule, _meetings, new DayReportService(_test.Factory), new UnitTestClock());
         }
 
         public void Dispose() => _test.Dispose();

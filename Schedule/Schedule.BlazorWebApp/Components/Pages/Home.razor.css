@@ -416,3 +416,63 @@ a.up-next:hover {
         gap: 10px;
     }
 }
+
+/* ---------- today's day report ---------- */
+.day-report {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin: -16px 0 32px;
+    padding: 16px 18px;
+    border: 1px solid #bbf7d0;
+    border-radius: 18px;
+    background: #f0fdf4;
+}
+
+.day-report:not(.sent) {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+}
+
+.dr-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: #fff;
+    color: var(--app-primary);
+}
+
+.day-report.sent .dr-icon {
+    color: #16a34a;
+}
+
+.dr-main {
+    flex: 1;
+    min-width: 200px;
+}
+
+.dr-title {
+    font-weight: 800;
+    font-size: 1rem;
+}
+
+.dr-detail {
+    font-size: 0.85rem;
+    color: var(--app-muted);
+}
+
+@media (max-width: 700px) {
+    .day-report {
+        margin-top: -10px;
+        margin-bottom: 24px;
+    }
+
+    .day-report ::deep .mud-button-root {
+        width: 100%;
+    }
+}

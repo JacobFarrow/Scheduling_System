@@ -35,7 +35,8 @@ public static class MeetingItem
     /// Someone's hours as a block. On the Team page the block shows their name in their colour
     /// (<paramref name="inTheirColour"/>); on My Schedule it's the usual blue or purple.
     /// </summary>
-    public static CalendarItem Shift(ShiftOccurrence s, Employee person, bool inTheirColour, bool editable) => new()
+    public static CalendarItem Shift(ShiftOccurrence s, Employee person, bool inTheirColour, bool editable,
+        DayReportInfo? dayReport = null) => new()
     {
         Key = $"shift-{s.ShiftId}-{s.Date:yyyyMMdd}",
         Date = s.Date,
@@ -47,6 +48,7 @@ public static class MeetingItem
         KindLabel = s.IsRecurring ? $"Working · repeats every {s.Date.DayOfWeek}" : "Working",
         Color = inTheirColour ? Common.PersonStyle.ColorFor(person) : null,
         Owner = CalendarPerson.From(person),
+        DayReport = dayReport,
         Editable = editable,
         Tag = s
     };

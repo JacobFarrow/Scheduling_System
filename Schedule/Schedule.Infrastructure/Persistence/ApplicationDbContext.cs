@@ -30,6 +30,7 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<MeetingAttendee> MeetingAttendees { get; set; }
         public DbSet<MeetingLocation> MeetingLocations { get; set; }
         public DbSet<Announcement> Announcements { get; set; }
+        public DbSet<DayReport> DayReports { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
             : this((DbContextOptions)options, clock, currentUserService)

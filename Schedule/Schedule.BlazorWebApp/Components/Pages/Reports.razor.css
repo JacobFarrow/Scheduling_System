@@ -333,3 +333,96 @@ tfoot td {
 .reports ::deep .filters {
     border-radius: 18px;
 }
+
+/* ---------- day reports ---------- */
+.dr-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #eef2f6;
+}
+
+.dr-pill,
+.dr-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.dr-pill b {
+    font-weight: 800;
+}
+
+.ok {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.missing {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.due {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.dr-sep {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    background: #e2e8f0;
+}
+
+.dr-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px 2px 2px;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.dr-person b {
+    font-weight: 800;
+    color: #b91c1c;
+}
+
+.dr-person b.all {
+    color: #15803d;
+}
+
+.dr-preview {
+    max-width: 360px;
+    color: #334155;
+}
+
+.dr-preview span:first-child {
+    display: inline-block;
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+
+.dr-preview .more {
+    margin-left: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #64748b;
+}
+
+.muted {
+    color: #64748b;
+}

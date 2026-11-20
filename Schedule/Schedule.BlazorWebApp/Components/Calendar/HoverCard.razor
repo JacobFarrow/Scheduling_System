@@ -4,6 +4,7 @@
     (so it's never cut off by a scrolling calendar). Spans only, so it can sit inside a button.
     Styles are in wwwroot/app.css (".hovercard"), because the floating card lives outside this component.
 *@
+@using Schedule.Core.Services
 
 <span class="hc-src" hidden>
     <span class="hc @(Item.Kind == CalendarItemKind.Meeting ? "is-meeting" : "")" style="--c:@AccentColor">
@@ -49,6 +50,31 @@
             }
         </span>
 
+        @if (Item.DayReport is { } report)
+        {
+            @* What they did that day (only for supervisors, or on your own hours) *@
+            <span class="hc-report">
+                <span class="hc-label">
+                    Day report
+                    <span class="hc-status @StatusClass(report.Status)">@StatusText(report, Item.Date)</span>
+                </span>
+                @if (report.Text != null)
+                {
+                    List<string> lines = DayReportService.Lines(report.Text);
+                    <span class="hc-lines">
+                        @foreach (string line in lines.Take(MaxLines))
+                        {
+                            <span class="hc-line">@line</span>
+                        }
+                        @if (lines.Count > MaxLines)
+                        {
+                            <span class="hc-more">and @(lines.Count - MaxLines) more (click to see it all)</span>
+                        }
+                    </span>
+                }
+            </span>
+        }
+
         @if (Item.Kind == CalendarItemKind.Meeting)
         {
             <span class="hc-people">
@@ -84,6 +110,22 @@
     [Parameter, EditorRequired] public CalendarItem Item { get; set; } = default!;
 
     private const int MaxPeople = 8;
+    private const int MaxLines = 6;
+
+    private static string StatusClass(DayReportStatus status) => status switch
+    {
+        DayReportStatus.Sent => "ok",
+        DayReportStatus.Missing => "missing",
+        _ => "due"
+    };
+
+    private static string StatusText(DayReportInfo r, DateOnly day) => r.Status switch
+    {
+        // The time if it was sent that day, otherwise the date it was sent
+        DayReportStatus.Sent => r.SubmittedOn is { } at && DateOnly.FromDateTime(at.DateTime) == day ? $"Sent {at:h:mm tt}" : $"Sent {r.SubmittedOn:MMM d}",
+        DayReportStatus.Missing => "Not sent",
+        _ => "Not sent yet"
+    };
 
     private string AccentColor => Item.Kind == CalendarItemKind.Meeting ? "#f59e0b"
         : Item.Owner?.Color ?? (Item.Kind == CalendarItemKind.RecurringShift ? "#7c3aed" : "#006eb6");
