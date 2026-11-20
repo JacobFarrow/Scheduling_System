@@ -663,6 +663,145 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.ToTable("TaskCardPeople");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.TaskChecklistItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DoneByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("DoneOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsDone")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TaskCardId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskCardId");
+
+                    b.ToTable("TaskChecklistItems");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskComment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsSendBack")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("TaskCardId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskCardId");
+
+                    b.ToTable("TaskComments");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("TaskCardId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskCardId");
+
+                    b.ToTable("TaskEvents");
+                });
+
             modelBuilder.Entity("Schedule.Infrastructure.Identity.AppUser", b =>
                 {
                     b.Property<string>("Id")
@@ -923,6 +1062,39 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("TaskCard");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.TaskChecklistItem", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
+                        .WithMany("Checklist")
+                        .HasForeignKey("TaskCardId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TaskCard");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskComment", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
+                        .WithMany("Comments")
+                        .HasForeignKey("TaskCardId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TaskCard");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskEvent", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
+                        .WithMany("History")
+                        .HasForeignKey("TaskCardId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TaskCard");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.Employee", b =>
                 {
                     b.Navigation("Meetings");
@@ -949,6 +1121,12 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
                 {
+                    b.Navigation("Checklist");
+
+                    b.Navigation("Comments");
+
+                    b.Navigation("History");
+
                     b.Navigation("People");
                 });
 #pragma warning restore 612, 618

@@ -163,6 +163,19 @@
                                     {
                                         <span class="nobody">Nobody yet</span>
                                     }
+                                    @if (card.Checklist.Count > 0)
+                                    {
+                                        int ticked = card.Checklist.Count(i => i.IsDone);
+                                        <span class="meta @(ticked == card.Checklist.Count ? "all" : "")" title="Checklist">
+                                            <MudIcon Icon="@Icons.Material.Rounded.CheckBox" Size="Size.Small" /> @ticked/@card.Checklist.Count
+                                        </span>
+                                    }
+                                    @if (card.Comments.Count > 0)
+                                    {
+                                        <span class="meta" title="Comments">
+                                            <MudIcon Icon="@Icons.Material.Rounded.ChatBubbleOutline" Size="Size.Small" /> @card.Comments.Count
+                                        </span>
+                                    }
 
                                     <span class="tcard-actions" @onclick:stopPropagation>
                                         @if (!mine && _me != null)

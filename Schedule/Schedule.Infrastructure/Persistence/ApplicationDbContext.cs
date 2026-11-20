@@ -33,6 +33,9 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<DayReport> DayReports { get; set; }
         public DbSet<TaskCard> TaskCards { get; set; }
         public DbSet<TaskCardPerson> TaskCardPeople { get; set; }
+        public DbSet<TaskChecklistItem> TaskChecklistItems { get; set; }
+        public DbSet<TaskComment> TaskComments { get; set; }
+        public DbSet<TaskEvent> TaskEvents { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
             : this((DbContextOptions)options, clock, currentUserService)

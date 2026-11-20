@@ -59,6 +59,14 @@ namespace Schedule.Core.Entities
 
         /// <summary>Who is working on it (one or more people, or nobody yet).</summary>
         public List<TaskCardPerson> People { get; set; } = new();
+
+        /// <summary>The small steps to tick off.</summary>
+        public List<TaskChecklistItem> Checklist { get; set; } = new();
+
+        public List<TaskComment> Comments { get; set; } = new();
+
+        /// <summary>Everything that happened to the card, oldest first.</summary>
+        public List<TaskEvent> History { get; set; } = new();
     }
 
     /// <summary>"This person is on this card." One row per person per card.</summary>

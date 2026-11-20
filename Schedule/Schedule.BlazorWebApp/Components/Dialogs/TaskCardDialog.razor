@@ -2,6 +2,11 @@
 @using Schedule.Core.Entities
 @using Schedule.Core.Entities.Enums
 @using Schedule.Core.Services
+@using Schedule.Core.Common
+@inject TaskService Tasks
+@inject TaskBoardNotifier Notifier
+@inject IClock Clock
+@inject ISnackbar Snackbar
 
 <MudDialog>
     <TitleContent>
@@ -20,7 +25,8 @@
     </TitleContent>
 
     <DialogContent>
-        <MudStack Spacing="3" Class="pt-1" Style="width: min(600px, 84vw)">
+        <div class="tcd-grid @(Card != null ? "with-panel" : "")">
+        <MudStack Spacing="3" Class="pt-1 tcd-form">
             @if (Card?.SentBackNote != null && Card.Column == TaskColumn.InProgress)
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Text" Icon="@Icons.Material.Rounded.Undo">
@@ -129,6 +135,130 @@
                 <MudAlert Severity="Severity.Error" Dense="true" Variant="Variant.Text">@_error</MudAlert>
             }
         </MudStack>
+
+        @if (Card != null)
+        {
+            @* ---------- checklist, comments and history (these save straight away) ---------- *@
+            <aside class="tcd-panel">
+                <div class="tcd-tabs" role="tablist">
+                    <button type="button" role="tab" class="@(_tab == "check" ? "on" : "")" @onclick="@(() => _tab = "check")">
+                        Checklist
+                        @if (_detail?.Checklist.Count > 0)
+                        {
+                            <b>@_detail.Checklist.Count(i => i.IsDone)/@_detail.Checklist.Count</b>
+                        }
+                    </button>
+                    <button type="button" role="tab" class="@(_tab == "comments" ? "on" : "")" @onclick="@(() => _tab = "comments")">
+                        Comments
+                        @if (_detail?.Comments.Count > 0)
+                        {
+                            <b>@_detail.Comments.Count</b>
+                        }
+                    </button>
+                    <button type="button" role="tab" class="@(_tab == "history" ? "on" : "")" @onclick="@(() => _tab = "history")">History</button>
+                </div>
+
+                @if (_detail == null)
+                {
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                }
+                else if (_tab == "check")
+                {
+                    @if (_detail.Checklist.Count > 0)
+                    {
+                        int done = _detail.Checklist.Count(i => i.IsDone);
+                        <div class="tcd-progress"><i style="width:@(done * 100 / _detail.Checklist.Count)%"></i></div>
+                    }
+                    <div class="tcd-checklist">
+                        @foreach (TaskChecklistItem item in _detail.Checklist)
+                        {
+                            <div class="tcd-step @(item.IsDone ? "done" : "")">
+                                <MudCheckBox T="bool" Value="item.IsDone" ValueChanged="v => TickAsync(item, v)" Dense="true"
+                                             Color="Color.Success" ReadOnly="ReadOnly" Size="Size.Small" />
+                                <span class="tcd-step-text" title="@(item.IsDone ? $"Ticked by {item.DoneByName} {item.DoneOn:MMM d}" : "")">@item.Text</span>
+                                @if (!ReadOnly)
+                                {
+                                    <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" Class="tcd-step-del"
+                                                   OnClick="() => DeleteStepAsync(item)" aria-label="@($"Remove {item.Text}")" />
+                                }
+                            </div>
+                        }
+                        @if (_detail.Checklist.Count == 0)
+                        {
+                            <div class="tcd-empty">No steps yet. Break the work into small steps to tick off.</div>
+                        }
+                    </div>
+                    @if (!ReadOnly)
+                    {
+                        <div class="tcd-add">
+                            <MudTextField @bind-Value="_newStep" Placeholder="Add a step" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                          Immediate="true" OnKeyDown="StepKeyAsync" MaxLength="TaskService.MaxChecklistItem" />
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="AddStepAsync"
+                                       Disabled="@string.IsNullOrWhiteSpace(_newStep)">Add</MudButton>
+                        </div>
+                    }
+                }
+                else if (_tab == "comments")
+                {
+                    <div class="tcd-comments">
+                        @foreach (TaskComment c in _detail.Comments)
+                        {
+                            Employee? author = People.FirstOrDefault(p => p.UserId == c.CreatedById);
+                            <div class="tcd-comment @(c.IsSendBack ? "sendback" : "")">
+                                <span class="tcd-avatar small" style="--c:@(author != null ? PersonStyle.ColorFor(author) : "#94a3b8")">
+                                    @if (author != null)
+                                    {
+                                        @PersonStyle.Avatar(author)
+                                    }
+                                    else
+                                    {
+                                        @PersonStyle.Initials(c.CreatedByName ?? "?")
+                                    }
+                                </span>
+                                <div class="tcd-comment-body">
+                                    <div class="tcd-comment-meta">
+                                        <b>@(c.CreatedByName ?? "Someone")</b>
+                                        <span>@c.CreatedOn.ToString("MMM d, h:mm tt")</span>
+                                        @if (c.IsSendBack)
+                                        {
+                                            <span class="tcd-sendback-tag">Sent back</span>
+                                        }
+                                        @if (IsBoss || c.CreatedById == MyUserId)
+                                        {
+                                            <button type="button" class="tcd-link" @onclick="() => DeleteCommentAsync(c)">Delete</button>
+                                        }
+                                    </div>
+                                    <div class="tcd-comment-text">@c.Text</div>
+                                </div>
+                            </div>
+                        }
+                        @if (_detail.Comments.Count == 0)
+                        {
+                            <div class="tcd-empty">No comments yet. Ask a question or share an update.</div>
+                        }
+                    </div>
+                    <div class="tcd-add">
+                        <MudTextField @bind-Value="_newComment" Placeholder="Write a comment" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      Immediate="true" Lines="2" AutoGrow="true" MaxLines="6" MaxLength="TaskService.MaxComment" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="AddCommentAsync"
+                                   Disabled="@string.IsNullOrWhiteSpace(_newComment)">Post</MudButton>
+                    </div>
+                }
+                else
+                {
+                    <ol class="tcd-history">
+                        @foreach (TaskEvent e in Enumerable.Reverse(_detail.History))
+                        {
+                            <li>
+                                <span class="tcd-history-text"><b>@(e.CreatedByName ?? "Someone")</b> @LowerFirst(e.Text)</span>
+                                <span class="tcd-history-when">@e.CreatedOn.ToString("MMM d, h:mm tt")</span>
+                            </li>
+                        }
+                    </ol>
+                }
+            </aside>
+        }
+        </div>
     </DialogContent>
 
     <DialogActions>
@@ -205,6 +335,48 @@
     }
     .tcd-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; width: 100%; }
     .tcd-left, .tcd-right { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tcd-grid { width: min(600px, 84vw); }
+    .tcd-grid.with-panel { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; width: min(980px, 90vw); }
+    .tcd-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-left: 20px; border-left: 1px solid #e3e8f1; }
+    .tcd-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: #f1f5f9; }
+    .tcd-tabs button {
+        flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px;
+        border: none; border-radius: 9px; background: none; font: inherit; font-size: .8rem; font-weight: 700; color: #64748b; cursor: pointer;
+    }
+    .tcd-tabs button.on { background: #fff; color: #0e1b33; box-shadow: 0 1px 3px rgba(11, 37, 71, .12); }
+    .tcd-tabs b { padding: 0 6px; border-radius: 999px; background: #e2e8f0; font-size: .7rem; }
+    .tcd-progress { height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .tcd-progress i { display: block; height: 100%; border-radius: inherit; background: #16a34a; transition: width .3s; }
+    .tcd-checklist, .tcd-comments { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; }
+    .tcd-step { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+    .tcd-step:hover { background: #f8fafc; }
+    .tcd-step-text { flex: 1; min-width: 0; font-size: .88rem; overflow-wrap: anywhere; }
+    .tcd-step.done .tcd-step-text { color: #94a3b8; text-decoration: line-through; }
+    .tcd-step .tcd-step-del { opacity: 0; }
+    .tcd-step:hover .tcd-step-del { opacity: 1; }
+    .tcd-add { display: flex; align-items: flex-start; gap: 8px; }
+    .tcd-add .mud-input-control { margin: 0; }
+    .tcd-add .mud-button-root { margin-top: 4px; }
+    .tcd-empty { padding: 14px 8px; color: #94a3b8; font-size: .85rem; text-align: center; }
+    .tcd-comment { display: flex; gap: 8px; padding: 8px 6px; border-radius: 10px; }
+    .tcd-comment.sendback { background: #fff7ed; }
+    .tcd-avatar.small { width: 28px; height: 28px; flex-shrink: 0; }
+    .tcd-comment-body { flex: 1; min-width: 0; }
+    .tcd-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: .78rem; color: #64748b; }
+    .tcd-comment-meta b { color: #0e1b33; font-size: .82rem; }
+    .tcd-comment-text { margin-top: 2px; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .tcd-sendback-tag { padding: 0 6px; border-radius: 999px; background: #ffedd5; color: #c2410c; font-weight: 800; font-size: .68rem; }
+    .tcd-link { margin-left: auto; border: none; background: none; padding: 0; font: inherit; font-size: .75rem; color: #94a3b8; cursor: pointer; }
+    .tcd-link:hover { color: #b91c1c; text-decoration: underline; }
+    .tcd-history { display: flex; flex-direction: column; gap: 0; max-height: 400px; margin: 0; padding: 0 0 0 14px; overflow-y: auto; list-style: none; border-left: 2px solid #e2e8f0; }
+    .tcd-history li { position: relative; padding: 6px 0 8px 4px; font-size: .84rem; }
+    .tcd-history li::before { content: ""; position: absolute; left: -20px; top: 11px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #0d9488; }
+    .tcd-history-text { display: block; }
+    .tcd-history-when { font-size: .75rem; color: #94a3b8; }
+    @@media (max-width: 860px) {
+        .tcd-grid.with-panel { grid-template-columns: 1fr; width: min(600px, 88vw); }
+        .tcd-panel { padding: 16px 0 0; border-left: none; border-top: 1px solid #e3e8f1; }
+    }
     @@media (max-width: 560px) { .tcd-row { grid-template-columns: 1fr; } }
 </style>
 
@@ -225,6 +397,89 @@
     [Parameter] public bool IsBoss { get; set; }
     [Parameter] public int? MyEmployeeId { get; set; }
     [Parameter] public string MyUserId { get; set; } = "";
+    [Parameter] public string MyName { get; set; } = "";
+    [Parameter] public int GroupId { get; set; }
+
+    // ---------- checklist, comments and history (saved straight away) ----------
+
+    /// <summary>The card with its checklist, comments and history (loaded when the pop-up opens).</summary>
+    private TaskCard? _detail;
+    private string _tab = "check";
+    private string _newStep = "";
+    private string _newComment = "";
+
+    private TaskActor Actor => new(MyUserId, MyName, IsBoss, Clock.Now);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Card != null)
+        {
+            _detail = await Tasks.GetAsync(GroupId, Card.Id);
+            // Open on the comments when it's been sent back, so the note is the first thing they see
+            if (Card.SentBackNote != null && Card.Column == TaskColumn.InProgress)
+            {
+                _tab = "comments";
+            }
+        }
+    }
+
+    private async Task AfterAsync(Result result)
+    {
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+        }
+        _detail = await Tasks.GetAsync(GroupId, Card!.Id);
+        Notifier.NotifyChanged(GroupId); // the board shows the new counts
+    }
+
+    private async Task AddStepAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newStep))
+        {
+            return;
+        }
+        Result result = await Tasks.AddChecklistItemAsync(GroupId, Card!.Id, _newStep);
+        if (result.Success)
+        {
+            _newStep = "";
+        }
+        await AfterAsync(result);
+    }
+
+    // Enter adds the step, so you can type a list quickly
+    private async Task StepKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await AddStepAsync();
+        }
+    }
+
+    private async Task TickAsync(TaskChecklistItem item, bool done) =>
+        await AfterAsync(await Tasks.SetChecklistItemDoneAsync(GroupId, item.Id, done, Actor));
+
+    private async Task DeleteStepAsync(TaskChecklistItem item) =>
+        await AfterAsync(await Tasks.DeleteChecklistItemAsync(GroupId, item.Id));
+
+    private async Task AddCommentAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newComment))
+        {
+            return;
+        }
+        Result result = await Tasks.AddCommentAsync(GroupId, Card!.Id, _newComment);
+        if (result.Success)
+        {
+            _newComment = "";
+        }
+        await AfterAsync(result);
+    }
+
+    private async Task DeleteCommentAsync(TaskComment comment) =>
+        await AfterAsync(await Tasks.DeleteCommentAsync(GroupId, comment.Id, Actor));
+
+    private static string LowerFirst(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
 
     /// <summary>Archived cards are just for reading.</summary>
     private bool ReadOnly => Card?.Column == TaskColumn.Done;
@@ -286,12 +541,5 @@
         MudDialog.Close(DialogResult.Ok(new TaskDialogResult(action, input)));
     }
 
-    public static string ColumnName(TaskColumn c) => c switch
-    {
-        TaskColumn.Backlog => "Backlog",
-        TaskColumn.ThisSprint => "This sprint",
-        TaskColumn.InProgress => "Work in progress",
-        TaskColumn.Review => "Review",
-        _ => "Finished"
-    };
+    public static string ColumnName(TaskColumn c) => TaskService.ColumnName(c);
 }

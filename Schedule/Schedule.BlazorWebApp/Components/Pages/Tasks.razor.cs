@@ -227,10 +227,12 @@ public partial class Tasks : ComponentBase, IDisposable
             { d => d.People, _people },
             { d => d.IsBoss, _isBoss },
             { d => d.MyEmployeeId, _me?.Id },
-            { d => d.MyUserId, _myUserId }
+            { d => d.MyUserId, _myUserId },
+            { d => d.MyName, _myName },
+            { d => d.GroupId, _groupId }
         };
         IDialogReference dialog = await DialogService.ShowAsync<TaskCardDialog>(null, parameters,
-            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium });
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Large });
         if (await dialog.Result is not { Canceled: false, Data: TaskDialogResult choice })
         {
             return;

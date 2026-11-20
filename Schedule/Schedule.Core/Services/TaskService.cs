@@ -36,6 +36,8 @@ namespace Schedule.Core.Services
         public const int MaxStory = 4000;
         public const int MaxPart = 1000;
         public const int MaxNote = 1000;
+        public const int MaxChecklistItem = 300;
+        public const int MaxComment = 2000;
 
         /// <summary>The columns on the board (Done cards are in the archive instead).</summary>
         public static readonly IReadOnlyList<TaskColumn> BoardColumns =
@@ -56,6 +58,8 @@ namespace Schedule.Core.Services
             await using IApplicationDbContext db = _dbFactory.Create();
             return await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Checklist)
+                .Include(t => t.Comments)
                 .Where(t => t.GroupId == groupId && t.Column != TaskColumn.Done)
                 .OrderBy(t => t.Column).ThenBy(t => t.Position)
                 .ToListAsync();
@@ -80,13 +84,34 @@ namespace Schedule.Core.Services
             return done.OrderByDescending(t => t.CompletedOn).ToList();
         }
 
+        /// <summary>One card with everything on it: people, checklist, comments and history.</summary>
         public async Task<TaskCard> GetAsync(int groupId, int cardId)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
-            return await db.TaskCards.AsNoTracking()
+            TaskCard card = await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Checklist)
+                .Include(t => t.Comments)
+                .Include(t => t.History)
                 .FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card != null)
+            {
+                card.Checklist = card.Checklist.OrderBy(i => i.Position).ToList();
+                card.Comments = card.Comments.OrderBy(c => c.Id).ToList();
+                card.History = card.History.OrderBy(e => e.Id).ToList();
+            }
+            return card;
         }
+
+        /// <summary>The column's name as people say it ("Work in progress").</summary>
+        public static string ColumnName(TaskColumn c) => c switch
+        {
+            TaskColumn.Backlog => "Backlog",
+            TaskColumn.ThisSprint => "This sprint",
+            TaskColumn.InProgress => "Work in progress",
+            TaskColumn.Review => "Review",
+            _ => "Finished"
+        };
 
         // ---------- writing ----------
 
@@ -107,6 +132,7 @@ namespace Schedule.Core.Services
             var card = new TaskCard { GroupId = groupId, Column = TaskColumn.Backlog, Position = bottom + 1 };
             Apply(card, input);
             card.People = people.Select(id => new TaskCardPerson { EmployeeId = id }).ToList();
+            card.History.Add(new TaskEvent { Text = "Wrote the card" });
 
             db.TaskCards.Add(card);
             await db.SaveChangesAsync();
@@ -129,12 +155,44 @@ namespace Schedule.Core.Services
                 return NotFound;
             }
 
+            // What changed, for the card's history
+            string oldTitle = card.Title, oldStory = StoryText(card);
+            TaskPriority? oldPriority = card.Priority;
+            DateOnly? oldDue = card.DueDate;
+            HashSet<int> before = card.People.Select(p => p.EmployeeId).ToHashSet();
+
             Apply(card, input);
             HashSet<int> wanted = await InGroupAsync(db, groupId, input.PeopleIds);
             card.People.RemoveAll(p => !wanted.Contains(p.EmployeeId));
             foreach (int id in wanted.Where(id => card.People.All(p => p.EmployeeId != id)))
             {
                 card.People.Add(new TaskCardPerson { EmployeeId = id });
+            }
+
+            var changes = new List<string>();
+            if (card.Title != oldTitle)
+            {
+                changes.Add("the title");
+            }
+            if (StoryText(card) != oldStory)
+            {
+                changes.Add("the story");
+            }
+            if (card.Priority != oldPriority)
+            {
+                changes.Add("the priority");
+            }
+            if (card.DueDate != oldDue)
+            {
+                changes.Add("the due date");
+            }
+            if (!before.SetEquals(wanted))
+            {
+                changes.Add("who's on it");
+            }
+            if (changes.Count > 0)
+            {
+                Log(db, card, "Changed " + JoinAnd(changes));
             }
 
             await db.SaveChangesAsync();
@@ -167,7 +225,12 @@ namespace Schedule.Core.Services
                 return Result.Fail("A supervisor needs to approve this card's story before it goes into the sprint.");
             }
 
+            TaskColumn from = card.Column;
             await PlaceAsync(db, card, to, index);
+            if (from != to)
+            {
+                Log(db, card, $"Moved it from {ColumnName(from)} to {ColumnName(to)}");
+            }
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -188,6 +251,7 @@ namespace Schedule.Core.Services
             if (card.People.All(p => p.EmployeeId != employeeId))
             {
                 card.People.Add(new TaskCardPerson { EmployeeId = employeeId });
+                Log(db, card, "Picked it up");
                 await db.SaveChangesAsync();
             }
             return Result.Ok();
@@ -202,7 +266,10 @@ namespace Schedule.Core.Services
             {
                 return NotFound;
             }
-            card.People.RemoveAll(p => p.EmployeeId == employeeId);
+            if (card.People.RemoveAll(p => p.EmployeeId == employeeId) > 0)
+            {
+                Log(db, card, "Came off the card");
+            }
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -232,6 +299,7 @@ namespace Schedule.Core.Services
             card.ApprovedById = actor.UserId;
             card.ApprovedByName = actor.Name;
             card.ApprovedOn = actor.Now;
+            Log(db, card, "Approved the story");
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -263,6 +331,7 @@ namespace Schedule.Core.Services
             card.SentBackNote = null;
             card.SentBackByName = null;
             card.SentBackOn = null;
+            Log(db, card, "Approved it as finished");
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -299,6 +368,9 @@ namespace Schedule.Core.Services
             card.SentBackNote = note;
             card.SentBackByName = actor.Name;
             card.SentBackOn = actor.Now;
+            Log(db, card, "Sent it back to Work in progress");
+            // The note also goes in the comments, so the conversation about the card stays in one place
+            db.TaskComments.Add(new TaskComment { TaskCard = card, Text = note, IsSendBack = true });
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -325,6 +397,7 @@ namespace Schedule.Core.Services
             await PlaceAsync(db, card, TaskColumn.Backlog, 0);
             card.CompletedOn = null;
             card.CompletedByName = null;
+            Log(db, card, "Put it back on the board");
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -345,12 +418,157 @@ namespace Schedule.Core.Services
 
             await CloseGapAsync(db, card);
             db.TaskCardPeople.RemoveRange(card.People);
+            db.TaskChecklistItems.RemoveRange(await db.TaskChecklistItems.Where(i => i.TaskCardId == card.Id).ToListAsync());
+            db.TaskComments.RemoveRange(await db.TaskComments.Where(c => c.TaskCardId == card.Id).ToListAsync());
+            db.TaskEvents.RemoveRange(await db.TaskEvents.Where(e => e.TaskCardId == card.Id).ToListAsync());
             db.TaskCards.Remove(card);
             await db.SaveChangesAsync();
             return Result.Ok();
         }
 
+        // ---------- checklist ----------
+
+        /// <summary>Adds a step to the bottom of a card's checklist.</summary>
+        public async Task<Result> AddChecklistItemAsync(int groupId, int cardId, string text)
+        {
+            text = text?.Trim() ?? "";
+            if (text.Length == 0)
+            {
+                return Result.Fail("Type the step to add.");
+            }
+            if (text.Length > MaxChecklistItem)
+            {
+                return Result.Fail($"Keep it under {MaxChecklistItem} characters.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (card.Column == TaskColumn.Done)
+            {
+                return Finished;
+            }
+
+            int bottom = await db.TaskChecklistItems.Where(i => i.TaskCardId == cardId)
+                .Select(i => (int?)i.Position).MaxAsync() ?? -1;
+            db.TaskChecklistItems.Add(new TaskChecklistItem { TaskCardId = cardId, Text = text, Position = bottom + 1 });
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Ticks a step off (or un-ticks it), remembering who ticked it.</summary>
+        public async Task<Result> SetChecklistItemDoneAsync(int groupId, int itemId, bool done, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskChecklistItem item = await db.TaskChecklistItems.Include(i => i.TaskCard)
+                .FirstOrDefaultAsync(i => i.Id == itemId && i.TaskCard.GroupId == groupId);
+            if (item == null)
+            {
+                return Result.Fail("That step could not be found. It may have been deleted.");
+            }
+            if (item.TaskCard.Column == TaskColumn.Done)
+            {
+                return Finished;
+            }
+            if (item.IsDone == done)
+            {
+                return Result.Ok();
+            }
+
+            item.IsDone = done;
+            item.DoneByName = done ? actor.Name : null;
+            item.DoneOn = done ? actor.Now : null;
+            Log(db, item.TaskCard, done ? $"Ticked off “{item.Text}”" : $"Un-ticked “{item.Text}”");
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        public async Task<Result> DeleteChecklistItemAsync(int groupId, int itemId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskChecklistItem item = await db.TaskChecklistItems.Include(i => i.TaskCard)
+                .FirstOrDefaultAsync(i => i.Id == itemId && i.TaskCard.GroupId == groupId);
+            if (item == null)
+            {
+                return Result.Ok(); // already gone
+            }
+            if (item.TaskCard.Column == TaskColumn.Done)
+            {
+                return Finished;
+            }
+
+            db.TaskChecklistItems.Remove(item);
+            List<TaskChecklistItem> rest = await db.TaskChecklistItems
+                .Where(i => i.TaskCardId == item.TaskCardId && i.Id != item.Id)
+                .OrderBy(i => i.Position).ToListAsync();
+            for (int i = 0; i < rest.Count; i++)
+            {
+                rest[i].Position = i;
+            }
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        // ---------- comments ----------
+
+        /// <summary>Adds a comment (anyone in the group, on any card, finished ones too).</summary>
+        public async Task<Result> AddCommentAsync(int groupId, int cardId, string text)
+        {
+            text = text?.Trim() ?? "";
+            if (text.Length == 0)
+            {
+                return Result.Fail("Write a comment first.");
+            }
+            if (text.Length > MaxComment)
+            {
+                return Result.Fail($"Keep comments under {MaxComment} characters.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            if (!await db.TaskCards.AnyAsync(t => t.Id == cardId && t.GroupId == groupId))
+            {
+                return NotFound;
+            }
+
+            db.TaskComments.Add(new TaskComment { TaskCardId = cardId, Text = text });
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Deletes a comment. Supervisors can delete any comment; everyone else only their own.</summary>
+        public async Task<Result> DeleteCommentAsync(int groupId, int commentId, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskComment comment = await db.TaskComments.Include(c => c.TaskCard)
+                .FirstOrDefaultAsync(c => c.Id == commentId && c.TaskCard.GroupId == groupId);
+            if (comment == null)
+            {
+                return Result.Ok(); // already gone
+            }
+            if (!actor.IsSupervisor && comment.CreatedById != actor.UserId)
+            {
+                return Result.Fail("You can only delete your own comments.");
+            }
+
+            db.TaskComments.Remove(comment);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
         // ---------- helpers ----------
+
+        private static readonly Result Finished = Result.Fail("That card is finished. A supervisor can put it back on the board to change it.");
+
+        /// <summary>Adds a line to the card's history (who and when are filled in automatically).</summary>
+        private static void Log(IApplicationDbContext db, TaskCard card, string text) =>
+            db.TaskEvents.Add(new TaskEvent { TaskCard = card, Text = text });
+
+        /// <summary>"a, b and c".</summary>
+        private static string JoinAnd(List<string> parts) =>
+            parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
 
         /// <summary>Whether the story has been written (all three parts, for the template).</summary>
         public static bool HasStory(TaskCard card) => card.StoryStyle == StoryStyle.WhoWhatWhy
