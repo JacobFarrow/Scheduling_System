@@ -1,0 +1,229 @@
+@page "/tasks"
+@attribute [Authorize(Policy = Security.Policies.Staff)]
+@using Microsoft.AspNetCore.Authorization
+@using Schedule.Core.Entities
+@using Schedule.Core.Entities.Enums
+@using Schedule.Core.Services
+
+<PageTitle>Tasks</PageTitle>
+
+<div class="tasks-page">
+    <PageHeader Title="Tasks" Icon="@Icons.Material.Rounded.ViewKanban" Color="#0d9488">
+        <ChildContent>
+            @if (_showArchive)
+            {
+                <text>Finished cards, approved out of Review.</text>
+            }
+            else
+            {
+                <text>Drag cards from left to right as the work moves along. A supervisor approves each story before it goes into the sprint.</text>
+            }
+        </ChildContent>
+        <Actions>
+            <MudToggleGroup T="bool" Value="_showArchive" ValueChanged="ShowArchiveAsync" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                <MudToggleItem Value="false">Board</MudToggleItem>
+                <MudToggleItem Value="true">Archive</MudToggleItem>
+            </MudToggleGroup>
+            @if (!_showArchive)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Rounded.Add"
+                           OnClick="NewCardAsync" Disabled="@(_groupId == 0)" Class="desktop-only">New card</MudButton>
+            }
+        </Actions>
+    </PageHeader>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_groupId == 0)
+    {
+        <MudAlert Severity="Severity.Info">You're not in a group right now, so there's no board to show.</MudAlert>
+    }
+    else if (_showArchive)
+    {
+        @* ---------- the archive: finished cards ---------- *@
+        <MudPaper Elevation="0" Outlined="true" Class="archive-card">
+            <div class="archive-head">
+                <MudTextField T="string" Value="_search" ValueChanged="SearchAsync" Placeholder="Search finished cards"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" DebounceInterval="300"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Class="archive-search" />
+                <span class="archive-count">@_archive.Count finished</span>
+            </div>
+            @if (_archive.Count == 0)
+            {
+                <div class="archive-empty">
+                    @(string.IsNullOrWhiteSpace(_search) ? "Nothing finished yet. Cards come here when a supervisor approves them out of Review." : "No finished cards match that.")
+                </div>
+            }
+            else
+            {
+                <div class="archive-list">
+                    @foreach (TaskCard card in _archive)
+                    {
+                        <button class="archive-row" @onclick="() => OpenAsync(card)">
+                            <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Class="archive-tick" />
+                            <span class="archive-main">
+                                <span class="archive-title">@card.Title</span>
+                                <span class="archive-story">@TaskService.StoryText(card)</span>
+                            </span>
+                            <span class="archive-people">
+                                <AttendeeDots People="@PeopleOn(card)" Small="true" Max="4" />
+                            </span>
+                            <span class="archive-when">
+                                @card.CompletedOn?.ToString("MMM d, yyyy")
+                                <small>by @card.CompletedByName</small>
+                            </span>
+                        </button>
+                    }
+                </div>
+            }
+        </MudPaper>
+    }
+    else
+    {
+        @* ---------- the board ---------- *@
+        <div class="board-bar">
+            @* Phones: one column at a time *@
+            <div class="phone-tabs">
+                @foreach (TaskColumn column in TaskService.BoardColumns)
+                {
+                    <button class="phone-tab @(_phoneColumn == column ? "on" : "")" style="--col:@ColumnColor(column)"
+                            @onclick="() => _phoneColumn = column">
+                        @ColumnName(column) <b>@CardsIn(column).Count()</b>
+                    </button>
+                }
+            </div>
+            <MudSwitch T="bool" @bind-Value="_onlyMine" Color="Color.Primary" Label="Just my cards" Class="only-mine" />
+        </div>
+
+        <div class="board">
+            @foreach (TaskColumn column in TaskService.BoardColumns)
+            {
+                List<TaskCard> cards = CardsIn(column).ToList();
+                bool canDropHere = _dragging != null && (column == TaskColumn.Backlog || _dragging.IsApproved);
+                <section class="col @(_phoneColumn == column ? "phone-on" : "") @(_dragOver == column ? (canDropHere ? "drop-ok" : "drop-no") : "")"
+                         style="--col:@ColumnColor(column)"
+                         @ondragenter="() => _dragOver = column"
+                         @ondragover:preventDefault
+                         @ondrop="() => DropAsync(column, null)">
+                    <header class="col-head">
+                        <span class="col-dot"></span>
+                        <span class="col-name">@ColumnName(column)</span>
+                        <span class="col-count">@cards.Count</span>
+                    </header>
+                    <p class="col-hint">@ColumnHint(column)</p>
+
+                    <div class="col-cards">
+                        @foreach (TaskCard card in cards)
+                        {
+                            bool mine = IsMine(card);
+                            <article class="tcard @(_dragging?.Id == card.Id ? "dragging" : "") @(card.Priority is { } pr ? "p-" + PriorityClass(pr) : "")"
+                                     data-task draggable="true"
+                                     @ondragstart="() => StartDrag(card)" @ondragend="EndDrag"
+                                     @ondrop="() => DropAsync(column, card)" @ondrop:stopPropagation
+                                     @onclick="() => OpenAsync(card)">
+                                <div class="tcard-tags">
+                                    @if (!card.IsApproved)
+                                    {
+                                        <span class="tag needs">Needs approval</span>
+                                    }
+                                    @if (card.Priority is { } p && p >= TaskPriority.High)
+                                    {
+                                        <span class="tag prio-@PriorityClass(p)">@p</span>
+                                    }
+                                    @if (card.DueDate is { } due)
+                                    {
+                                        <span class="tag due @(due < _today && column != TaskColumn.Review ? "late" : "")">
+                                            <MudIcon Icon="@Icons.Material.Rounded.Event" Size="Size.Small" /> @DueText(due)
+                                        </span>
+                                    }
+                                </div>
+
+                                <div class="tcard-title">@card.Title</div>
+                                @if (TaskService.StoryText(card) is { Length: > 0 } story)
+                                {
+                                    <div class="tcard-story">@story</div>
+                                }
+
+                                @if (card.SentBackNote != null && column == TaskColumn.InProgress)
+                                {
+                                    <div class="tcard-sentback">
+                                        <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
+                                        <span><b>Sent back:</b> @card.SentBackNote</span>
+                                    </div>
+                                }
+
+                                <div class="tcard-foot">
+                                    @if (card.People.Count > 0)
+                                    {
+                                        <AttendeeDots People="@PeopleOn(card)" Small="true" Max="4" />
+                                    }
+                                    else
+                                    {
+                                        <span class="nobody">Nobody yet</span>
+                                    }
+
+                                    <span class="tcard-actions" @onclick:stopPropagation>
+                                        @if (!mine && _me != null)
+                                        {
+                                            <button class="mini" @onclick="() => PickUpAsync(card)" title="Put yourself on this card">
+                                                <MudIcon Icon="@Icons.Material.Rounded.PanTool" Size="Size.Small" /> Pick up
+                                            </button>
+                                        }
+                                        @if (_isBoss && !card.IsApproved)
+                                        {
+                                            <button class="mini ok" @onclick="() => ApproveStoryAsync(card)" title="Approve the story">
+                                                <MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approve
+                                            </button>
+                                        }
+                                        @if (_isBoss && column == TaskColumn.Review)
+                                        {
+                                            <button class="mini warn" @onclick="() => SendBackAsync(card)" title="Send back to Work in progress">
+                                                <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
+                                            </button>
+                                            <button class="mini ok" @onclick="() => ApproveWorkAsync(card)" title="Approve as finished">
+                                                <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Size="Size.Small" /> Done
+                                            </button>
+                                        }
+
+                                        @* Moving without dragging (phones, keyboards) *@
+                                        <MudMenu Icon="@Icons.Material.Rounded.MoreHoriz" Size="Size.Small" Dense="true"
+                                                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="Move card">
+                                            @foreach (TaskColumn to in TaskService.BoardColumns.Where(c => c != column))
+                                            {
+                                                <MudMenuItem Icon="@Icons.Material.Rounded.ArrowForward" OnClick="() => MoveAsync(card, to)"
+                                                             Disabled="@(to != TaskColumn.Backlog && !card.IsApproved)">
+                                                    Move to @ColumnName(to)
+                                                </MudMenuItem>
+                                            }
+                                        </MudMenu>
+                                    </span>
+                                </div>
+                            </article>
+                        }
+
+                        @if (cards.Count == 0)
+                        {
+                            <div class="col-empty">
+                                @(column == TaskColumn.Backlog ? "No cards yet. Press New card to add one." : "Drag a card here.")
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+
+        @* Phones: a round "+" for a new card *@
+        <MudFab Class="phone-fab" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
+                OnClick="NewCardAsync" aria-label="New card" />
+    }
+</div>
+
+@code {
+    private static List<Schedule.BlazorWebApp.Components.Calendar.CalendarPerson> PeopleOn(TaskCard card) =>
+        card.People.Select(p => p.Employee).Where(e => e != null)
+            .OrderBy(e => e.Name)
+            .Select(Schedule.BlazorWebApp.Components.Calendar.CalendarPerson.From)
+            .ToList();
+}

@@ -16,6 +16,12 @@
     </NavLink>
 </AuthorizeView>
 
+<AuthorizeView Policy="@Security.Policies.Staff">
+    <NavLink class="nav-link" href="tasks">
+        <MudIcon Icon="@Icons.Material.Rounded.ViewKanban" Size="Size.Small" /> Tasks
+    </NavLink>
+</AuthorizeView>
+
 <AuthorizeView Policy="@Security.Policies.Boss">
     <NavLink class="nav-link" href="reports">
         <MudIcon Icon="@Icons.Material.Rounded.Insights" Size="Size.Small" /> Reports
