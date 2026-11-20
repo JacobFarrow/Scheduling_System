@@ -226,7 +226,7 @@
                                         {
                                             <button class="pill" style="--c:@ColorFor(person)"
                                                     @onclick="() => ShowShiftAsync(person, s)" data-hovercard>
-                                                <HoverCard Item="MeetingItem.Shift(s, person, inTheirColour: true, editable: false)" />
+                                                <HoverCard Item="ShiftItem(s, person)" />
                                                 @Range(s.StartTime, s.EndTime)
                                                 @if (s.IsRecurring)
                                                 {

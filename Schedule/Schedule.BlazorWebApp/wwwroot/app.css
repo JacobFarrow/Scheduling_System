@@ -837,3 +837,71 @@ h1:focus {
     font-size: 0.78rem;
     color: var(--app-muted);
 }
+
+/* The day report inside a hover card (someone's hours): what they did that day */
+.hovercard {
+    width: 290px;
+}
+
+.hovercard .hc-report {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--app-line);
+}
+
+.hovercard .hc-report .hc-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.hovercard .hc-status {
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.hovercard .hc-status.ok {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.hovercard .hc-status.missing {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.hovercard .hc-status.due {
+    background: #f1f5f9;
+    color: var(--app-muted);
+}
+
+.hovercard .hc-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.hovercard .hc-line {
+    position: relative;
+    padding-left: 14px;
+    font-weight: 500;
+}
+
+.hovercard .hc-line::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 0.55em;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--c);
+}

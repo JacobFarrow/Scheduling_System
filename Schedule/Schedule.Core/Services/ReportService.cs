@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Schedule.Core.Common;
 using Schedule.Core.Entities;
 
 namespace Schedule.Core.Services
@@ -33,7 +34,23 @@ namespace Schedule.Core.Services
 
         public List<Meeting> Meetings { get; init; } = new();
 
+        /// <summary>Each day someone worked (or sent a report): whether their day report came in, and when.</summary>
+        public List<DayReportRow> DayReports { get; init; } = new();
+
         public double TotalHours => People.Sum(p => p.Total);
+    }
+
+    /// <summary>One person's day: the hours they worked, and their day report (if they sent one).</summary>
+    public class DayReportRow
+    {
+        public Employee Employee { get; init; }
+        public DateOnly Date { get; init; }
+        public double Hours { get; init; }
+
+        /// <summary>Their report, or null if they didn't send one.</summary>
+        public DayReport Report { get; init; }
+
+        public DayReportStatus Status { get; init; }
     }
 
     /// <summary>
@@ -44,12 +61,17 @@ namespace Schedule.Core.Services
         private readonly EmployeeService _employees;
         private readonly ScheduleService _schedule;
         private readonly MeetingService _meetings;
+        private readonly DayReportService _dayReports;
+        private readonly IClock _clock;
 
-        public ReportService(EmployeeService employees, ScheduleService schedule, MeetingService meetings)
+        public ReportService(EmployeeService employees, ScheduleService schedule, MeetingService meetings,
+            DayReportService dayReports, IClock clock)
         {
             _employees = employees;
             _schedule = schedule;
             _meetings = meetings;
+            _dayReports = dayReports;
+            _clock = clock;
         }
 
         /// <summary>
@@ -92,6 +114,38 @@ namespace Schedule.Core.Services
                 .OrderBy(r => r.Employee.Name)
                 .ToList();
 
+            // Day reports: every day someone worked up to today, plus any report sent for a day without hours
+            DateOnly today = DateOnly.FromDateTime(_clock.Today);
+            // Tracking starts on the first day anyone in the group sent a report (before that, the feature didn't exist)
+            List<DayReport> reports = await _dayReports.GetRangeAsync(groupId, from, to, employeeId);
+            DateOnly trackedFrom = await _dayReports.GetFirstDateAsync(groupId) ?? today;
+            Dictionary<int, Employee> byId = staff.ToDictionary(e => e.Id);
+            var days = shifts
+                .Where(s => s.Date <= today && s.Date >= trackedFrom)
+                .GroupBy(s => (s.EmployeeId, s.Date))
+                .ToDictionary(g => g.Key, g => g.Sum(s => s.Hours));
+            foreach (DayReport r in reports)
+            {
+                days.TryAdd((r.EmployeeId, r.Date), 0);
+            }
+
+            List<DayReportRow> dayRows = days
+                .Where(d => byId.ContainsKey(d.Key.EmployeeId))
+                .Select(d =>
+                {
+                    DayReport report = reports.FirstOrDefault(r => r.EmployeeId == d.Key.EmployeeId && r.Date == d.Key.Date);
+                    return new DayReportRow
+                    {
+                        Employee = byId[d.Key.EmployeeId],
+                        Date = d.Key.Date,
+                        Hours = d.Value,
+                        Report = report,
+                        Status = DayReportService.StatusOf(d.Key.Date, report, today)
+                    };
+                })
+                .OrderByDescending(r => r.Date).ThenBy(r => r.Employee.Name)
+                .ToList();
+
             return new HoursReport
             {
                 From = from,
@@ -99,7 +153,8 @@ namespace Schedule.Core.Services
                 Weeks = weeks,
                 People = rows,
                 Shifts = shifts,
-                Meetings = meetings
+                Meetings = meetings,
+                DayReports = dayRows
             };
         }
     }

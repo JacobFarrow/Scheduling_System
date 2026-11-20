@@ -155,3 +155,84 @@
     font-weight: 800;
     letter-spacing: -0.02em;
 }
+
+/* ---------- day reports: a chip for each day you worked ---------- */
+.report-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #fbfcfe;
+}
+
+.rs-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 4px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--app-muted);
+}
+
+.rs-chip {
+    --c: #64748b;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px 5px 10px;
+    border: 1px solid color-mix(in srgb, var(--c) 30%, white);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c) 8%, white);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.rs-chip:hover {
+    background: color-mix(in srgb, var(--c) 15%, white);
+}
+
+.rs-chip.ok {
+    --c: #16a34a;
+}
+
+.rs-chip.missing {
+    --c: #dc2626;
+}
+
+.rs-chip.due {
+    --c: #006eb6;
+    border-style: dashed;
+}
+
+.rs-day {
+    font-weight: 800;
+    color: var(--app-text);
+}
+
+.rs-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--c) 80%, black);
+}
+
+.rs-state ::deep .mud-icon-root {
+    font-size: 1rem;
+}
+
+@media (max-width: 700px) {
+    .report-strip {
+        padding: 8px 10px;
+        gap: 6px;
+    }
+
+    .rs-label {
+        width: 100%;
+    }
+}

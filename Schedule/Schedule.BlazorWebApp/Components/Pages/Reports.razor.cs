@@ -194,6 +194,60 @@ public partial class Reports : ComponentBase
 
     // ---------- actions ----------
 
+    // ---------- day reports ----------
+
+    /// <summary>Which day reports to list: All, or Missing (not sent).</summary>
+    private string _reportFilter = "All";
+
+    private IEnumerable<DayReportRow> FilteredDayReports => (_report?.DayReports ?? []).Where(r => _reportFilter switch
+    {
+        "Missing" => r.Status is DayReportStatus.Missing or DayReportStatus.Due,
+        _ => true
+    });
+
+    private int Count(DayReportStatus status) => _report?.DayReports.Count(r => r.Status == status) ?? 0;
+
+    /// <summary>Each person: how many of their days (not counting today, if it's still due) have a report.</summary>
+    private IEnumerable<(Employee Employee, string Name, int Sent, int Days)> DayReportPeople =>
+        (_report?.DayReports ?? [])
+            .Where(r => r.Status != DayReportStatus.Due)
+            .GroupBy(r => r.Employee.Id)
+            .Select(g => (g.First().Employee, g.First().Employee.Name, g.Count(r => r.Report != null), g.Count()))
+            .OrderBy(p => p.Name);
+
+    private static string StatusClass(DayReportStatus s) => s switch
+    {
+        DayReportStatus.Sent => "ok",
+        DayReportStatus.Missing => "missing",
+        _ => "due"
+    };
+
+    private static string StatusText(DayReportStatus s) => s switch
+    {
+        DayReportStatus.Sent => "Sent",
+        DayReportStatus.Missing => "Not sent",
+        _ => "Due today"
+    };
+
+    /// <summary>The whole report, in a pop-up.</summary>
+    private Task ShowDayReportAsync(DayReportRow r)
+    {
+        if (r.Report == null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var lines = new List<Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine>
+        {
+            new(Icons.Material.Rounded.Event, r.Date.ToString("dddd, MMMM d")),
+            new(Icons.Material.Rounded.Send, $"Sent {r.Report.SubmittedOn:dddd, MMM d 'at' h:mm tt}")
+        };
+        lines.AddRange(DayReportService.Lines(r.Report.Text).Select(l => new Schedule.BlazorWebApp.Components.Dialogs.DetailsDialog.DetailLine(Icons.Material.Rounded.ChevronRight, l)));
+
+        return Schedule.BlazorWebApp.Components.Dialogs.MeetingDetails.ShowAsync(DialogService,
+            $"{r.Employee.Name}'s day report", PersonStyle.ColorFor(r.Employee), lines);
+    }
+
     /// <summary>Opens the person's calendar history, starting on the last week of the report.</summary>
     private void OpenHistory(int employeeId)
     {

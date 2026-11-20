@@ -40,6 +40,12 @@ public class CalendarItem
     /// <summary>What kind of thing it is, for the hover card ("Meeting", "Event", "Repeats every week"...).</summary>
     public string? KindLabel { get; init; }
 
+    /// <summary>
+    /// That day's report, for the hover card on someone's hours. Null means don't show a report section
+    /// (a day still to come, or a report this person isn't allowed to read).
+    /// </summary>
+    public DayReportInfo? DayReport { get; init; }
+
     /// <summary>Can it be dragged and resized?</summary>
     public bool Editable { get; init; } = true;
 
@@ -47,6 +53,19 @@ public class CalendarItem
     public object? Tag { get; init; }
 
     public double Hours => (End - Start).TotalHours;
+}
+
+/// <summary>A day report as the hover card shows it: where it stands, what it says and when it was sent.</summary>
+public record DayReportInfo(Schedule.Core.Services.DayReportStatus Status, string? Text, DateTimeOffset? SubmittedOn)
+{
+    /// <summary>
+    /// For a day someone worked: their report (or none), as of today. Null for days still to come, and for days
+    /// before the group started sending day reports (<paramref name="trackedFrom"/>), unless there is one.
+    /// </summary>
+    public static DayReportInfo? For(DateOnly date, Schedule.Core.Entities.DayReport? report, DateOnly today, DateOnly trackedFrom) =>
+        report == null && (date > today || date < trackedFrom)
+            ? null
+            : new(Schedule.Core.Services.DayReportService.StatusOf(date, report, today), report?.Text, report?.SubmittedOn);
 }
 
 /// <summary>Someone on the calendar, in their own colour (with their photo, if they've added one).</summary>
