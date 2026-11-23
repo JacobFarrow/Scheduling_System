@@ -49,6 +49,13 @@ namespace Schedule.Core.Entities
         /// </summary>
         public string PhotoVersion { get; set; }
 
+        /// <summary>
+        /// Their birthday (month 1-12 and day), shown on everyone's calendars. Optional, and no year is kept.
+        /// Kept the same in all of a person's groups.
+        /// </summary>
+        public int? BirthMonth { get; set; }
+        public int? BirthDay { get; set; }
+
         public List<Shift> Shifts { get; set; } = new();
         public List<MeetingAttendee> Meetings { get; set; } = new();
     }

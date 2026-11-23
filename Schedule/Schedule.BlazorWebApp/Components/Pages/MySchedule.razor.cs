@@ -27,6 +27,7 @@ public partial class MySchedule : ComponentBase
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private ProfileService Profiles { get; set; } = default!;
     [Inject] private DayReportService DayReports { get; set; } = default!;
+    [Inject] private HolidayService Holidays { get; set; } = default!;
     [Inject] private TaskService TaskService { get; set; } = default!;
 
     // Blazor gives every page the signed-in user through this
@@ -36,6 +37,9 @@ public partial class MySchedule : ComponentBase
     private DateOnly _today;
     private int _nowMinutes;
     private List<CalendarItem> _items = [];
+
+    // Holidays and birthdays for the days in view
+    private List<DayMarker> _markers = [];
     private string? _loadError;
     private MeetingActions _meetingActions = default!;
     private DayReportActions _dayReportActions = default!;
@@ -105,6 +109,8 @@ public partial class MySchedule : ComponentBase
         (DateOnly from, DateOnly to) = Showing;
         List<ShiftOccurrence> shifts = await ScheduleService.GetRangeAsync(_employee.GroupId, _employee.Id, from, to);
         List<Meeting> meetings = await MeetingService.GetRangeAsync(_employee.GroupId, from, to, _employee.Id);
+        _markers = DayMarker.Build(await Holidays.GetAsync(_employee.GroupId, from, to),
+            HolidayService.Birthdays(_meetingActions.People, from, to));
         _reports = (await DayReports.GetRangeAsync(_employee.GroupId, from, to, _employee.Id)).ToDictionary(r => r.Date);
         _trackedFrom = await DayReports.GetFirstDateAsync(_employee.GroupId) ?? _today;
 

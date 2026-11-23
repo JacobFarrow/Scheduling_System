@@ -50,22 +50,22 @@
     flex-direction: column;
     gap: 4px;
     padding: 16px 18px;
-    background: #fff;
-    border: 1px solid #e2e8f0;
+    background: var(--app-surface);
+    border: 1px solid var(--app-line);
     border-radius: 14px;
 }
 
 .tile-label {
     font-size: 0.78rem;
     font-weight: 600;
-    color: #64748b;
+    color: var(--app-muted);
 }
 
 .tile-value {
     font-size: 1.6rem;
     font-weight: 700;
     letter-spacing: -0.02em;
-    color: #0f172a;
+    color: var(--app-text);
 }
 
 /* ---------- cards & tables ---------- */
@@ -77,7 +77,7 @@
 
 .card-head {
     padding: 14px 16px;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--app-line);
 }
 
 .card-head.row {
@@ -107,15 +107,15 @@ th {
     text-align: left;
     font-size: 0.75rem;
     font-weight: 600;
-    color: #64748b;
+    color: var(--app-muted);
     padding: 10px 12px;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--app-line);
     white-space: nowrap;
 }
 
 td {
     padding: 10px 12px;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid var(--app-line);
     vertical-align: middle;
 }
 
@@ -129,7 +129,7 @@ tr.clickable {
 }
 
 tr.clickable:hover {
-    background: #f8fafc;
+    background: var(--app-sunken);
 }
 
 .num {
@@ -142,23 +142,23 @@ th.num .wk {
     display: block;
     font-weight: 400;
     font-size: 0.68rem;
-    color: #94a3b8;
+    color: var(--app-faint);
 }
 
 td.zero {
-    color: #cbd5e1;
+    color: var(--app-line-strong);
 }
 
 .total {
     font-weight: 700;
-    background: #f8fafc;
+    background: var(--app-sunken);
 }
 
 tfoot td {
     font-weight: 700;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--app-line);
     border-bottom: none;
-    background: #f8fafc;
+    background: var(--app-sunken);
 }
 
 .who {
@@ -184,7 +184,7 @@ tfoot td {
     height: 24px;
     font-size: 0.62rem;
     margin-right: -4px;
-    border: 2px solid #fff;
+    border: 2px solid var(--app-surface);
 }
 
 .name {
@@ -204,8 +204,8 @@ tfoot td {
 }
 
 .left {
-    background: #f1f5f9;
-    color: #64748b;
+    background: var(--app-sunken);
+    color: var(--app-muted);
 }
 
 .tag {
@@ -224,7 +224,7 @@ tfoot td {
 .empty {
     padding: 28px 16px;
     text-align: center;
-    color: #94a3b8;
+    color: var(--app-faint);
 }
 
 /* ---------- phones: two tiles per row, filters fill the width ---------- */
@@ -278,7 +278,7 @@ tfoot td {
     padding: 16px 18px 18px;
     border: none;
     border-radius: 18px;
-    background: #fff;
+    background: var(--app-surface);
     box-shadow: var(--app-shadow);
     overflow: hidden;
     animation: tile-in 0.5s var(--app-bounce) backwards;
@@ -309,7 +309,7 @@ tfoot td {
     height: 38px;
     margin-bottom: 6px;
     border-radius: 12px;
-    background: color-mix(in srgb, var(--c) 14%, white);
+    background: color-mix(in srgb, var(--c) 14%, var(--app-surface));
     color: var(--c);
 }
 
@@ -341,7 +341,7 @@ tfoot td {
     align-items: center;
     gap: 8px;
     padding: 12px 16px;
-    border-bottom: 1px solid #eef2f6;
+    border-bottom: 1px solid var(--app-line);
 }
 
 .dr-pill,
@@ -371,15 +371,15 @@ tfoot td {
 }
 
 .due {
-    background: #f1f5f9;
-    color: #475569;
+    background: var(--app-sunken);
+    color: var(--app-muted);
 }
 
 .dr-sep {
     width: 1px;
     height: 20px;
     margin: 0 4px;
-    background: #e2e8f0;
+    background: var(--app-line);
 }
 
 .dr-person {
@@ -387,7 +387,7 @@ tfoot td {
     align-items: center;
     gap: 6px;
     padding: 2px 10px 2px 2px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--app-line);
     border-radius: 999px;
     font-size: 0.8rem;
     font-weight: 600;
@@ -404,7 +404,7 @@ tfoot td {
 
 .dr-preview {
     max-width: 360px;
-    color: #334155;
+    color: var(--app-text);
 }
 
 .dr-preview span:first-child {
@@ -420,9 +420,9 @@ tfoot td {
     margin-left: 6px;
     font-size: 0.75rem;
     font-weight: 700;
-    color: #64748b;
+    color: var(--app-muted);
 }
 
 .muted {
-    color: #64748b;
+    color: var(--app-muted);
 }

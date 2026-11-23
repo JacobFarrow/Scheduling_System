@@ -16,6 +16,7 @@ namespace Schedule.Core
             services.AddScoped<AnnouncementService>();
             services.AddScoped<DayReportService>();
             services.AddScoped<TaskService>();
+            services.AddScoped<HolidayService>();
 
             return services;
         }

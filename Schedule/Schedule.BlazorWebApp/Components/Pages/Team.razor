@@ -128,6 +128,7 @@
         else if (_span == CalendarSpan.Month)
         {
             <MonthCalendar Month="_anchor"
+                           Markers="_markers"
                            Items="CalendarItems"
                            Today="_today"
                            OnDayClick="OpenDay"
@@ -136,6 +137,7 @@
         else if (_view == TeamView.Calendar)
         {
             <WeekCalendar WeekStart="_anchor"
+                          Markers="_markers"
                           Days="DayCount"
                           Items="CalendarItems"
                           Today="_today"
@@ -147,6 +149,7 @@
         else if (_view == TeamView.List)
         {
             <DayList WeekStart="_anchor"
+                     Markers="_markers"
                      Days="DayCount"
                      Items="CalendarItems"
                      Today="_today"
@@ -167,6 +170,7 @@
                                 <th class="@(day == _today ? "today" : "")">
                                     <span class="dow">@day.ToString("ddd")</span>
                                     <span class="date">@day.Day</span>
+                                    <DayMarkers Date="day" Markers="_markers" Compact="@(_span != CalendarSpan.Day)" Max="3" />
                                 </th>
                             }
                             <th class="total">Total</th>

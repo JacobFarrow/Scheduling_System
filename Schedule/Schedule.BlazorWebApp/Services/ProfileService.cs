@@ -16,7 +16,10 @@ public record MyProfile(
     string? PhotoVersion,
     Employee? Me,
     string? MyScheduleView,
-    string? TeamView);
+    string? TeamView,
+    int? BirthMonth,
+    int? BirthDay,
+    string? Theme);
 
 /// <summary>
 /// Lets each person change their own name, email, colour, photo and how their pages open.
@@ -52,7 +55,7 @@ public class ProfileService(
         Employee? any = me ?? (await employees.GetMembershipsAsync(user.Id)).FirstOrDefault();
 
         return new MyProfile(user.DisplayName, user.Email ?? "", any?.Color, any?.PhotoVersion, me,
-            user.MyScheduleView, user.TeamView);
+            user.MyScheduleView, user.TeamView, any?.BirthMonth, any?.BirthDay, user.Theme);
     }
 
     /// <summary>Changes their name and email. Changing the email (what they sign in with) needs their password.</summary>
@@ -183,6 +186,48 @@ public class ProfileService(
         user.MyScheduleView = mySchedule;
         user.TeamView = team;
         await users.UpdateAsync(user);
+        return Result.Ok();
+    }
+
+    /// <summary>Light, dark, or null to match their device.</summary>
+    public static readonly string[] Themes = ["Light", "Dark"];
+
+    /// <summary>Their birthday (month and day; null to remove it). It shows on everyone's calendars.</summary>
+    public async Task<Result> SetBirthdayAsync(int? month, int? day)
+    {
+        AppUser? user = await CurrentUserAsync();
+        if (user == null)
+        {
+            return Result.Fail("Please sign in again.");
+        }
+
+        Result result = await employees.SetBirthdayAsync(user.Id, month, day);
+        if (result.Success)
+        {
+            groups.Reload();
+            Changed?.Invoke();
+        }
+        return result;
+    }
+
+    /// <summary>Light or dark (null = match their device). The header switches straight away.</summary>
+    public async Task<Result> SetThemeAsync(string? theme)
+    {
+        if (theme != null && !Themes.Contains(theme))
+        {
+            return Result.Fail("Pick one of the options shown.");
+        }
+
+        AppUser? user = await CurrentUserAsync();
+        if (user == null)
+        {
+            return Result.Fail("Please sign in again.");
+        }
+
+        user.Theme = theme;
+        await users.UpdateAsync(user);
+        groups.Reload();
+        Changed?.Invoke();
         return Result.Ok();
     }
 

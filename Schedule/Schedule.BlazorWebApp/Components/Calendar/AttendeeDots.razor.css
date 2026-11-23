@@ -12,7 +12,7 @@
     width: 20px;
     height: 20px;
     margin-left: -4px;
-    border: 1.5px solid #fff;
+    border: 1.5px solid var(--app-surface);
     border-radius: 50%;
     color: #fff;
     font-size: 0.56rem;

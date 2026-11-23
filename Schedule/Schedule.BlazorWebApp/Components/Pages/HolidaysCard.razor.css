@@ -1,0 +1,117 @@
+.holidays {
+    margin-top: 16px;
+}
+
+.holidays ::deep .holidays-card {
+    border-radius: 18px;
+}
+
+.inner {
+    padding: 18px 20px;
+}
+
+.head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: color-mix(in srgb, #d97706 14%, var(--app-surface));
+    color: #d97706;
+}
+
+.inner ::deep .public-switch {
+    margin: 0 0 6px -8px;
+}
+
+.public-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 14px;
+    font-size: 0.8rem;
+}
+
+.preview-label {
+    font-weight: 700;
+    color: var(--app-muted);
+}
+
+.public-day {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, #d97706 12%, var(--app-surface));
+    color: color-mix(in srgb, #d97706 75%, var(--app-text));
+    font-weight: 700;
+}
+
+.public-day small {
+    margin-left: 4px;
+    font-weight: 500;
+    opacity: 0.8;
+}
+
+.list {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 12px;
+    border-top: 1px solid var(--app-line);
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--app-line);
+}
+
+.row .date {
+    display: flex;
+    flex-direction: column;
+    width: 92px;
+    flex-shrink: 0;
+    line-height: 1.2;
+}
+
+.row .date small {
+    font-size: 0.72rem;
+    color: var(--app-muted);
+}
+
+.row .name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.list ::deep .none {
+    padding: 10px 0;
+}
+
+.add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.add ::deep .name {
+    flex: 1 1 200px;
+    margin: 0;
+}
+
+.add ::deep .date-pick {
+    flex: 0 1 220px;
+    margin: 0;
+}

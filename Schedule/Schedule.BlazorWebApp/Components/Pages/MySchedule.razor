@@ -130,6 +130,7 @@
             else if (_span == CalendarSpan.Month)
             {
                 <MonthCalendar Month="_anchor"
+                               Markers="_markers"
                                Items="_items"
                                Today="_today"
                                OnDayClick="OpenDay"
@@ -138,6 +139,7 @@
             else if (_listView)
             {
                 <DayList WeekStart="_anchor"
+                         Markers="_markers"
                          Days="DayCount"
                          Items="_items"
                          Today="_today"
@@ -148,6 +150,7 @@
             else
             {
                 <WeekCalendar WeekStart="_anchor"
+                              Markers="_markers"
                               Days="DayCount"
                               Items="_items"
                               Today="_today"

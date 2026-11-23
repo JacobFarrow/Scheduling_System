@@ -22,6 +22,9 @@ public partial class WeekCalendar : ComponentBase, IAsyncDisposable
 
     [Parameter] public IReadOnlyList<CalendarItem> Items { get; set; } = [];
 
+    /// <summary>Holidays and birthdays, shown under each day's date.</summary>
+    [Parameter] public IReadOnlyList<DayMarker> Markers { get; set; } = [];
+
     /// <summary>Today's date (to highlight it). Leave empty to not highlight.</summary>
     [Parameter] public DateOnly? Today { get; set; }
 

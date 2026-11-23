@@ -13,11 +13,11 @@
     align-items: center;
     gap: 10px;
     padding: 10px 8px 10px 14px;
-    border: 1px solid color-mix(in srgb, var(--c) 28%, white);
+    border: 1px solid color-mix(in srgb, var(--c) 28%, var(--app-surface));
     border-left: 4px solid var(--c);
     border-radius: 12px;
-    background: color-mix(in srgb, var(--c) 8%, white);
-    color: #0f172a;
+    background: color-mix(in srgb, var(--c) 8%, var(--app-surface));
+    color: var(--app-text);
     font-size: 0.9rem;
     line-height: 1.4;
 }
@@ -46,8 +46,8 @@
     flex-shrink: 0;
     padding: 2px 8px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--c) 14%, white);
-    color: color-mix(in srgb, var(--c) 70%, black);
+    background: color-mix(in srgb, var(--c) 14%, var(--app-surface));
+    color: color-mix(in srgb, var(--c) 70%, var(--app-ink-mix));
     font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
@@ -63,12 +63,12 @@
     border: none;
     border-radius: 50%;
     background: none;
-    color: #64748b;
+    color: var(--app-muted);
     cursor: pointer;
 }
 
 .banner-close:hover {
-    background: color-mix(in srgb, var(--c) 14%, white);
+    background: color-mix(in srgb, var(--c) 14%, var(--app-surface));
 }
 
 /* Phones: the dates go under the message */

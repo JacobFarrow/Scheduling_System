@@ -41,7 +41,7 @@
     font-size: 1.9rem;
     font-weight: 700;
     flex-shrink: 0;
-    box-shadow: 0 0 0 4px #fff, 0 0 0 5px var(--app-line);
+    box-shadow: 0 0 0 4px var(--app-surface), 0 0 0 5px var(--app-line);
 }
 
 .photo-actions {
@@ -85,7 +85,7 @@
 }
 
 .swatch.on span {
-    box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--app-text);
+    box-shadow: 0 0 0 3px var(--app-surface), 0 0 0 5px var(--app-text);
 }
 
 .swatch.auto span {
@@ -111,4 +111,95 @@
     .grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* ---------- appearance: three buttons with a tiny preview ---------- */
+.theme-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.theme-option {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    border: 2px solid var(--app-line);
+    border-radius: 14px;
+    background: var(--app-surface);
+    color: var(--app-text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.theme-option.on {
+    border-color: var(--app-primary);
+}
+
+.theme-preview {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    gap: 4px;
+    height: 54px;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--app-sunken);
+}
+
+.theme-preview i {
+    display: block;
+    height: 8px;
+    border-radius: 4px;
+    background: #d4dbe7;
+}
+
+.theme-preview i:first-child {
+    width: 60%;
+    background: #0b2547;
+}
+
+.theme-preview i:last-child {
+    width: 80%;
+}
+
+.theme-option.Dark .theme-preview {
+    background: #0f1729;
+}
+
+.theme-option.Dark .theme-preview i {
+    background: #2a3a55;
+}
+
+.theme-option.Dark .theme-preview i:first-child {
+    background: #3d8fe0;
+}
+
+/* "Match my device": half light, half dark */
+.theme-option.Device .theme-preview {
+    background: linear-gradient(110deg, #f3f6fb 50%, #0f1729 50%);
+}
+
+.theme-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+/* ---------- birthday ---------- */
+.birthday-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.birthday-row ::deep .mud-input-control {
+    flex: 1;
+    min-width: 130px;
+    margin: 0;
 }

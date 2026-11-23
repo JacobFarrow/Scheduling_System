@@ -2,10 +2,11 @@
 @inject Settings Settings
 @inject NavigationManager Navigation
 @inject ProfileService Profiles
+@inject IJSRuntime JS
 @implements IDisposable
 
 @* MudBlazor's theme and pop-up hosts, shared by every page *@
-<MudThemeProvider Theme="AppTheme.Theme" />
+<MudThemeProvider Theme="AppTheme.Theme" IsDarkMode="_dark" />
 <MudPopoverProvider />
 <MudDialogProvider CloseOnEscapeKey="true" BackdropClick="true" />
 <MudSnackbarProvider />
@@ -132,8 +133,39 @@
     private void OnProfileChanged() => InvokeAsync(async () =>
     {
         _profile = await Profiles.GetAsync();
+        await ApplyThemeAsync();
         StateHasChanged();
     });
+
+    // ---------- light or dark (Profile → Appearance) ----------
+
+    private bool _dark;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await ApplyThemeAsync();
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Applies their choice to the page (and to MudBlazor's own buttons, inputs and pop-ups).</summary>
+    private async Task ApplyThemeAsync()
+    {
+        string choice = _profile?.Theme?.ToLowerInvariant() ?? "device";
+        try
+        {
+            _dark = await JS.InvokeAsync<bool>("appTheme.apply", choice);
+        }
+        catch (JSException)
+        {
+            // The page isn't ready for scripts yet; the saved choice was already applied when it loaded
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
 
     private string MyName(System.Security.Claims.ClaimsPrincipal user) =>
         _profile?.Name is { Length: > 0 } name ? name : ClaimsHelper.DisplayName(user);

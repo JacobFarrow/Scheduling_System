@@ -321,12 +321,12 @@
     .tcd-people { display: flex; flex-wrap: wrap; gap: 8px; }
     .tcd-person {
         display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 3px;
-        border: 1.5px solid #e2e8f0; border-radius: 999px; background: #fff;
-        font: inherit; font-size: .85rem; font-weight: 600; color: #334155; cursor: pointer;
+        border: 1.5px solid var(--app-line); border-radius: 999px; background: var(--app-surface);
+        font: inherit; font-size: .85rem; font-weight: 600; color: var(--app-text); cursor: pointer;
     }
     .tcd-person.on {
-        border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, white);
-        color: color-mix(in srgb, var(--c) 70%, black);
+        border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--app-surface));
+        color: color-mix(in srgb, var(--c) 70%, var(--app-ink-mix));
     }
     .tcd-person:disabled { cursor: default; }
     .tcd-avatar {
@@ -337,45 +337,45 @@
     .tcd-left, .tcd-right { display: flex; flex-wrap: wrap; gap: 8px; }
     .tcd-grid { width: min(600px, 84vw); }
     .tcd-grid.with-panel { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; width: min(980px, 90vw); }
-    .tcd-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-left: 20px; border-left: 1px solid #e3e8f1; }
-    .tcd-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: #f1f5f9; }
+    .tcd-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-left: 20px; border-left: 1px solid var(--app-line); }
+    .tcd-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--app-sunken); }
     .tcd-tabs button {
         flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px;
-        border: none; border-radius: 9px; background: none; font: inherit; font-size: .8rem; font-weight: 700; color: #64748b; cursor: pointer;
+        border: none; border-radius: 9px; background: none; font: inherit; font-size: .8rem; font-weight: 700; color: var(--app-muted); cursor: pointer;
     }
-    .tcd-tabs button.on { background: #fff; color: #0e1b33; box-shadow: 0 1px 3px rgba(11, 37, 71, .12); }
-    .tcd-tabs b { padding: 0 6px; border-radius: 999px; background: #e2e8f0; font-size: .7rem; }
-    .tcd-progress { height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .tcd-tabs button.on { background: var(--app-surface); color: var(--app-text); box-shadow: 0 1px 3px rgba(11, 37, 71, .12); }
+    .tcd-tabs b { padding: 0 6px; border-radius: 999px; background: var(--app-line); font-size: .7rem; }
+    .tcd-progress { height: 6px; border-radius: 999px; background: var(--app-line); overflow: hidden; }
     .tcd-progress i { display: block; height: 100%; border-radius: inherit; background: #16a34a; transition: width .3s; }
     .tcd-checklist, .tcd-comments { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; }
     .tcd-step { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
-    .tcd-step:hover { background: #f8fafc; }
+    .tcd-step:hover { background: var(--app-sunken); }
     .tcd-step-text { flex: 1; min-width: 0; font-size: .88rem; overflow-wrap: anywhere; }
-    .tcd-step.done .tcd-step-text { color: #94a3b8; text-decoration: line-through; }
+    .tcd-step.done .tcd-step-text { color: var(--app-faint); text-decoration: line-through; }
     .tcd-step .tcd-step-del { opacity: 0; }
     .tcd-step:hover .tcd-step-del { opacity: 1; }
     .tcd-add { display: flex; align-items: flex-start; gap: 8px; }
     .tcd-add .mud-input-control { margin: 0; }
     .tcd-add .mud-button-root { margin-top: 4px; }
-    .tcd-empty { padding: 14px 8px; color: #94a3b8; font-size: .85rem; text-align: center; }
+    .tcd-empty { padding: 14px 8px; color: var(--app-faint); font-size: .85rem; text-align: center; }
     .tcd-comment { display: flex; gap: 8px; padding: 8px 6px; border-radius: 10px; }
     .tcd-comment.sendback { background: #fff7ed; }
     .tcd-avatar.small { width: 28px; height: 28px; flex-shrink: 0; }
     .tcd-comment-body { flex: 1; min-width: 0; }
-    .tcd-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: .78rem; color: #64748b; }
-    .tcd-comment-meta b { color: #0e1b33; font-size: .82rem; }
+    .tcd-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: .78rem; color: var(--app-muted); }
+    .tcd-comment-meta b { color: var(--app-text); font-size: .82rem; }
     .tcd-comment-text { margin-top: 2px; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
     .tcd-sendback-tag { padding: 0 6px; border-radius: 999px; background: #ffedd5; color: #c2410c; font-weight: 800; font-size: .68rem; }
-    .tcd-link { margin-left: auto; border: none; background: none; padding: 0; font: inherit; font-size: .75rem; color: #94a3b8; cursor: pointer; }
+    .tcd-link { margin-left: auto; border: none; background: none; padding: 0; font: inherit; font-size: .75rem; color: var(--app-faint); cursor: pointer; }
     .tcd-link:hover { color: #b91c1c; text-decoration: underline; }
-    .tcd-history { display: flex; flex-direction: column; gap: 0; max-height: 400px; margin: 0; padding: 0 0 0 14px; overflow-y: auto; list-style: none; border-left: 2px solid #e2e8f0; }
+    .tcd-history { display: flex; flex-direction: column; gap: 0; max-height: 400px; margin: 0; padding: 0 0 0 14px; overflow-y: auto; list-style: none; border-left: 2px solid var(--app-line); }
     .tcd-history li { position: relative; padding: 6px 0 8px 4px; font-size: .84rem; }
-    .tcd-history li::before { content: ""; position: absolute; left: -20px; top: 11px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #0d9488; }
+    .tcd-history li::before { content: ""; position: absolute; left: -20px; top: 11px; width: 10px; height: 10px; border: 2px solid var(--app-surface); border-radius: 50%; background: #0d9488; }
     .tcd-history-text { display: block; }
-    .tcd-history-when { font-size: .75rem; color: #94a3b8; }
+    .tcd-history-when { font-size: .75rem; color: var(--app-faint); }
     @@media (max-width: 860px) {
         .tcd-grid.with-panel { grid-template-columns: 1fr; width: min(600px, 88vw); }
-        .tcd-panel { padding: 16px 0 0; border-left: none; border-top: 1px solid #e3e8f1; }
+        .tcd-panel { padding: 16px 0 0; border-left: none; border-top: 1px solid var(--app-line); }
     }
     @@media (max-width: 560px) { .tcd-row { grid-template-columns: 1fr; } }
 </style>

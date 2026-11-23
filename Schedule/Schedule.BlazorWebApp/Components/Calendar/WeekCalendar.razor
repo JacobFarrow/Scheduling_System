@@ -20,6 +20,8 @@
                 {
                     <span class="wc-dayhours">@(dayHours > 0 ? $"{dayHours:0.##} h" : "")</span>
                 }
+                @* Holidays and birthdays (just icons when five days are squeezed onto a phone) *@
+                <DayMarkers Date="day" Markers="Markers" Compact="@(_fit && Days > 1)" Max="@(Days == 1 ? 6 : 2)" />
             </div>
         }
     </div>

@@ -1,0 +1,127 @@
+@* People page (supervisors): the group's holidays and important days, shown on everyone's calendars. *@
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject HolidayService Holidays
+@inject ISnackbar Snackbar
+@inject IClock Clock
+
+<div class="holidays">
+<MudPaper Elevation="0" Outlined="true" Class="holidays-card">
+<div class="inner">
+    <div class="head">
+        <span class="mark"><MudIcon Icon="@Icons.Material.Rounded.Celebration" /></span>
+        <div class="head-text">
+            <MudText Typo="Typo.h6">Holidays and important days</MudText>
+            <MudText Class="mud-text-secondary" Typo="Typo.body2">
+                These show on everyone's calendars. Add your own, like a company event or a day the office is closed.
+            </MudText>
+        </div>
+    </div>
+
+    <MudSwitch T="bool" Value="_showPublic" ValueChanged="SetShowPublicAsync" Color="Color.Primary"
+               Label="Show US public holidays (New Year's Day, Thanksgiving, Christmas…)" Class="public-switch" />
+
+    @if (_showPublic && _upcomingPublic.Count > 0)
+    {
+        <div class="public-preview">
+            <span class="preview-label">Coming up:</span>
+            @foreach (SpecialDay h in _upcomingPublic)
+            {
+                <span class="public-day">@h.Name <small>@h.Date.ToString("MMM d")</small></span>
+            }
+        </div>
+    }
+
+    <div class="list">
+        @foreach (Holiday h in _custom)
+        {
+            <div class="row">
+                <span class="date">
+                    <b>@h.Date.ToString("MMM d")</b>
+                    <small>@h.Date.ToString("ddd, yyyy")</small>
+                </span>
+                <span class="name">@h.Name</span>
+                <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="() => DeleteAsync(h)"
+                               aria-label="@($"Remove {h.Name}")" />
+            </div>
+        }
+        @if (_custom.Count == 0 && _loaded)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary none">No days of your own coming up.</MudText>
+        }
+    </div>
+
+    <form class="add" @onsubmit="AddAsync" @onsubmit:preventDefault="true">
+        <MudTextField @bind-Value="_newName" Placeholder="e.g. Team lunch" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      MaxLength="@HolidayService.MaxName" Immediate="true" Class="name" aria-label="New day's name" />
+        <MudDatePicker @bind-Date="_newDate" Placeholder="Date" Variant="Variant.Outlined" Margin="Margin.Dense"
+                       DateFormat="ddd, MMM d, yyyy" FirstDayOfWeek="DayOfWeek.Monday" Class="date-pick" aria-label="New day's date" />
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Rounded.Add" Disabled="@(string.IsNullOrWhiteSpace(_newName) || _newDate == null)">
+            Add day
+        </MudButton>
+    </form>
+</div>
+</MudPaper>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int GroupId { get; set; }
+
+    private List<Holiday> _custom = [];
+    private List<SpecialDay> _upcomingPublic = [];
+    private bool _showPublic;
+    private bool _loaded;
+    private string _newName = "";
+    private DateTime? _newDate;
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.Today);
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _showPublic = await Holidays.GetShowPublicAsync(GroupId);
+        _custom = await Holidays.GetCustomAsync(GroupId, Today);
+        // The next few public holidays, so it's clear what the switch does
+        _upcomingPublic = Enumerable.Range(Today.Year, 2)
+            .SelectMany(HolidayService.UsPublicHolidays)
+            .Where(h => h.Date >= Today)
+            .Take(3)
+            .ToList();
+        _loaded = true;
+    }
+
+    private async Task SetShowPublicAsync(bool show)
+    {
+        _showPublic = show;
+        await Holidays.SetShowPublicAsync(GroupId, show);
+        Snackbar.Add(show ? "US public holidays are on the calendars" : "US public holidays are hidden", Severity.Success);
+    }
+
+    private async Task AddAsync()
+    {
+        if (_newDate is not DateTime date)
+        {
+            return;
+        }
+
+        Result result = await Holidays.AddAsync(GroupId, _newName, DateOnly.FromDateTime(date));
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+            return;
+        }
+
+        _newName = "";
+        _newDate = null;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Holiday holiday)
+    {
+        await Holidays.DeleteAsync(GroupId, holiday.Id);
+        await LoadAsync();
+    }
+}

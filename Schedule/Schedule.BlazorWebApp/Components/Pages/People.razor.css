@@ -32,15 +32,15 @@ th {
     text-align: left;
     font-size: 0.75rem;
     font-weight: 600;
-    color: #64748b;
+    color: var(--app-muted);
     padding: 12px 16px;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--app-line);
     white-space: nowrap;
 }
 
 td {
     padding: 12px 16px;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid var(--app-line);
     vertical-align: middle;
     white-space: nowrap;
 }
@@ -50,11 +50,11 @@ tbody tr:last-child td {
 }
 
 tbody tr:hover {
-    background: #fafcff;
+    background: var(--app-sunken);
 }
 
 tr.inactive td {
-    color: #94a3b8;
+    color: var(--app-faint);
 }
 
 tr.inactive .avatar {
@@ -82,7 +82,7 @@ tr.inactive .avatar {
 }
 
 .email {
-    color: #475569;
+    color: var(--app-muted);
 }
 
 .you {
@@ -111,8 +111,8 @@ tr.inactive .avatar {
 }
 
 .role.boss {
-    background: #e2e8f0;
-    color: #334155;
+    background: var(--app-line);
+    color: var(--app-text);
 }
 
 .status.ok {
@@ -126,8 +126,8 @@ tr.inactive .avatar {
 }
 
 .status.off {
-    background: #f1f5f9;
-    color: #64748b;
+    background: var(--app-sunken);
+    color: var(--app-muted);
 }
 
 .actions {
@@ -169,7 +169,7 @@ tr.inactive .avatar {
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #64748b;
+    color: var(--app-muted);
 }
 
 .group-name {
@@ -197,7 +197,7 @@ tr.inactive .avatar {
 
 .code-hint {
     font-size: 0.78rem;
-    color: #64748b;
+    color: var(--app-muted);
     max-width: 300px;
 }
 
@@ -220,26 +220,26 @@ tr.inactive .avatar {
     padding: 14px 16px;
     border: none;
     background: none;
-    color: #475569;
+    color: var(--app-muted);
     font: inherit;
     text-align: left;
     cursor: pointer;
 }
 
 .archive-head:hover {
-    background: #fafcff;
+    background: var(--app-sunken);
 }
 
 .archive-title {
     font-weight: 700;
-    color: #334155;
+    color: var(--app-text);
 }
 
 .archive-count {
     padding: 0 8px;
     border-radius: 999px;
-    background: #f1f5f9;
-    color: #64748b;
+    background: var(--app-sunken);
+    color: var(--app-muted);
     font-size: 0.75rem;
     font-weight: 700;
 }
@@ -247,11 +247,11 @@ tr.inactive .avatar {
 .archive-hint {
     flex: 1;
     font-size: 0.8rem;
-    color: #94a3b8;
+    color: var(--app-faint);
 }
 
 .archive table {
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--app-line);
 }
 
 .actions.add-back {
@@ -282,7 +282,7 @@ tr.inactive .avatar {
         align-items: center;
         column-gap: 8px;
         padding: 10px 12px;
-        border-bottom: 1px solid #eef2f6;
+        border-bottom: 1px solid var(--app-line);
     }
 
     table.people td {
@@ -366,7 +366,7 @@ tr.inactive .avatar {
 .avatar {
     width: 36px;
     height: 36px;
-    border: 2px solid #fff;
+    border: 2px solid var(--app-surface);
     font-weight: 800;
     box-shadow: 0 2px 6px rgba(11, 37, 71, 0.15);
     transition: transform 0.25s var(--app-bounce);
