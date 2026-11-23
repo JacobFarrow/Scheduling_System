@@ -1,7 +1,10 @@
 @* Full-screen viewer for an HTML document on a Tasks card: the page shows with its own CSS and JavaScript working,
-   walled off from the app (see the /tasks/files address). Supervisors reviewing a card in Review can approve it or
-   send it back from here. *@
+   walled off from the app (see the /tasks/docs address). Pictures the document points at are found among the files on
+   the same card. Supervisors reviewing a card in Review can approve it or send it back from here. *@
 @using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject DocumentLinks Links
+@inject TaskService Tasks
 
 <MudDialog Class="dv-dialog" ContentClass="dv-content">
     <TitleContent>
@@ -35,7 +38,7 @@
 
             <div class="dv-actions">
                 <MudIconButton Href="@Url" Target="_blank" Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small" title="Open in a new tab" aria-label="Open in a new tab" />
-                <MudIconButton Href="@($"{Url}?download=1")" Icon="@Icons.Material.Rounded.Download" Size="Size.Small" title="Download" aria-label="Download" />
+                <MudIconButton Href="@($"tasks/files/{_current.Id}?download=1")" Icon="@Icons.Material.Rounded.Download" Size="Size.Small" title="Download" aria-label="Download" />
                 @if (CanReview)
                 {
                     <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Rounded.Undo" Size="Size.Small"
@@ -48,6 +51,17 @@
         </div>
     </TitleContent>
     <DialogContent>
+        @if (_missing.Count > 0)
+        {
+            <div class="dv-missing">
+                <MudIcon Icon="@Icons.Material.Rounded.ImageNotSupported" Size="Size.Small" />
+                <span>
+                    <b>@(_missing.Count == 1 ? "1 picture this document uses isn't on the card yet:" : $"{_missing.Count} pictures this document uses aren't on the card yet:")</b>
+                    @string.Join(", ", _missing.Take(8))@(_missing.Count > 8 ? $" and {_missing.Count - 8} more" : "").
+                    Add them on the card's Files tab (you can pick them all at once) and they'll show here.
+                </span>
+            </div>
+        }
         <div class="dv-stage">
             @* The server sends every HTML document with a "sandbox" rule, so it runs as if from nowhere and can't touch the
                app or the viewer's sign-in. (A sandbox setting on the frame itself would also stop the browser sending the
@@ -61,7 +75,12 @@
 <style>
     .dv-dialog { display: flex; flex-direction: column; }
     .dv-dialog .mud-dialog-title { padding: 10px 14px; border-bottom: 1px solid var(--app-line); }
-    .dv-content { flex: 1; display: flex; padding: 0 !important; margin: 0 !important; overflow: hidden; }
+    .dv-missing {
+        display: flex; align-items: flex-start; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--app-line);
+        background: color-mix(in srgb, #f59e0b 14%, var(--app-surface)); color: color-mix(in srgb, #d97706 80%, var(--app-ink-mix)); font-size: .84rem;
+    }
+    .dv-missing .mud-icon-root { flex-shrink: 0; margin-top: 1px; }
+    .dv-content { flex: 1; display: flex; flex-direction: column; padding: 0 !important; margin: 0 !important; overflow: hidden; }
     .dv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .dv-icon {
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px;
@@ -110,11 +129,25 @@
         ("phone", "Phone width", Icons.Material.Rounded.PhoneIphone)
     ];
 
-    private string Url => $"tasks/files/{_current.Id}";
+    /// <summary>The card's group (to check which pictures the document is missing).</summary>
+    [Parameter] public int GroupId { get; set; }
 
-    protected override void OnInitialized() => _current = Document;
+    // A private, expiring link (see DocumentLinks), so the walled-off page and its pictures load without the sign-in
+    private string _url = "";
+    private List<string> _missing = [];
 
-    private void Show(int id) => _current = Documents.FirstOrDefault(d => d.Id == id) ?? _current;
+    private string Url => _url;
+
+    protected override async Task OnInitializedAsync() => await ShowAsync(Document);
+
+    private async Task Show(int id) => await ShowAsync(Documents.FirstOrDefault(d => d.Id == id) ?? _current);
+
+    private async Task ShowAsync(TaskAttachment doc)
+    {
+        _current = doc;
+        _url = Links.UrlFor(doc.Id, doc.Name);
+        _missing = await Tasks.GetMissingDocumentFilesAsync(GroupId, doc.Id);
+    }
 
     private void Close(ReviewChoice choice) => MudDialog.Close(DialogResult.Ok(choice));
 }

@@ -146,6 +146,51 @@ namespace Schedule.Core.Test.Services
             Assert.Equal("text/html", TaskService.FileType("notes.HTM"));
         }
 
+        [Fact]
+        public async Task A_documents_pictures_are_found_on_its_card_by_file_name_and_missing_ones_are_listed()
+        {
+            int id = await AddCardAsync();
+            int other = await AddCardAsync();
+            byte[] page = System.Text.Encoding.UTF8.GetBytes(
+                "<img src=\"documentation-assets/open-terminal.png\"><img src='documentation-assets/step%202.png'>" +
+                "<img src=\"https://example.com/logo.png\"><img src=\"data:image/png;base64,AA\"><a href=\"#top\">top</a>");
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("guide.html", page));
+            await _tasks.AddFileAsync(_test.Group.Id, other, new NewFile("step 2.png", Png)); // on a different card
+            int doc = (await _tasks.GetAsync(_test.Group.Id, id)).Attachments.Single().Id;
+
+            Assert.Equal(new[] { "open-terminal.png", "step 2.png" }, await _tasks.GetMissingDocumentFilesAsync(_test.Group.Id, doc));
+            Assert.Null(await _tasks.GetDocumentFileAsync(doc, "documentation-assets/step%202.png"));
+
+            // A big screenshot saved as .jpg still counts as the .png the page asks for
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("open-terminal.jpg", Png));
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("step 2.png", Png));
+
+            Assert.Empty(await _tasks.GetMissingDocumentFilesAsync(_test.Group.Id, doc));
+            var found = await _tasks.GetDocumentFileAsync(doc, "documentation-assets/open-terminal.png");
+            Assert.Equal("image/jpeg", found?.ContentType);
+            Assert.NotNull(await _tasks.GetDocumentFileAsync(doc, "documentation-assets/step%202.png"));
+            Assert.Null(await _tasks.GetDocumentFileAsync(doc, "guide.html")); // never hands out documents this way
+            Assert.Equal("guide.html", (await _tasks.GetDocumentAsync(doc))?.Name);
+        }
+
+        [Fact]
+        public async Task The_viewer_gets_the_document_with_its_pictures_put_into_the_page()
+        {
+            int id = await AddCardAsync();
+            byte[] page = System.Text.Encoding.UTF8.GetBytes(
+                "<h1>Café</h1><img src=\"documentation-assets/step-1.png\" alt=x><img src='missing.png'><img src=\"https://example.com/a.png\">");
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("guide.html", page));
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("step-1.png", Png));
+            int doc = (await _tasks.GetAsync(_test.Group.Id, id)).Attachments.First(a => a.IsDocument).Id;
+
+            string html = System.Text.Encoding.UTF8.GetString((await _tasks.GetDocumentWithPicturesAsync(doc))!.Value.Data);
+
+            Assert.Contains("<h1>Café</h1>", html);
+            Assert.Contains("src=\"data:image/png;base64," + Convert.ToBase64String(Png) + "\" alt=x>", html);
+            Assert.Contains("src='missing.png'", html);                  // not on the card: left alone
+            Assert.Contains("src=\"https://example.com/a.png\"", html);      // web addresses: left alone
+        }
+
         // ---------- files on comments ----------
 
         [Fact]

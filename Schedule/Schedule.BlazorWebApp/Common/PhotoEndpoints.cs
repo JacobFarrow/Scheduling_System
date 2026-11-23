@@ -1,3 +1,4 @@
+using Schedule.BlazorWebApp.Services;
 using Schedule.Core.Entities;
 using Schedule.Core.Entities.Common;
 using Schedule.Infrastructure.Identity;
@@ -74,17 +75,7 @@ public static class PhotoEndpoints
             }
             if (type == "text/html")
             {
-                // HTML documents are shown, with their own CSS and JavaScript working, but walled off from the app:
-                // "sandbox" makes the browser treat the page as coming from nowhere, so its script can't read the app,
-                // use the viewer's sign-in, or reach anything else on this site. Only the app itself may show it in a frame.
-                http.Response.Headers.ContentSecurityPolicy =
-                    "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads; " +
-                    // (not 'self': a sandboxed page has no origin of its own, so 'self' would match nothing)
-                    $"frame-ancestors https://{http.Request.Host} http://{http.Request.Host}";
-                http.Response.Headers["Referrer-Policy"] = "no-referrer";
-                // Always fetched fresh, so these safety rules can never come from an old saved copy
-                http.Response.Headers.CacheControl = "no-store";
-                return Results.File(data, "text/html");
+                return WalledOffPage(http, data);
             }
 
             // Pictures show in the browser; anything else downloads (so nothing uploaded runs as a page on this site)
@@ -92,5 +83,61 @@ public static class PhotoEndpoints
                 ? Results.File(data, type)
                 : Results.File(data, type, fileDownloadName: name);
         }).RequireAuthorization();
+
+        // HTML documents in the viewer, at /tasks/docs/{private code}/{file name}. The code comes from DocumentLinks
+        // (only given to people who can see the card, and it expires), because the walled-off page can't use the
+        // viewer's sign-in. Anything the page points at next to itself ("documentation-assets/step-1.png") is looked up
+        // among the files on the same card.
+        app.MapGet("/tasks/docs/{code}/{**path}", async (
+            string code,
+            string? path,
+            HttpContext http,
+            DocumentLinks links,
+            Schedule.Core.Services.TaskService tasks) =>
+        {
+            if (links.Read(code) is not int documentId)
+            {
+                return Results.Text("This link has expired. Open the document again from its card.", statusCode: 404);
+            }
+
+            var doc = await tasks.GetDocumentWithPicturesAsync(documentId);
+            if (doc == null)
+            {
+                return Results.NotFound();
+            }
+
+            string wanted = Uri.UnescapeDataString(path ?? "");
+            if (wanted.Length == 0 || string.Equals(wanted, doc.Value.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return WalledOffPage(http, doc.Value.Data);
+            }
+
+            var file = await tasks.GetDocumentFileAsync(documentId, wanted);
+            if (file == null)
+            {
+                return Results.NotFound();
+            }
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            http.Response.Headers.CacheControl = "private, max-age=3600";
+            return Results.File(file.Value.Data, file.Value.ContentType);
+        });
+    }
+
+    /// <summary>
+    /// An HTML document, with its own CSS and JavaScript working, but walled off from the app: "sandbox" makes the browser
+    /// treat the page as coming from nowhere, so its script can't read the app, use the viewer's sign-in, or reach anything
+    /// else on this site. Only the app itself may show it in a frame.
+    /// </summary>
+    private static IResult WalledOffPage(HttpContext http, byte[] data)
+    {
+        http.Response.Headers.ContentSecurityPolicy =
+            "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads; " +
+            // (not 'self': a sandboxed page has no origin of its own, so 'self' would match nothing)
+            $"frame-ancestors https://{http.Request.Host} http://{http.Request.Host}";
+        http.Response.Headers["Referrer-Policy"] = "no-referrer";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        // Always fetched fresh, so these safety rules can never come from an old saved copy
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.File(data, "text/html");
     }
 }

@@ -40,6 +40,7 @@ public static class Configurer
         services.AddScoped<GroupContext>();
         services.AddScoped<AnnouncementNotifier>();
         services.AddSingleton<TaskBoardNotifier>();
+        services.AddSingleton<DocumentLinks>();
         services.AddScoped<DevDataSeeder>();
         services.AddMemoryCache();
         services.AddSingleton<SignInTicketService>();
