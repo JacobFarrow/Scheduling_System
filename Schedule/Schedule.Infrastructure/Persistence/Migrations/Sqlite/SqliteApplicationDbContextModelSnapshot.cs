@@ -580,6 +580,58 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("ShiftSkips");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.SpiritualThought", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("GivenById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Invitation")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Thought")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GivenById");
+
+                    b.HasIndex("GroupId", "WeekStart")
+                        .IsUnique();
+
+                    b.ToTable("SpiritualThoughts");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.TaskAttachment", b =>
                 {
                     b.Property<int>("Id")
@@ -892,6 +944,50 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("TaskEvents");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.ThoughtResponse", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SpiritualThoughtId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("SpiritualThoughtId");
+
+                    b.ToTable("ThoughtResponses");
+                });
+
             modelBuilder.Entity("Schedule.Infrastructure.Identity.AppUser", b =>
                 {
                     b.Property<string>("Id")
@@ -1157,6 +1253,23 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("Shift");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.SpiritualThought", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Employee", "GivenBy")
+                        .WithMany()
+                        .HasForeignKey("GivenById");
+
+                    b.HasOne("Schedule.Core.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("GivenBy");
+
+                    b.Navigation("Group");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.TaskAttachment", b =>
                 {
                     b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
@@ -1237,6 +1350,25 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("TaskCard");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.ThoughtResponse", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Schedule.Core.Entities.SpiritualThought", "SpiritualThought")
+                        .WithMany("Responses")
+                        .HasForeignKey("SpiritualThoughtId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("SpiritualThought");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.DayReport", b =>
                 {
                     b.Navigation("Cards");
@@ -1264,6 +1396,11 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("Schedule.Core.Entities.Shift", b =>
                 {
                     b.Navigation("Skips");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.SpiritualThought", b =>
+                {
+                    b.Navigation("Responses");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>

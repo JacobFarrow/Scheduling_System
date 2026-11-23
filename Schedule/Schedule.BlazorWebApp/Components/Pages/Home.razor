@@ -130,6 +130,16 @@
             </div>
         }
 
+        @* ---------- the week's spiritual thought and what people did about it ---------- *@
+        <AuthorizeView Policy="@Security.Policies.Boss" Context="thoughtAuth">
+            <Authorized>
+                <SpiritualThoughtCard GroupId="_group.Id" Me="_me" IsBoss="true" MyUserId="@ClaimsHelper.UserId(thoughtAuth.User)" />
+            </Authorized>
+            <NotAuthorized>
+                <SpiritualThoughtCard GroupId="_group.Id" Me="_me" IsBoss="false" MyUserId="@ClaimsHelper.UserId(thoughtAuth.User)" />
+            </NotAuthorized>
+        </AuthorizeView>
+
         @* ---------- who's in today: everyone's colour, at a glance ---------- *@
         <section class="who">
             <div class="section-head">
