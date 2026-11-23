@@ -126,6 +126,46 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
+        public async Task Moving_to_Review_names_the_documents_to_look_at()
+        {
+            await MeAsync(isBoss: true);
+            Employee otherBoss = await _test.AddEmployeeAsync("Ruben Dawagne", isBoss: true);
+            int id = await CardAsync([]);
+            await _tasks.ApproveStoryAsync(_test.Group.Id, id, Boss);
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("Login guide.html", [1, 2, 3]));
+
+            await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
+
+            Notification ready = (await ForAsync(otherBoss)).First(n => n.Kind == NotificationKind.ReadyForReview);
+            Assert.Equal("Document: Login guide.html", ready.Detail);
+        }
+
+        [Fact]
+        public async Task Supervisors_review_list_has_work_in_Review_first_then_stories_to_approve()
+        {
+            await MeAsync(isBoss: true);
+            int story = await CardAsync([], "New idea");
+            int noStory = (await _tasks.CreateAsync(_test.Group.Id,
+                new TaskInput("Not written yet", StoryStyle.FreeText, "", null, null, null, null, null, []))).CardId;
+            int work = await CardAsync([], "Login guide");
+            await _tasks.ApproveStoryAsync(_test.Group.Id, work, Boss);
+            await _tasks.AddFileAsync(_test.Group.Id, work, new NewFile("guide.html", [1]));
+            await _tasks.MoveAsync(_test.Group.Id, work, TaskColumn.Review, 0);
+
+            List<ReviewItem> queue = await _tasks.GetReviewQueueAsync(_test.Group.Id);
+
+            Assert.Equal(new[] { work, story }, queue.Select(r => r.Card.Id));
+            Assert.Equal(ReviewKind.Work, queue[0].Kind);
+            Assert.Equal(1, queue[0].Documents);
+            Assert.Equal(ReviewKind.Story, queue[1].Kind);
+            Assert.DoesNotContain(queue, r => r.Card.Id == noStory); // nothing to approve until it's written
+
+            await _tasks.ApproveWorkAsync(_test.Group.Id, work, Boss);
+            await _tasks.ApproveStoryAsync(_test.Group.Id, story, Boss);
+            Assert.Empty(await _tasks.GetReviewQueueAsync(_test.Group.Id));
+        }
+
+        [Fact]
         public async Task Meeting_invites_tell_the_people_invited()
         {
             await MeAsync();

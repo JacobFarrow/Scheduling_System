@@ -23,6 +23,19 @@ namespace Schedule.Core.Services
         IReadOnlyCollection<int> PeopleIds,
         int? Weight = null);
 
+    /// <summary>What a supervisor is asked to do with a card on their Home page.</summary>
+    public enum ReviewKind
+    {
+        /// <summary>Finished work in Review: approve it or send it back.</summary>
+        Work,
+
+        /// <summary>A new card's story, to approve before it can go into the sprint.</summary>
+        Story
+    }
+
+    /// <summary>A card waiting on a supervisor, how long it has waited, and how many documents it has to look at.</summary>
+    public record ReviewItem(TaskCard Card, ReviewKind Kind, DateTimeOffset WaitingSince, int Documents);
+
     /// <summary>A picture or file being added: its name (which says what kind of file it is) and what's in it.</summary>
     public record NewFile(string Name, byte[] Data);
 
@@ -288,7 +301,12 @@ namespace Schedule.Core.Services
             }
             if (to == TaskColumn.Review && from != TaskColumn.Review)
             {
-                await Notify.SupervisorsAsync(db, groupId, NotificationKind.ReadyForReview, $"moved {Quote(card)} to Review", CardLink(card.Id));
+                // Name any documents to look at, so supervisors know what's waiting
+                List<string> documents = await db.TaskAttachments
+                    .Where(a => a.TaskCardId == card.Id && a.ContentType == "text/html")
+                    .OrderByDescending(a => a.Id).Select(a => a.Name).ToListAsync();
+                await Notify.SupervisorsAsync(db, groupId, NotificationKind.ReadyForReview, $"moved {Quote(card)} to Review", CardLink(card.Id),
+                    documents.Count == 0 ? null : (documents.Count == 1 ? "Document: " : "Documents: ") + string.Join(", ", documents));
             }
             await db.SaveChangesAsync();
             return Result.Ok();
@@ -583,6 +601,57 @@ namespace Schedule.Core.Services
             }
             await db.SaveChangesAsync();
             return Result.Ok();
+        }
+
+        // ---------- what supervisors need to look at ----------
+
+        /// <summary>
+        /// Everything waiting on a supervisor, oldest first: finished work in Review, and stories that need approving
+        /// before they can go into the sprint.
+        /// </summary>
+        public async Task<List<ReviewItem>> GetReviewQueueAsync(int groupId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            List<TaskCard> cards = await db.TaskCards.AsNoTracking()
+                .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Where(t => t.GroupId == groupId &&
+                            (t.Column == TaskColumn.Review || (t.Column == TaskColumn.Backlog && !t.IsApproved)))
+                .ToListAsync();
+            if (cards.Count == 0)
+            {
+                return [];
+            }
+
+            List<int> ids = cards.Select(c => c.Id).ToList();
+
+            // When each card last went into Review (from its history)
+            var movedIn = (await db.TaskEvents
+                    .Where(e => ids.Contains(e.TaskCardId) && e.Text.EndsWith(" to Review"))
+                    .Select(e => new { e.TaskCardId, e.CreatedOn })
+                    .ToListAsync())
+                .GroupBy(e => e.TaskCardId)
+                .ToDictionary(g => g.Key, g => g.Max(e => e.CreatedOn));
+
+            // How many documents each card has to look at
+            Dictionary<int, int> documents = (await db.TaskAttachments
+                    .Where(a => ids.Contains(a.TaskCardId) && a.ContentType == "text/html")
+                    .Select(a => a.TaskCardId)
+                    .ToListAsync())
+                .GroupBy(id => id)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            // A story can only be approved once it's written
+            cards = cards.Where(c => c.Column == TaskColumn.Review || HasStory(c)).ToList();
+
+            return cards
+                .Select(c => new ReviewItem(
+                    c,
+                    c.Column == TaskColumn.Review ? ReviewKind.Work : ReviewKind.Story,
+                    c.Column == TaskColumn.Review && movedIn.TryGetValue(c.Id, out DateTimeOffset when) ? when : c.LastUpdatedOn ?? c.CreatedOn,
+                    documents.GetValueOrDefault(c.Id)))
+                .OrderBy(r => r.Kind)       // finished work first
+                .ThenBy(r => r.WaitingSince) // then whatever has waited longest
+                .ToList();
         }
 
         // ---------- comments ----------
