@@ -1,0 +1,187 @@
+@* The bell in the header: what other people did that you should know about (put on a card, mentioned, invited to a
+   meeting...). A red count shows how many are new; it checks for new ones every so often and on every page change. *@
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject NotificationService Notifications
+@inject GroupContext Groups
+@inject NavigationManager Navigation
+@inject IClock Clock
+@implements IDisposable
+
+@if (_meId != null)
+{
+    <div class="nb">
+        <button type="button" class="nb-bell @(_open ? "open" : "")" @onclick="ToggleAsync"
+                aria-label="@(_unread > 0 ? $"Notifications, {_unread} new" : "Notifications")" aria-expanded="@_open">
+            <MudIcon Icon="@(_unread > 0 ? Icons.Material.Rounded.NotificationsActive : Icons.Material.Rounded.NotificationsNone)" />
+            @if (_unread > 0)
+            {
+                <span class="nb-count">@(_unread > 9 ? "9+" : _unread.ToString())</span>
+            }
+        </button>
+
+        @if (_open)
+        {
+            <div class="nb-backdrop" @onclick="() => _open = false"></div>
+            <div class="nb-panel" role="dialog" aria-label="Notifications">
+                <div class="nb-head">
+                    <b>Notifications</b>
+                    @if (_list.Any(n => n.ReadOn == null))
+                    {
+                        <button type="button" class="nb-all" @onclick="MarkAllAsync">Mark all as read</button>
+                    }
+                </div>
+
+                @if (_list.Count == 0)
+                {
+                    <div class="nb-empty">
+                        <MudIcon Icon="@Icons.Material.Rounded.NotificationsNone" />
+                        <span>Nothing yet. You'll hear here when someone puts you on a card, mentions you or invites you to a meeting.</span>
+                    </div>
+                }
+                else
+                {
+                    <ul class="nb-list">
+                        @foreach (Notification n in _list)
+                        {
+                            <li>
+                                <button type="button" class="nb-item @(n.ReadOn == null ? "new" : "")" @onclick="() => OpenAsync(n)">
+                                    <span class="nb-icon @KindClass(n.Kind)"><MudIcon Icon="@KindIcon(n.Kind)" Size="Size.Small" /></span>
+                                    <span class="nb-body">
+                                        <span class="nb-text"><b>@(n.CreatedByName ?? "Someone")</b> @n.Text</span>
+                                        @if (n.Detail != null)
+                                        {
+                                            <span class="nb-detail">@n.Detail</span>
+                                        }
+                                        <span class="nb-when">@Ago(n.CreatedOn)</span>
+                                    </span>
+                                    @if (n.ReadOn == null)
+                                    {
+                                        <span class="nb-dot" aria-label="New"></span>
+                                    }
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private int? _meId;
+    private int _unread;
+    private bool _open;
+    private List<Notification> _list = [];
+    private System.Threading.Timer? _timer;
+
+    // How often to check for new ones while a page is open
+    private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(45);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        await RefreshAsync();
+        _timer = new System.Threading.Timer(_ => InvokeAsync(async () =>
+        {
+            try
+            {
+                await RefreshAsync();
+                StateHasChanged();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The page closed while checking
+            }
+        }), null, CheckEvery, CheckEvery);
+    }
+
+    private async Task RefreshAsync()
+    {
+        _meId = (await Groups.GetAsync())?.Me?.Id;
+        _unread = _meId is int me ? await Notifications.UnreadCountAsync(me) : 0;
+        if (_open && _meId is int id)
+        {
+            _list = await Notifications.GetAsync(id);
+        }
+    }
+
+    private async Task ToggleAsync()
+    {
+        _open = !_open;
+        if (_open && _meId is int me)
+        {
+            _list = await Notifications.GetAsync(me);
+        }
+    }
+
+    private async Task OpenAsync(Notification n)
+    {
+        if (_meId is int me && n.ReadOn == null)
+        {
+            await Notifications.MarkReadAsync(me, n.Id);
+        }
+        _open = false;
+        await RefreshAsync();
+        Navigation.NavigateTo(n.Link ?? "");
+    }
+
+    private async Task MarkAllAsync()
+    {
+        if (_meId is int me)
+        {
+            await Notifications.MarkAllReadAsync(me);
+            _list = await Notifications.GetAsync(me);
+            _unread = 0;
+        }
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(async () =>
+        {
+            await RefreshAsync();
+            StateHasChanged();
+        });
+
+    private string Ago(DateTimeOffset when)
+    {
+        TimeSpan ago = Clock.Now - when;
+        return ago.TotalMinutes < 1 ? "Just now"
+            : ago.TotalMinutes < 60 ? $"{(int)ago.TotalMinutes} min ago"
+            : ago.TotalHours < 24 ? $"{(int)ago.TotalHours} h ago"
+            : ago.TotalDays < 7 ? when.ToString("ddd h:mm tt")
+            : when.ToString("MMM d");
+    }
+
+    private static string KindIcon(NotificationKind kind) => kind switch
+    {
+        NotificationKind.Mention => Icons.Material.Rounded.AlternateEmail,
+        NotificationKind.Comment => Icons.Material.Rounded.ChatBubbleOutline,
+        NotificationKind.Assigned => Icons.Material.Rounded.PersonAdd,
+        NotificationKind.NeedsApproval => Icons.Material.Rounded.HourglassTop,
+        NotificationKind.Approved => Icons.Material.Rounded.Verified,
+        NotificationKind.ReadyForReview => Icons.Material.Rounded.RateReview,
+        NotificationKind.SentBack => Icons.Material.Rounded.Undo,
+        NotificationKind.Finished => Icons.Material.Rounded.TaskAlt,
+        NotificationKind.MeetingInvite => Icons.Material.Rounded.Event,
+        _ => Icons.Material.Rounded.MenuBook
+    };
+
+    private static string KindClass(NotificationKind kind) => kind switch
+    {
+        NotificationKind.Mention or NotificationKind.Assigned => "blue",
+        NotificationKind.Approved or NotificationKind.Finished => "green",
+        NotificationKind.SentBack or NotificationKind.NeedsApproval => "orange",
+        NotificationKind.MeetingInvite or NotificationKind.SpiritualThought => "amber",
+        NotificationKind.ReadyForReview => "purple",
+        _ => "grey"
+    };
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        _timer?.Dispose();
+    }
+}

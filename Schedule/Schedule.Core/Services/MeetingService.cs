@@ -65,6 +65,12 @@ namespace Schedule.Core.Services
             return await query.OrderBy(m => m.Date).ThenBy(m => m.StartTime).ToListAsync();
         }
 
+        private static string Invite(Meeting m) =>
+            $"invited you to “{m.Title}” on {m.Date:ddd, MMM d} at {(m.StartTime.Minute == 0 ? m.StartTime.ToString("h tt") : m.StartTime.ToString("h:mm tt"))}";
+
+        /// <summary>Where a meeting notification takes you: My Schedule, on that day.</summary>
+        private static string MeetingLink(Meeting m) => $"my-schedule?date={m.Date:yyyy-MM-dd}";
+
         public async Task<Result> CreateAsync(int groupId, MeetingInput input)
         {
             Result check = Validate(input);
@@ -83,6 +89,7 @@ namespace Schedule.Core.Services
             var meeting = new Meeting { GroupId = groupId };
             Apply(meeting, input);
             meeting.Attendees = invited.Select(id => new MeetingAttendee { EmployeeId = id }).ToList();
+            await Notify.PeopleAsync(db, groupId, invited, NotificationKind.MeetingInvite, Invite(meeting), MeetingLink(meeting));
 
             db.Meetings.Add(meeting);
             await db.SaveChangesAsync();
@@ -124,10 +131,12 @@ namespace Schedule.Core.Services
 
             // Remove people who are no longer invited, add people who are newly invited
             meeting.Attendees.RemoveAll(a => !wanted.Contains(a.EmployeeId));
+            List<int> newlyInvited = wanted.Where(id => meeting.Attendees.All(a => a.EmployeeId != id)).ToList();
             foreach (int id in wanted.Where(id => meeting.Attendees.All(a => a.EmployeeId != id)))
             {
                 meeting.Attendees.Add(new MeetingAttendee { EmployeeId = id });
             }
+            await Notify.PeopleAsync(db, groupId, newlyInvited, NotificationKind.MeetingInvite, Invite(meeting), MeetingLink(meeting));
 
             await db.SaveChangesAsync();
             return Result.Ok();

@@ -137,6 +137,7 @@ namespace Schedule.Core.Services
                 await db.SpiritualThoughts.Where(t => t.GroupId == groupId).ExecuteDeleteAsync();
                 await db.Announcements.Where(a => a.GroupId == groupId).ExecuteDeleteAsync();
                 await db.Holidays.Where(h => h.GroupId == groupId).ExecuteDeleteAsync();
+                await db.Notifications.Where(n => n.GroupId == groupId).ExecuteDeleteAsync();
                 await db.Employees.Where(e => e.GroupId == groupId).ExecuteDeleteAsync();
                 await db.Groups.Where(g => g.Id == groupId).ExecuteDeleteAsync();
 

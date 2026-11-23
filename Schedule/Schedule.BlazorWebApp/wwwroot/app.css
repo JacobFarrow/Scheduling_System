@@ -1078,3 +1078,12 @@ h1:focus {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* @mentions in comments and notes */
+.mention {
+    padding: 0 3px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--app-primary) 12%, transparent);
+    color: var(--app-primary);
+    font-weight: 700;
+}
