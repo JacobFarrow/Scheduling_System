@@ -1,0 +1,75 @@
+@* Under a comment box: while you're typing "@" and a name, shows matching people to pick from.
+   Picking one finishes the name for you ("@Ru" → "@Ruben "). *@
+@using System.Text.RegularExpressions
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+
+@if (Matches.Count > 0)
+{
+    <div class="mp" role="listbox" aria-label="Mention someone">
+        <span class="mp-hint">Mention</span>
+        @foreach (Employee p in Matches)
+        {
+            <button type="button" class="mp-person" role="option" @onclick="() => PickAsync(p)">
+                <span class="mp-avatar" style="background:@PersonStyle.ColorFor(p)">@PersonStyle.Avatar(p)</span>
+                @p.Name
+            </button>
+        }
+    </div>
+}
+
+<style>
+    .mp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .mp-hint { font-size: .72rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; color: var(--app-faint); }
+    .mp-person {
+        display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 2px; border: 1px solid var(--app-line);
+        border-radius: 999px; background: var(--app-surface); color: var(--app-text); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer;
+    }
+    .mp-person:hover { border-color: var(--app-primary); color: var(--app-primary); }
+    .mp-avatar {
+        display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; overflow: hidden;
+        border-radius: 50%; color: #fff; font-size: .55rem; font-weight: 800;
+    }
+    .mp-avatar img { width: 100%; height: 100%; object-fit: cover; }
+</style>
+
+@code {
+    /// <summary>What's in the box so far.</summary>
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public EventCallback<string> TextChanged { get; set; }
+
+    /// <summary>Who can be mentioned.</summary>
+    [Parameter] public IReadOnlyList<Employee> People { get; set; } = [];
+
+    // "@" plus the start of a name, right at the end of the text
+    private static readonly Regex Typing = new(@"(?:^|\s)@([\p{L}][\p{L}.\-']*)?$");
+
+    private Match TypingMatch => Typing.Match(Text ?? "");
+
+    private List<Employee> Matches
+    {
+        get
+        {
+            Match m = TypingMatch;
+            if (!m.Success)
+            {
+                return [];
+            }
+            string typed = m.Groups[1].Value.Replace('.', ' ').ToLowerInvariant();
+            return People
+                .Where(p => typed.Length == 0 || p.Name.ToLowerInvariant().StartsWith(typed) ||
+                            p.Name.ToLowerInvariant().Split(' ').Any(part => part.StartsWith(typed)))
+                .Take(6)
+                .ToList();
+        }
+    }
+
+    private async Task PickAsync(Employee p)
+    {
+        Match m = TypingMatch;
+        string handle = Notify.HandleFor(p.Name, People.Select(x => x.Name));
+        // Replace "@Ru" (the part being typed) with "@Ruben "
+        int at = m.Index + (m.Value.StartsWith("@") ? 0 : 1);
+        await TextChanged.InvokeAsync(Text[..at] + handle + " ");
+    }
+}

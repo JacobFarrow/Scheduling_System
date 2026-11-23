@@ -180,6 +180,11 @@ namespace Schedule.Core.Services
 
             db.TaskCards.Add(card);
             await db.SaveChangesAsync();
+
+            await Notify.PeopleAsync(db, groupId, people, NotificationKind.Assigned, $"put you on {Quote(card)}", CardLink(card.Id));
+            await Notify.SupervisorsAsync(db, groupId, NotificationKind.NeedsApproval,
+                $"wrote {Quote(card)}, which needs its story approved", CardLink(card.Id));
+            await db.SaveChangesAsync();
             return (Result.Ok(), card.Id);
         }
 
@@ -243,6 +248,7 @@ namespace Schedule.Core.Services
             {
                 Log(db, card, "Changed " + JoinAnd(changes));
             }
+            await Notify.PeopleAsync(db, groupId, wanted.Except(before), NotificationKind.Assigned, $"put you on {Quote(card)}", CardLink(card.Id));
 
             await db.SaveChangesAsync();
             return Result.Ok();
@@ -279,6 +285,10 @@ namespace Schedule.Core.Services
             if (from != to)
             {
                 Log(db, card, $"Moved it from {ColumnName(from)} to {ColumnName(to)}");
+            }
+            if (to == TaskColumn.Review && from != TaskColumn.Review)
+            {
+                await Notify.SupervisorsAsync(db, groupId, NotificationKind.ReadyForReview, $"moved {Quote(card)} to Review", CardLink(card.Id));
             }
             await db.SaveChangesAsync();
             return Result.Ok();
@@ -349,6 +359,12 @@ namespace Schedule.Core.Services
             card.ApprovedByName = actor.Name;
             card.ApprovedOn = actor.Now;
             Log(db, card, "Approved the story");
+            List<int> told = await PeopleOnAsync(db, card.Id);
+            if (await Notify.EmployeeForUserAsync(db, groupId, card.CreatedById) is int writer)
+            {
+                told.Add(writer);
+            }
+            await Notify.PeopleAsync(db, groupId, told, NotificationKind.Approved, $"approved the story on {Quote(card)}", CardLink(card.Id));
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -381,6 +397,8 @@ namespace Schedule.Core.Services
             card.SentBackByName = null;
             card.SentBackOn = null;
             Log(db, card, "Approved it as finished");
+            await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.Finished,
+                $"approved {Quote(card)} as finished", CardLink(card.Id));
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -418,6 +436,8 @@ namespace Schedule.Core.Services
             card.SentBackByName = actor.Name;
             card.SentBackOn = actor.Now;
             Log(db, card, "Sent it back to Work in progress");
+            await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.SentBack,
+                $"sent {Quote(card)} back to Work in progress", CardLink(card.Id, "comments"), note);
             // The note also goes in the comments, so the conversation about the card stays in one place
             db.TaskComments.Add(new TaskComment { TaskCard = card, Text = note, IsSendBack = true });
             await db.SaveChangesAsync();
@@ -597,10 +617,22 @@ namespace Schedule.Core.Services
             }
 
             await using IApplicationDbContext db = _dbFactory.Create();
-            if (!await db.TaskCards.AnyAsync(t => t.Id == cardId && t.GroupId == groupId))
+            TaskCard card = await db.TaskCards.AsNoTracking().FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
             {
                 return NotFound;
             }
+
+            // @mentioned people hear about it as a mention; everyone else on the card (and whoever wrote it) as a comment
+            string said = text.Length > 0 ? text : string.Join(", ", files.Select(f => f.Name));
+            List<int> mentioned = await Notify.MentionedAsync(db, groupId, text);
+            await Notify.PeopleAsync(db, groupId, mentioned, NotificationKind.Mention, $"mentioned you on {Quote(card)}", CardLink(cardId, "comments"), said);
+            List<int> following = await PeopleOnAsync(db, cardId);
+            if (await Notify.EmployeeForUserAsync(db, groupId, card.CreatedById) is int writer)
+            {
+                following.Add(writer);
+            }
+            await Notify.PeopleAsync(db, groupId, following.Except(mentioned), NotificationKind.Comment, $"commented on {Quote(card)}", CardLink(cardId, "comments"), said);
 
             var comment = new TaskComment { TaskCardId = cardId, Text = text };
             foreach (NewFile file in files)
@@ -830,6 +862,14 @@ namespace Schedule.Core.Services
                 .FirstOrDefaultAsync();
             return file == null ? null : (file.Data, file.ContentType, file.Name);
         }
+
+        /// <summary>Where a notification about a card takes you: the board, with the card open.</summary>
+        public static string CardLink(int cardId, string tab = null) => tab == null ? $"tasks?card={cardId}" : $"tasks?card={cardId}&tab={tab}";
+
+        private static string Quote(TaskCard card) => $"“{card.Title}”";
+
+        private static async Task<List<int>> PeopleOnAsync(IApplicationDbContext db, int cardId) =>
+            await db.TaskCardPeople.Where(p => p.TaskCardId == cardId).Select(p => p.EmployeeId).ToListAsync();
 
         private static string Clip(string s, int max) => s.Length <= max ? s : s[..max];
 

@@ -1,0 +1,42 @@
+@* Shows text with any @mentions picked out in colour ("Thanks @Ruben!"). *@
+@using System.Text.RegularExpressions
+
+@foreach (var (part, isMention) in Parts)
+{
+    if (isMention)
+    {
+        <span class="mention">@part</span>
+    }
+    else
+    {
+        @part
+    }
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+
+    private static readonly Regex Mention = new(@"(?<![\w@])@[\p{L}][\p{L}'\-]*(?:[._][\p{L}][\p{L}'\-]*)*");
+
+    private IEnumerable<(string Part, bool IsMention)> Parts
+    {
+        get
+        {
+            string text = Text ?? "";
+            int last = 0;
+            foreach (Match m in Mention.Matches(text))
+            {
+                if (m.Index > last)
+                {
+                    yield return (text[last..m.Index], false);
+                }
+                yield return (m.Value, true);
+                last = m.Index + m.Length;
+            }
+            if (last < text.Length)
+            {
+                yield return (text[last..], false);
+            }
+        }
+    }
+}

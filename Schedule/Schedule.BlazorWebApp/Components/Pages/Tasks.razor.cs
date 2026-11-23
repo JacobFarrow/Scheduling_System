@@ -58,6 +58,33 @@ public partial class Tasks : ComponentBase, IDisposable
 
     private DateOnly _today;
 
+    /// <summary>A card to open straight away (from a notification: tasks?card=12).</summary>
+    [SupplyParameterFromQuery(Name = "card")] public int? CardId { get; set; }
+
+    /// <summary>Which part of the card to show first (tasks?card=12&amp;tab=comments).</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
+    private int? _openCard;
+
+    protected override void OnParametersSet() => _openCard = CardId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_openCard is int id && !_loading && _groupId != 0)
+        {
+            _openCard = null;
+            TaskCard? card = _cards.FirstOrDefault(c => c.Id == id) ?? await TaskService.GetAsync(_groupId, id);
+            if (card != null)
+            {
+                await OpenAsync(card, Tab);
+            }
+            else
+            {
+                Snackbar.Add("That card could not be found. It may have been deleted.", Severity.Info);
+            }
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         ClaimsPrincipal user = (await AuthState).User;
@@ -214,7 +241,7 @@ public partial class Tasks : ComponentBase, IDisposable
 
     private Task NewCardAsync() => OpenAsync(null);
 
-    private async Task OpenAsync(TaskCard? card)
+    private async Task OpenAsync(TaskCard? card, string? startTab = null)
     {
         if (_groupId == 0)
         {
@@ -229,7 +256,8 @@ public partial class Tasks : ComponentBase, IDisposable
             { d => d.MyEmployeeId, _me?.Id },
             { d => d.MyUserId, _myUserId },
             { d => d.MyName, _myName },
-            { d => d.GroupId, _groupId }
+            { d => d.GroupId, _groupId },
+            { d => d.StartTab, startTab }
         };
         IDialogReference dialog = await DialogService.ShowAsync<TaskCardDialog>(null, parameters,
             new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Large });

@@ -32,6 +32,7 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<Announcement> Announcements { get; set; }
         public DbSet<SpiritualThought> SpiritualThoughts { get; set; }
         public DbSet<ThoughtResponse> ThoughtResponses { get; set; }
+        public DbSet<Notification> Notifications { get; set; }
         public DbSet<Holiday> Holidays { get; set; }
         public DbSet<DayReport> DayReports { get; set; }
         public DbSet<DayReportCard> DayReportCards { get; set; }
@@ -63,6 +64,15 @@ namespace Schedule.Infrastructure.Persistence
         /// </summary>
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = new CancellationToken())
         {
+            // Nobody is notified about what they did themselves
+            foreach (var entry in ChangeTracker.Entries<Notification>().Where(e => e.State == EntityState.Added).ToList())
+            {
+                if (!string.IsNullOrEmpty(_currentUserService.UserId) && entry.Entity.RecipientUserId == _currentUserService.UserId)
+                {
+                    entry.State = EntityState.Detached;
+                }
+            }
+
             foreach (var entry in ChangeTracker.Entries<AuditableTimestampEntity>())
             {
                 switch (entry.State)

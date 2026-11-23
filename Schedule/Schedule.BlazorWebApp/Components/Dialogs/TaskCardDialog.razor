@@ -256,7 +256,7 @@
                                     </div>
                                     @if (!string.IsNullOrEmpty(c.Text))
                                     {
-                                        <div class="tcd-comment-text">@c.Text</div>
+                                        <div class="tcd-comment-text"><MentionText Text="@c.Text" /></div>
                                     }
                                     @if (c.Attachments.Count > 0)
                                     {
@@ -286,8 +286,9 @@
                             }
                         </div>
                     }
+                    <MentionPicker @bind-Text="_newComment" People="People" />
                     <div class="tcd-add">
-                        <MudTextField @bind-Value="_newComment" Placeholder="Write a comment" Variant="Variant.Outlined" Margin="Margin.Dense"
+                        <MudTextField @bind-Value="_newComment" Placeholder="Write a comment. Type @@ to mention someone" Variant="Variant.Outlined" Margin="Margin.Dense"
                                       Immediate="true" Lines="2" AutoGrow="true" MaxLines="6" MaxLength="TaskService.MaxComment" />
                         <label class="tcd-attach @(_uploading ? "busy" : "")" title="Add pictures or files (or paste a screenshot)">
                             <MudIcon Icon="@Icons.Material.Rounded.AttachFile" Size="Size.Small" />
@@ -541,6 +542,9 @@
     [Parameter] public string MyName { get; set; } = "";
     [Parameter] public int GroupId { get; set; }
 
+    /// <summary>Which tab to open on ("check", "comments", "files" or "history"), e.g. from a notification.</summary>
+    [Parameter] public string? StartTab { get; set; }
+
     // ---------- checklist, comments and history (saved straight away) ----------
 
     /// <summary>The card with its checklist, comments and history (loaded when the pop-up opens).</summary>
@@ -556,6 +560,10 @@
         if (Card != null)
         {
             _detail = await Tasks.GetAsync(GroupId, Card.Id);
+            if (StartTab is "check" or "comments" or "files" or "history")
+            {
+                _tab = StartTab;
+            }
             // Open on the comments when it's been sent back, so the note is the first thing they see
             if (Card.SentBackNote != null && Card.Column == TaskColumn.InProgress)
             {

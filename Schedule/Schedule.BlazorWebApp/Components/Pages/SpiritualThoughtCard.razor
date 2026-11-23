@@ -118,7 +118,7 @@
                         }
                         else
                         {
-                            <div class="st-note-text">@r.Text</div>
+                            <div class="st-note-text"><MentionText Text="@r.Text" /></div>
                         }
                     </div>
                 </div>
@@ -131,8 +131,9 @@
 
             @if (Me != null)
             {
+                <MentionPicker @bind-Text="_newNote" People="_team" />
                 <div class="st-add">
-                    <MudTextField @bind-Value="_newNote" Placeholder="What did you do about it this week?" Variant="Variant.Outlined"
+                    <MudTextField @bind-Value="_newNote" Placeholder="What did you do about it this week? Type @@ to mention someone" Variant="Variant.Outlined"
                                   Margin="Margin.Dense" Immediate="true" Lines="1" AutoGrow="true" MaxLines="5"
                                   MaxLength="SpiritualThoughtService.MaxResponse" />
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="AddNoteAsync"
@@ -170,7 +171,7 @@
                         }
                         @foreach (ThoughtResponse r in t.Responses)
                         {
-                            <div class="st-week-note"><b>@PersonStyle.FirstName(r.Employee.Name):</b> @r.Text</div>
+                            <div class="st-week-note"><b>@PersonStyle.FirstName(r.Employee.Name):</b> <MentionText Text="@r.Text" /></div>
                         }
                     </details>
                 }

@@ -95,6 +95,8 @@ namespace Schedule.Core.Services
             {
                 stored = new SpiritualThought { GroupId = groupId, WeekStart = weekStart };
                 db.SpiritualThoughts.Add(stored);
+                await Notify.EveryoneAsync(db, groupId, NotificationKind.SpiritualThought, "posted this week's spiritual thought", "",
+                    string.IsNullOrWhiteSpace(invitation) ? thoughtText : invitation);
             }
             else if (!isSupervisor && stored.CreatedById != userId)
             {
@@ -151,6 +153,8 @@ namespace Schedule.Core.Services
             }
 
             db.ThoughtResponses.Add(new ThoughtResponse { SpiritualThoughtId = thoughtId, EmployeeId = employeeId, Text = text });
+            await Notify.PeopleAsync(db, groupId, await Notify.MentionedAsync(db, groupId, text), NotificationKind.Mention,
+                "mentioned you on the spiritual thought", "", text);
             await db.SaveChangesAsync();
             return Result.Ok();
         }

@@ -65,12 +65,31 @@ public partial class MySchedule : ComponentBase
     /// <summary>The days across the calendar and list: the work week, or just the one day.</summary>
     private int DayCount => _span == CalendarSpan.Day ? 1 : WorkWeek.Days;
 
+    /// <summary>A day to open on (from a meeting notification: my-schedule?date=2026-11-25).</summary>
+    [SupplyParameterFromQuery(Name = "date")] public string? Date { get; set; }
+
+    private DateOnly? LinkedDate => DateOnly.TryParseExact(Date, "yyyy-MM-dd", out DateOnly d) ? d : null;
+
+    private string? _shownDate;
+
+    // Already on this page and a notification links to another day: go there
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_employee != null && Date != _shownDate && LinkedDate is DateOnly day)
+        {
+            _anchor = SpanDates.Anchor(_span, day);
+            await LoadAsync();
+        }
+        _shownDate = Date;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         DateTimeOffset now = Clock.Now;
         _today = DateOnly.FromDateTime(now.DateTime);
         _nowMinutes = now.Hour * 60 + now.Minute;
-        _anchor = SpanDates.Anchor(_span, _today);
+        _anchor = SpanDates.Anchor(_span, LinkedDate ?? _today);
+        _shownDate = Date;
 
         // How they like this page to open (set on their profile; null = automatic)
         _preferredView = (await Profiles.GetAsync())?.MyScheduleView;
