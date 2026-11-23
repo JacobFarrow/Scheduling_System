@@ -23,6 +23,9 @@ namespace Schedule.Core.Services
         IReadOnlyCollection<int> PeopleIds,
         int? Weight = null);
 
+    /// <summary>A picture or file being added: its name (which says what kind of file it is) and what's in it.</summary>
+    public record NewFile(string Name, byte[] Data);
+
     /// <summary>Who is doing something on the board, and when (supervisors can approve; anyone can do the rest).</summary>
     public record TaskActor(string UserId, string Name, bool IsSupervisor, DateTimeOffset Now);
 
@@ -42,9 +45,10 @@ namespace Schedule.Core.Services
         public const int MaxAttachmentName = 200;
         public const int MaxUrl = 2000;
 
-        /// <summary>Pictures are shrunk in the browser first, so this is plenty for a clear screenshot.</summary>
-        public const int MaxImageBytes = 1_500_000;
-        public const int MaxImagesPerCard = 10;
+        /// <summary>The biggest file that can be added (pictures are shrunk in the browser first, so they're much smaller).</summary>
+        public const int MaxFileBytes = 5_000_000;
+        public const int MaxFilesPerCard = 20;
+        public const int MaxFilesPerComment = 5;
         public const int MaxLinksPerCard = 20;
         public const int MaxWeight = 5;
 
@@ -119,6 +123,11 @@ namespace Schedule.Core.Services
                 card.Comments = card.Comments.OrderBy(c => c.Id).ToList();
                 card.History = card.History.OrderBy(e => e.Id).ToList();
                 card.Attachments = await AttachmentList(db, db.TaskAttachments.Where(a => a.TaskCardId == cardId)).ToListAsync();
+                // Files added with a comment show on that comment
+                foreach (TaskComment comment in card.Comments)
+                {
+                    comment.Attachments = card.Attachments.Where(a => a.TaskCommentId == comment.Id).ToList();
+                }
             }
             return card;
         }
@@ -462,9 +471,9 @@ namespace Schedule.Core.Services
             db.TaskChecklistItems.RemoveRange(await db.TaskChecklistItems.Where(i => i.TaskCardId == card.Id).ToListAsync());
             db.TaskComments.RemoveRange(await db.TaskComments.Where(c => c.TaskCardId == card.Id).ToListAsync());
             db.TaskEvents.RemoveRange(await db.TaskEvents.Where(e => e.TaskCardId == card.Id).ToListAsync());
-            // Pictures by id only, so their data isn't loaded just to delete it
-            List<int> files = await db.TaskAttachments.Where(a => a.TaskCardId == card.Id).Select(a => a.Id).ToListAsync();
-            db.TaskAttachments.RemoveRange(files.Select(id => new TaskAttachment { Id = id }));
+            // Files without their data (so it isn't loaded just to delete it), but with what they belong to, so they're
+            // deleted before the comments they were added with
+            db.TaskAttachments.RemoveRange(await FileStubsAsync(db, db.TaskAttachments.Where(a => a.TaskCardId == card.Id)));
             db.TaskCards.Remove(card);
             await db.SaveChangesAsync();
             return Result.Ok();
@@ -558,17 +567,33 @@ namespace Schedule.Core.Services
 
         // ---------- comments ----------
 
-        /// <summary>Adds a comment (anyone in the group, on any card, finished ones too).</summary>
-        public async Task<Result> AddCommentAsync(int groupId, int cardId, string text)
+        /// <summary>
+        /// Adds a comment (anyone in the group, on any card, finished ones too), with up to
+        /// <see cref="MaxFilesPerComment"/> pictures or files. A comment can be just files, with no text.
+        /// </summary>
+        public async Task<Result> AddCommentAsync(int groupId, int cardId, string text, IReadOnlyList<NewFile> files = null)
         {
             text = text?.Trim() ?? "";
-            if (text.Length == 0)
+            files ??= [];
+            if (text.Length == 0 && files.Count == 0)
             {
                 return Result.Fail("Write a comment first.");
             }
             if (text.Length > MaxComment)
             {
                 return Result.Fail($"Keep comments under {MaxComment} characters.");
+            }
+            if (files.Count > MaxFilesPerComment)
+            {
+                return Result.Fail($"A comment can have up to {MaxFilesPerComment} files.");
+            }
+            foreach (NewFile file in files)
+            {
+                Result check = CheckFile(file);
+                if (!check.Success)
+                {
+                    return check;
+                }
             }
 
             await using IApplicationDbContext db = _dbFactory.Create();
@@ -577,12 +602,19 @@ namespace Schedule.Core.Services
                 return NotFound;
             }
 
-            db.TaskComments.Add(new TaskComment { TaskCardId = cardId, Text = text });
+            var comment = new TaskComment { TaskCardId = cardId, Text = text };
+            foreach (NewFile file in files)
+            {
+                comment.Attachments.Add(ToAttachment(cardId, file));
+            }
+            db.TaskComments.Add(comment);
             await db.SaveChangesAsync();
             return Result.Ok();
         }
 
-        /// <summary>Deletes a comment. Supervisors can delete any comment; everyone else only their own.</summary>
+        /// <summary>
+        /// Deletes a comment (and any files on it). Supervisors can delete any comment; everyone else only their own.
+        /// </summary>
         public async Task<Result> DeleteCommentAsync(int groupId, int commentId, TaskActor actor)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
@@ -597,19 +629,51 @@ namespace Schedule.Core.Services
                 return Result.Fail("You can only delete your own comments.");
             }
 
+            db.TaskAttachments.RemoveRange(await FileStubsAsync(db, db.TaskAttachments.Where(a => a.TaskCommentId == commentId)));
             db.TaskComments.Remove(comment);
             await db.SaveChangesAsync();
             return Result.Ok();
         }
 
-        // ---------- pictures and links ----------
+        // ---------- pictures, files and links ----------
 
-        /// <summary>A card's pictures and links, oldest first, without the picture data (that's fetched by its own address).</summary>
+        /// <summary>The kinds of file that can be added, by the end of their name.</summary>
+        private static readonly Dictionary<string, string> FileTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [".jpg"] = "image/jpeg",
+            [".jpeg"] = "image/jpeg",
+            [".png"] = "image/png",
+            [".gif"] = "image/gif",
+            [".webp"] = "image/webp",
+            [".pdf"] = "application/pdf",
+            [".txt"] = "text/plain",
+            [".log"] = "text/plain",
+            [".md"] = "text/markdown",
+            [".csv"] = "text/csv",
+            [".json"] = "application/json",
+            [".zip"] = "application/zip",
+            [".doc"] = "application/msword",
+            [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            [".xls"] = "application/vnd.ms-excel",
+            [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            [".ppt"] = "application/vnd.ms-powerpoint",
+            [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        };
+
+        /// <summary>The kinds of file that can be added, for the file picker (".jpg,.png,...").</summary>
+        public static string AcceptedFiles => string.Join(",", FileTypes.Keys);
+
+        /// <summary>The file's type from the end of its name ("report.pdf" → "application/pdf"), or null if it can't be added.</summary>
+        public static string FileType(string name) =>
+            FileTypes.TryGetValue(System.IO.Path.GetExtension(name ?? ""), out string type) ? type : null;
+
+        /// <summary>A card's pictures, files and links, oldest first, without the file data (that's fetched by its own address).</summary>
         private static IQueryable<TaskAttachment> AttachmentList(IApplicationDbContext db, IQueryable<TaskAttachment> source) =>
             source.OrderBy(a => a.Id).Select(a => new TaskAttachment
             {
                 Id = a.Id,
                 TaskCardId = a.TaskCardId,
+                TaskCommentId = a.TaskCommentId,
                 Name = a.Name,
                 Url = a.Url,
                 ContentType = a.ContentType,
@@ -618,22 +682,45 @@ namespace Schedule.Core.Services
                 CreatedOn = a.CreatedOn
             });
 
-        /// <summary>Adds a picture (already shrunk in the browser) to a card.</summary>
-        public async Task<Result> AddImageAsync(int groupId, int cardId, string name, byte[] data, string contentType)
+        /// <summary>Just enough of each file to delete it (not its data).</summary>
+        private static async Task<List<TaskAttachment>> FileStubsAsync(IApplicationDbContext db, IQueryable<TaskAttachment> files) =>
+            (await files.Select(a => new { a.Id, a.TaskCardId, a.TaskCommentId }).ToListAsync())
+                .Select(a => new TaskAttachment { Id = a.Id, TaskCardId = a.TaskCardId, TaskCommentId = a.TaskCommentId })
+                .ToList();
+
+        private static Result CheckFile(NewFile file)
         {
-            if (data == null || data.Length == 0)
+            if (file?.Data == null || file.Data.Length == 0)
             {
-                return Result.Fail("That picture is empty.");
+                return Result.Fail("That file is empty.");
             }
-            if (data.Length > MaxImageBytes)
+            if (file.Data.Length > MaxFileBytes)
             {
-                return Result.Fail("That picture is too big. Try a smaller one.");
+                return Result.Fail($"“{file.Name}” is too big. Files can be up to {MaxFileBytes / 1_000_000} MB.");
             }
-            if (contentType is not ("image/jpeg" or "image/png"))
+            if (FileType(file.Name) == null)
             {
-                return Result.Fail("Add a picture (JPEG or PNG).");
+                return Result.Fail($"“{file.Name}” can't be added. Pictures, PDFs, Office files, text and zip files can.");
             }
-            name = Clip(string.IsNullOrWhiteSpace(name) ? "Picture" : name.Trim(), MaxAttachmentName);
+            return Result.Ok();
+        }
+
+        private static TaskAttachment ToAttachment(int cardId, NewFile file) => new()
+        {
+            TaskCardId = cardId,
+            Name = Clip(file.Name.Trim(), MaxAttachmentName),
+            Data = file.Data,
+            ContentType = FileType(file.Name)
+        };
+
+        /// <summary>Adds a picture (already shrunk in the browser) or a file to a card.</summary>
+        public async Task<Result> AddFileAsync(int groupId, int cardId, NewFile file)
+        {
+            Result check = CheckFile(file);
+            if (!check.Success)
+            {
+                return check;
+            }
 
             await using IApplicationDbContext db = _dbFactory.Create();
             TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
@@ -645,13 +732,14 @@ namespace Schedule.Core.Services
             {
                 return Finished;
             }
-            if (await db.TaskAttachments.CountAsync(a => a.TaskCardId == cardId && a.Url == null) >= MaxImagesPerCard)
+            if (await db.TaskAttachments.CountAsync(a => a.TaskCardId == cardId && a.TaskCommentId == null && a.Url == null) >= MaxFilesPerCard)
             {
-                return Result.Fail($"A card can have up to {MaxImagesPerCard} pictures.");
+                return Result.Fail($"A card can have up to {MaxFilesPerCard} pictures and files.");
             }
 
-            db.TaskAttachments.Add(new TaskAttachment { TaskCardId = cardId, Name = name, Data = data, ContentType = contentType });
-            Log(db, card, $"Added the picture “{name}”");
+            TaskAttachment added = ToAttachment(cardId, file);
+            db.TaskAttachments.Add(added);
+            Log(db, card, $"Added “{added.Name}”");
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -716,31 +804,31 @@ namespace Schedule.Core.Services
             }
             if (!actor.IsSupervisor && found.CreatedById != actor.UserId)
             {
-                return Result.Fail("You can only remove pictures and links you added.");
+                return Result.Fail("You can only remove things you added.");
             }
 
             await db.TaskAttachments.Where(a => a.Id == found.Id).ExecuteDeleteAsync();
             db.TaskEvents.Add(new TaskEvent
             {
                 TaskCardId = found.TaskCardId,
-                Text = found.Url == null ? $"Removed the picture “{found.Name}”" : $"Removed the link “{found.Name}”"
+                Text = found.Url == null ? $"Removed “{found.Name}”" : $"Removed the link “{found.Name}”"
             });
             await db.SaveChangesAsync();
             return Result.Ok();
         }
 
         /// <summary>
-        /// A picture's data, for its address. Only for someone in the card's group (checked by the caller passing the
-        /// groups they're in).
+        /// A picture or file, for its address: what's in it, its type and its name. Only for someone in the card's group
+        /// (the caller passes the groups they're in).
         /// </summary>
-        public async Task<(byte[] Data, string ContentType)?> GetImageAsync(int attachmentId, IReadOnlyCollection<int> viewerGroupIds)
+        public async Task<(byte[] Data, string ContentType, string Name)?> GetFileAsync(int attachmentId, IReadOnlyCollection<int> viewerGroupIds)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
-            var image = await db.TaskAttachments.AsNoTracking()
+            var file = await db.TaskAttachments.AsNoTracking()
                 .Where(a => a.Id == attachmentId && a.Data != null && viewerGroupIds.Contains(a.TaskCard.GroupId))
-                .Select(a => new { a.Data, a.ContentType })
+                .Select(a => new { a.Data, a.ContentType, a.Name })
                 .FirstOrDefaultAsync();
-            return image == null ? null : (image.Data, image.ContentType);
+            return file == null ? null : (file.Data, file.ContentType, file.Name);
         }
 
         private static string Clip(string s, int max) => s.Length <= max ? s : s[..max];

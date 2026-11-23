@@ -619,6 +619,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<int>("TaskCardId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("TaskCommentId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Url")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
@@ -626,6 +629,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.HasKey("Id");
 
                     b.HasIndex("TaskCardId");
+
+                    b.HasIndex("TaskCommentId");
 
                     b.ToTable("TaskAttachments");
                 });
@@ -1160,7 +1165,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Schedule.Core.Entities.TaskComment", "TaskComment")
+                        .WithMany("Attachments")
+                        .HasForeignKey("TaskCommentId");
+
                     b.Navigation("TaskCard");
+
+                    b.Navigation("TaskComment");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
@@ -1266,6 +1277,11 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("History");
 
                     b.Navigation("People");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskComment", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 #pragma warning restore 612, 618
         }

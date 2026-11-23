@@ -649,6 +649,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<int>("TaskCardId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TaskCommentId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Url")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -656,6 +659,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasKey("Id");
 
                     b.HasIndex("TaskCardId");
+
+                    b.HasIndex("TaskCommentId");
 
                     b.ToTable("TaskAttachments");
                 });
@@ -1199,7 +1204,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Schedule.Core.Entities.TaskComment", "TaskComment")
+                        .WithMany("Attachments")
+                        .HasForeignKey("TaskCommentId");
+
                     b.Navigation("TaskCard");
+
+                    b.Navigation("TaskComment");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
@@ -1305,6 +1316,11 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("History");
 
                     b.Navigation("People");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskComment", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 #pragma warning restore 612, 618
         }

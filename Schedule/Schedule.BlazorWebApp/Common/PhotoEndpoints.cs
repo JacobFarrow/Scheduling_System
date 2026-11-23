@@ -57,16 +57,20 @@ public static class PhotoEndpoints
                 groups = await db.Employees.Where(e => e.UserId == viewerId && e.IsActive).Select(e => e.GroupId).ToListAsync();
             }
 
-            var image = await tasks.GetImageAsync(attachmentId, groups);
-            if (image == null)
+            var file = await tasks.GetFileAsync(attachmentId, groups);
+            if (file == null)
             {
                 return Results.NotFound();
             }
 
-            // A picture never changes once added (it's removed and added again instead), so browsers can keep it
+            // A file never changes once added (it's removed and added again instead), so browsers can keep it
             http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
             http.Response.Headers.XContentTypeOptions = "nosniff";
-            return Results.File(image.Value.Data, image.Value.ContentType);
+            var (data, type, name) = file.Value;
+            // Pictures show in the browser; anything else downloads (so nothing uploaded runs as a page on this site)
+            return type.StartsWith("image/")
+                ? Results.File(data, type)
+                : Results.File(data, type, fileDownloadName: name);
         }).RequireAuthorization();
     }
 }

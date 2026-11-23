@@ -86,13 +86,19 @@
 .wib-panel {
     width: 300px;
     max-height: min(420px, 70vh);
-    display: flex;
+    display: none;
     flex-direction: column;
     overflow: hidden;
     border: 1px solid var(--app-line);
     border-radius: 18px;
     background: var(--app-surface);
     box-shadow: 0 16px 40px rgba(11, 37, 71, 0.24);
+}
+
+/* Shown while hovering over the bubble (or the list itself), or when clicked open */
+.wib:hover .wib-panel,
+.wib.pinned .wib-panel {
+    display: flex;
 }
 
 .wib-head {
