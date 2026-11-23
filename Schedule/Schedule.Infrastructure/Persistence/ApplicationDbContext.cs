@@ -30,6 +30,8 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<MeetingAttendee> MeetingAttendees { get; set; }
         public DbSet<MeetingLocation> MeetingLocations { get; set; }
         public DbSet<Announcement> Announcements { get; set; }
+        public DbSet<SpiritualThought> SpiritualThoughts { get; set; }
+        public DbSet<ThoughtResponse> ThoughtResponses { get; set; }
         public DbSet<Holiday> Holidays { get; set; }
         public DbSet<DayReport> DayReports { get; set; }
         public DbSet<DayReportCard> DayReportCards { get; set; }

@@ -19,6 +19,8 @@ namespace Schedule.Core.Entities.Common
         DbSet<MeetingAttendee> MeetingAttendees { get; }
         DbSet<MeetingLocation> MeetingLocations { get; }
         DbSet<Announcement> Announcements { get; }
+        DbSet<SpiritualThought> SpiritualThoughts { get; }
+        DbSet<ThoughtResponse> ThoughtResponses { get; }
         DbSet<Holiday> Holidays { get; }
         DbSet<DayReport> DayReports { get; }
         DbSet<DayReportCard> DayReportCards { get; }

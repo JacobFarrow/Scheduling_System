@@ -1,0 +1,308 @@
+@* Home page: this week's spiritual thought from the meeting, its invitation, and a small board where everyone writes
+   what they did about it. Anyone can post the week's thought; the person who posted it and supervisors can change it. *@
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject SpiritualThoughtService Thoughts
+@inject EmployeeService Employees
+@inject ISnackbar Snackbar
+@inject IClock Clock
+
+<section class="st">
+    <div class="st-head">
+        <span class="st-icon"><MudIcon Icon="@Icons.Material.Rounded.MenuBook" Size="Size.Small" /></span>
+        <div class="st-title">
+            <h2>Spiritual thought</h2>
+            <span>Week of @_week.ToString("MMMM d")</span>
+        </div>
+        @if (_thought != null && CanManage && !_editing)
+        {
+            <MudMenu Icon="@Icons.Material.Rounded.MoreHoriz" Size="Size.Small" Dense="true"
+                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="Spiritual thought options">
+                <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="StartEditing">Change it</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Rounded.Delete" OnClick="DeleteAsync">Remove it</MudMenuItem>
+            </MudMenu>
+        }
+    </div>
+
+    @if (!_loaded)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_editing)
+    {
+        @* ---------- writing or changing the week's thought ---------- *@
+        <div class="st-form">
+            <MudTextField @bind-Value="_thoughtText" Label="The thought" Placeholder="The scripture, quote or message that was shared"
+                          Variant="Variant.Outlined" Lines="3" AutoGrow="true" MaxLines="8" MaxLength="SpiritualThoughtService.MaxThought" />
+            <MudTextField @bind-Value="_invitation" Label="This week's invitation (optional)" Placeholder="What we're all trying to do this week"
+                          Variant="Variant.Outlined" Lines="2" AutoGrow="true" MaxLines="5" MaxLength="SpiritualThoughtService.MaxInvitation" />
+            <MudSelect T="int?" @bind-Value="_givenBy" Label="Shared by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
+                @foreach (Employee p in _team)
+                {
+                    <MudSelectItem T="int?" Value="@p.Id">@p.Name@(p.Id == Me?.Id ? " (you)" : "")</MudSelectItem>
+                }
+            </MudSelect>
+            <div class="st-form-actions">
+                <MudButton Variant="Variant.Text" OnClick="() => _editing = false">Cancel</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="SaveAsync"
+                           Disabled="@string.IsNullOrWhiteSpace(_thoughtText)">Save</MudButton>
+            </div>
+        </div>
+    }
+    else if (_thought == null)
+    {
+        <div class="st-empty">
+            <span>No spiritual thought yet this week. Add the one shared at this week's meeting so everyone can work on it.</span>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add" OnClick="StartEditing">
+                Add this week's thought
+            </MudButton>
+        </div>
+    }
+    else
+    {
+        @* ---------- the thought and its invitation ---------- *@
+        <blockquote class="st-thought">
+            <p>@_thought.Thought</p>
+            @if (_thought.GivenBy != null)
+            {
+                <footer>Shared by @_thought.GivenBy.Name</footer>
+            }
+        </blockquote>
+
+        @if (_thought.Invitation != null)
+        {
+            <div class="st-invite">
+                <b>This week's invitation</b>
+                <p>@_thought.Invitation</p>
+            </div>
+        }
+
+        @* ---------- what people did ---------- *@
+        <div class="st-board">
+            <div class="st-board-head">
+                <b>What we did</b>
+                @if (_thought.Responses.Count > 0)
+                {
+                    <span>@People(_thought.Responses.Select(r => r.EmployeeId).Distinct().Count()) shared</span>
+                }
+            </div>
+
+            @foreach (ThoughtResponse r in _thought.Responses)
+            {
+                bool mine = r.EmployeeId == Me?.Id;
+                <div class="st-note">
+                    <span class="st-avatar" style="background:@PersonStyle.ColorFor(r.Employee)">@PersonStyle.Avatar(r.Employee)</span>
+                    <div class="st-note-body">
+                        <div class="st-note-meta">
+                            <b>@PersonStyle.FirstName(r.Employee.Name)@(mine ? " (you)" : "")</b>
+                            <span>@r.CreatedOn.ToString("ddd, MMM d")</span>
+                            @if (mine && _editingNote != r.Id)
+                            {
+                                <button type="button" class="st-link" @onclick="() => StartEditingNote(r)">Edit</button>
+                            }
+                            @if (mine || IsBoss)
+                            {
+                                <button type="button" class="st-link danger" @onclick="() => DeleteNoteAsync(r)">Remove</button>
+                            }
+                        </div>
+                        @if (_editingNote == r.Id)
+                        {
+                            <MudTextField @bind-Value="_noteEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" AutoGrow="true"
+                                          MaxLength="SpiritualThoughtService.MaxResponse" />
+                            <div class="st-form-actions">
+                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => _editingNote = null">Cancel</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
+                                           OnClick="() => SaveNoteAsync(r)" Disabled="@string.IsNullOrWhiteSpace(_noteEdit)">Save</MudButton>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="st-note-text">@r.Text</div>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (_thought.Responses.Count == 0)
+            {
+                <div class="st-quiet">Nobody has shared yet. How did it go for you?</div>
+            }
+
+            @if (Me != null)
+            {
+                <div class="st-add">
+                    <MudTextField @bind-Value="_newNote" Placeholder="What did you do about it this week?" Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" Immediate="true" Lines="1" AutoGrow="true" MaxLines="5"
+                                  MaxLength="SpiritualThoughtService.MaxResponse" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="AddNoteAsync"
+                               Disabled="@string.IsNullOrWhiteSpace(_newNote)">Share</MudButton>
+                </div>
+            }
+        </div>
+    }
+
+    @* ---------- earlier weeks ---------- *@
+    @if (_loaded && !_editing)
+    {
+        <button type="button" class="st-earlier-toggle" @onclick="ToggleEarlierAsync">
+            <MudIcon Icon="@(_showEarlier ? Icons.Material.Rounded.ExpandLess : Icons.Material.Rounded.ExpandMore)" Size="Size.Small" />
+            @(_showEarlier ? "Hide earlier weeks" : "Earlier weeks")
+        </button>
+        @if (_showEarlier)
+        {
+            @if (_earlier.Count == 0)
+            {
+                <div class="st-quiet">No earlier weeks yet.</div>
+            }
+            <div class="st-earlier">
+                @foreach (SpiritualThought t in _earlier)
+                {
+                    <details class="st-week">
+                        <summary>
+                            <span class="st-week-date">@t.WeekStart.ToString("MMM d")</span>
+                            <span class="st-week-text">@t.Thought</span>
+                            <span class="st-week-count">@t.Responses.Count</span>
+                        </summary>
+                        @if (t.Invitation != null)
+                        {
+                            <div class="st-week-invite"><b>Invitation:</b> @t.Invitation</div>
+                        }
+                        @foreach (ThoughtResponse r in t.Responses)
+                        {
+                            <div class="st-week-note"><b>@PersonStyle.FirstName(r.Employee.Name):</b> @r.Text</div>
+                        }
+                    </details>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public int GroupId { get; set; }
+
+    /// <summary>The person looking (null for a supervisor who isn't on the team's list).</summary>
+    [Parameter] public Employee? Me { get; set; }
+
+    [Parameter] public bool IsBoss { get; set; }
+    [Parameter] public string MyUserId { get; set; } = "";
+
+    private DateOnly _week;
+    private bool _loaded;
+    private SpiritualThought? _thought;
+    private List<Employee> _team = [];
+
+    private bool _editing;
+    private string _thoughtText = "", _invitation = "";
+    private int? _givenBy;
+
+    private string _newNote = "";
+    private int? _editingNote;
+    private string _noteEdit = "";
+
+    private bool _showEarlier;
+    private List<SpiritualThought> _earlier = [];
+
+    private bool CanManage => IsBoss || _thought?.CreatedById == MyUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _week = ScheduleService.WeekStartOf(DateOnly.FromDateTime(Clock.Now.DateTime));
+        _team = (await Employees.GetTeamAsync(GroupId)).OrderBy(p => p.Name).ToList();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _thought = await Thoughts.GetWeekAsync(GroupId, _week);
+        if (_showEarlier)
+        {
+            _earlier = await Thoughts.GetEarlierAsync(GroupId, _week);
+        }
+        _loaded = true;
+    }
+
+    private static string People(int n) => n == 1 ? "1 person" : $"{n} people";
+
+    private async Task<bool> ReportAsync(Result result, string done)
+    {
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+            return false;
+        }
+        Snackbar.Add(done, Severity.Success);
+        await LoadAsync();
+        return true;
+    }
+
+    // ---------- the thought ----------
+
+    private void StartEditing()
+    {
+        _thoughtText = _thought?.Thought ?? "";
+        _invitation = _thought?.Invitation ?? "";
+        _givenBy = _thought != null ? _thought.GivenById : Me?.Id;
+        _editing = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        Result result = await Thoughts.SaveAsync(GroupId, _week, new ThoughtInput(_thoughtText, _invitation, _givenBy), MyUserId, IsBoss);
+        if (await ReportAsync(result, "Spiritual thought saved"))
+        {
+            _editing = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_thought != null)
+        {
+            await ReportAsync(await Thoughts.DeleteAsync(GroupId, _thought.Id, MyUserId, IsBoss), "Spiritual thought removed");
+        }
+    }
+
+    // ---------- what people did ----------
+
+    private async Task AddNoteAsync()
+    {
+        if (_thought == null || Me == null || string.IsNullOrWhiteSpace(_newNote))
+        {
+            return;
+        }
+        if (await ReportAsync(await Thoughts.AddResponseAsync(GroupId, _thought.Id, Me.Id, _newNote), "Shared"))
+        {
+            _newNote = "";
+        }
+    }
+
+    private void StartEditingNote(ThoughtResponse r)
+    {
+        _noteEdit = r.Text;
+        _editingNote = r.Id;
+    }
+
+    private async Task SaveNoteAsync(ThoughtResponse r)
+    {
+        if (Me != null && await ReportAsync(await Thoughts.UpdateResponseAsync(GroupId, r.Id, Me.Id, _noteEdit), "Saved"))
+        {
+            _editingNote = null;
+        }
+    }
+
+    private async Task DeleteNoteAsync(ThoughtResponse r) =>
+        await ReportAsync(await Thoughts.DeleteResponseAsync(GroupId, r.Id, Me?.Id, IsBoss), "Removed");
+
+    // ---------- earlier weeks ----------
+
+    private async Task ToggleEarlierAsync()
+    {
+        _showEarlier = !_showEarlier;
+        if (_showEarlier)
+        {
+            _earlier = await Thoughts.GetEarlierAsync(GroupId, _week);
+        }
+    }
+}
