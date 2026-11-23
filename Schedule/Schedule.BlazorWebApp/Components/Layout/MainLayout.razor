@@ -106,6 +106,10 @@
     <AuthorizeView>
         <Authorized>
             <BottomNav />
+            @if (_profile is { HideWhosIn: false })
+            {
+                <WhosInBubble />
+            }
         </Authorized>
     </AuthorizeView>
 </div>

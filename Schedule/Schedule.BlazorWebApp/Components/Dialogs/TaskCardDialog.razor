@@ -7,6 +7,8 @@
 @inject TaskBoardNotifier Notifier
 @inject IClock Clock
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <MudDialog>
     <TitleContent>
@@ -110,6 +112,23 @@
                                DateFormat="ddd, MMM d" FirstDayOfWeek="DayOfWeek.Monday" ReadOnly="ReadOnly" Clearable="true" />
             </div>
 
+            @* ---------- effort: 1 (small) to 5 (big), like story points ---------- *@
+            <div class="tcd-effort">
+                <MudText Typo="Typo.subtitle2">Effort <span class="mud-text-secondary">(optional)</span></MudText>
+                <div class="tcd-effort-picks" role="radiogroup" aria-label="Effort from 1 to 5">
+                    @for (int n = 1; n <= TaskService.MaxWeight; n++)
+                    {
+                        int value = n;
+                        <button type="button" role="radio" aria-checked="@(_weight == value)" disabled="@ReadOnly"
+                                class="tcd-effort-pick @(_weight >= value ? "on" : "")"
+                                title="@EffortName(value)" @onclick="() => _weight = _weight == value ? null : value">
+                            @value
+                        </button>
+                    }
+                    <span class="tcd-effort-name">@(_weight is int w ? EffortName(w) : "Not set")</span>
+                </div>
+            </div>
+
             @* ---------- who's on it ---------- *@
             <div>
                 <MudText Typo="Typo.subtitle2" Class="mb-2">Who's on it</MudText>
@@ -153,6 +172,13 @@
                         @if (_detail?.Comments.Count > 0)
                         {
                             <b>@_detail.Comments.Count</b>
+                        }
+                    </button>
+                    <button type="button" role="tab" class="@(_tab == "files" ? "on" : "")" @onclick="@(() => _tab = "files")">
+                        Files
+                        @if (_detail?.Attachments.Count > 0)
+                        {
+                            <b>@_detail.Attachments.Count</b>
                         }
                     </button>
                     <button type="button" role="tab" class="@(_tab == "history" ? "on" : "")" @onclick="@(() => _tab = "history")">History</button>
@@ -243,6 +269,71 @@
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="AddCommentAsync"
                                    Disabled="@string.IsNullOrWhiteSpace(_newComment)">Post</MudButton>
                     </div>
+                }
+                else if (_tab == "files")
+                {
+                    List<TaskAttachment> pictures = _detail.Attachments.Where(a => a.IsImage).ToList();
+                    List<TaskAttachment> links = _detail.Attachments.Where(a => !a.IsImage).ToList();
+
+                    @if (pictures.Count > 0)
+                    {
+                        <div class="tcd-pictures">
+                            @foreach (TaskAttachment pic in pictures)
+                            {
+                                <figure class="tcd-picture">
+                                    <a href="@FileUrl(pic)" target="_blank" rel="noopener" title="Open full size">
+                                        <img src="@FileUrl(pic)" alt="@pic.Name" loading="lazy" />
+                                    </a>
+                                    <figcaption>
+                                        <span>@pic.Name</span>
+                                        @if (!ReadOnly && CanRemove(pic))
+                                        {
+                                            <button type="button" class="tcd-link" @onclick="() => RemoveFileAsync(pic)">Remove</button>
+                                        }
+                                    </figcaption>
+                                </figure>
+                            }
+                        </div>
+                    }
+
+                    @if (links.Count > 0)
+                    {
+                        <ul class="tcd-links">
+                            @foreach (TaskAttachment link in links)
+                            {
+                                <li>
+                                    <MudIcon Icon="@Icons.Material.Rounded.Link" Size="Size.Small" />
+                                    <a href="@link.Url" target="_blank" rel="noopener noreferrer" title="@link.Url">@link.Name</a>
+                                    @if (!ReadOnly && CanRemove(link))
+                                    {
+                                        <button type="button" class="tcd-link" @onclick="() => RemoveFileAsync(link)">Remove</button>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    @if (_detail.Attachments.Count == 0)
+                    {
+                        <div class="tcd-empty">No pictures or links yet.@(ReadOnly ? "" : " Add a screenshot, or paste one with Ctrl+V.")</div>
+                    }
+
+                    @if (!ReadOnly)
+                    {
+                        <label class="tcd-upload @(_uploading ? "busy" : "")">
+                            <MudIcon Icon="@Icons.Material.Rounded.AddPhotoAlternate" Size="Size.Small" />
+                            @(_uploading ? "Adding…" : "Add pictures")
+                            <input type="file" accept="image/*" multiple @ref="_fileInput" @onchange="PicturesChosenAsync" disabled="@_uploading" />
+                        </label>
+                        <div class="tcd-add-link">
+                            <MudTextField @bind-Value="_linkUrl" Placeholder="Paste a link" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                          Immediate="true" OnKeyDown="LinkKeyAsync" MaxLength="TaskService.MaxUrl" />
+                            <MudTextField @bind-Value="_linkName" Placeholder="Name (optional)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                          Immediate="true" OnKeyDown="LinkKeyAsync" MaxLength="TaskService.MaxAttachmentName" />
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="AddLinkAsync"
+                                       Disabled="@string.IsNullOrWhiteSpace(_linkUrl)">Add link</MudButton>
+                        </div>
+                    }
                 }
                 else
                 {
@@ -373,6 +464,37 @@
     .tcd-history li::before { content: ""; position: absolute; left: -20px; top: 11px; width: 10px; height: 10px; border: 2px solid var(--app-surface); border-radius: 50%; background: #0d9488; }
     .tcd-history-text { display: block; }
     .tcd-history-when { font-size: .75rem; color: var(--app-faint); }
+    .tcd-effort { display: flex; flex-direction: column; gap: 6px; }
+    .tcd-effort-picks { display: flex; align-items: center; gap: 6px; }
+    .tcd-effort-pick {
+        width: 34px; height: 34px; border: 1.5px solid var(--app-line); border-radius: 50%; background: var(--app-surface);
+        font: inherit; font-size: .85rem; font-weight: 800; color: var(--app-muted); cursor: pointer; transition: background-color .15s, border-color .15s, color .15s;
+    }
+    .tcd-effort-pick:hover:not(:disabled) { border-color: var(--app-primary); color: var(--app-primary); }
+    .tcd-effort-pick.on { border-color: var(--app-primary); background: var(--app-primary); color: #fff; }
+    .tcd-effort-pick:disabled { cursor: default; }
+    .tcd-effort-name { margin-left: 4px; font-size: .82rem; color: var(--app-muted); }
+    .tcd-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .tcd-picture { margin: 0; overflow: hidden; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-sunken); }
+    .tcd-picture a { display: block; }
+    .tcd-picture img { display: block; width: 100%; height: 110px; object-fit: cover; }
+    .tcd-picture figcaption { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: .74rem; color: var(--app-muted); }
+    .tcd-picture figcaption span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tcd-links { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+    .tcd-links li { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 8px; font-size: .86rem; }
+    .tcd-links li:hover { background: var(--app-sunken); }
+    .tcd-links a { flex: 1; min-width: 0; overflow: hidden; color: var(--app-primary); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .tcd-links .mud-icon-root { color: var(--app-faint); }
+    .tcd-upload {
+        display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; border: 1.5px dashed var(--app-line-strong);
+        border-radius: 10px; color: var(--app-primary); font-size: .85rem; font-weight: 700; cursor: pointer;
+    }
+    .tcd-upload:hover { border-color: var(--app-primary); background: var(--app-primary-soft); }
+    .tcd-upload.busy { opacity: .6; cursor: progress; }
+    .tcd-upload input { display: none; }
+    .tcd-add-link { display: flex; flex-direction: column; gap: 6px; }
+    .tcd-add-link .mud-input-control { margin: 0; }
+    .tcd-add-link .mud-button-root { align-self: flex-end; }
     @@media (max-width: 860px) {
         .tcd-grid.with-panel { grid-template-columns: 1fr; width: min(600px, 88vw); }
         .tcd-panel { padding: 16px 0 0; border-left: none; border-top: 1px solid var(--app-line); }
@@ -479,6 +601,135 @@
     private async Task DeleteCommentAsync(TaskComment comment) =>
         await AfterAsync(await Tasks.DeleteCommentAsync(GroupId, comment.Id, Actor));
 
+    // ---------- effort ----------
+
+    /// <summary>What each effort number means, shown when you hover over it.</summary>
+    public static string EffortName(int weight) => weight switch
+    {
+        1 => "Tiny",
+        2 => "Small",
+        3 => "Medium",
+        4 => "Big",
+        _ => "Huge"
+    };
+
+    // ---------- pictures and links (saved straight away) ----------
+
+    /// <summary>A picture as the browser hands it over: already shrunk, with its data as a stream.</summary>
+    public record PickedPicture(string Name, string Type, IJSStreamReference Data);
+
+    private ElementReference _fileInput;
+    private DotNetObjectReference<TaskCardDialog>? _self;
+    private bool _uploading;
+    private string _linkUrl = "", _linkName = "";
+
+    private static string FileUrl(TaskAttachment a) => $"tasks/files/{a.Id}";
+
+    // Names this pop-up's paste listener in the browser
+    private string PasteKey => $"card-{Card?.Id}";
+
+    private bool CanRemove(TaskAttachment a) => IsBoss || a.CreatedById == MyUserId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Pasting a screenshot (Ctrl+V) anywhere in the pop-up adds it to the card
+        if (firstRender && Card != null && !ReadOnly)
+        {
+            _self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("cardFiles.listenForPaste", PasteKey, _self);
+        }
+    }
+
+    private async Task PicturesChosenAsync()
+    {
+        _uploading = true;
+        try
+        {
+            List<PickedPicture> pictures = await JS.InvokeAsync<List<PickedPicture>>("cardFiles.fromInput", _fileInput);
+            if (pictures.Count == 0)
+            {
+                Snackbar.Add("Choose a picture (a screenshot or photo).", Severity.Warning);
+            }
+            foreach (PickedPicture picture in pictures)
+            {
+                await AddPictureAsync(picture.Name, picture.Type, picture.Data);
+            }
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+
+    [JSInvokable]
+    public async Task PictureFromPaste(string name, string type, IJSStreamReference data)
+    {
+        _tab = "files";
+        await AddPictureAsync(name, type, data);
+        StateHasChanged();
+    }
+
+    private async Task AddPictureAsync(string name, string type, IJSStreamReference data)
+    {
+        Result result;
+        try
+        {
+            using var memory = new MemoryStream();
+            await using (data)
+            await using (Stream stream = await data.OpenReadStreamAsync(TaskService.MaxImageBytes))
+            {
+                await stream.CopyToAsync(memory);
+            }
+            result = await Tasks.AddImageAsync(GroupId, Card!.Id, name, memory.ToArray(), type);
+        }
+        catch (Exception ex) when (ex is not JSDisconnectedException)
+        {
+            result = Result.Fail("That picture is too big. Try a smaller one.");
+        }
+        await AfterAsync(result);
+    }
+
+    private async Task AddLinkAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_linkUrl))
+        {
+            return;
+        }
+        Result result = await Tasks.AddLinkAsync(GroupId, Card!.Id, _linkUrl, _linkName);
+        if (result.Success)
+        {
+            _linkUrl = _linkName = "";
+        }
+        await AfterAsync(result);
+    }
+
+    private async Task LinkKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await AddLinkAsync();
+        }
+    }
+
+    private async Task RemoveFileAsync(TaskAttachment a) =>
+        await AfterAsync(await Tasks.DeleteAttachmentAsync(GroupId, a.Id, Actor));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_self != null)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("cardFiles.stopListening", PasteKey);
+            }
+            catch (JSDisconnectedException)
+            {
+                // The page is already gone
+            }
+            _self.Dispose();
+        }
+    }
+
     private static string LowerFirst(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
 
     /// <summary>Archived cards are just for reading.</summary>
@@ -491,6 +742,7 @@
     private string _story = "", _who = "", _what = "", _why = "";
     private TaskPriority? _priority;
     private DateTime? _due;
+    private int? _weight;
     private readonly HashSet<int> _people = [];
     private string? _error;
 
@@ -508,6 +760,7 @@
             _why = Card.Why ?? "";
             _priority = Card.Priority;
             _due = Card.DueDate?.ToDateTime(TimeOnly.MinValue);
+            _weight = Card.Weight;
             _people.UnionWith(Card.People.Select(p => p.EmployeeId));
         }
         else if (MyEmployeeId is int me)
@@ -537,7 +790,7 @@
     private void Close(TaskDialogAction action)
     {
         var input = new TaskInput(_title, _style, _story, _who, _what, _why, _priority,
-            _due is DateTime d ? DateOnly.FromDateTime(d) : null, _people.ToList());
+            _due is DateTime d ? DateOnly.FromDateTime(d) : null, _people.ToList(), _weight);
         MudDialog.Close(DialogResult.Ok(new TaskDialogResult(action, input)));
     }
 

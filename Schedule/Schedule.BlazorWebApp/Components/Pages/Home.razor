@@ -161,6 +161,35 @@
                     }
                 </div>
             }
+
+            @if (_together.Count > 0)
+            {
+                @* When the whole team is in at once, for the rest of this week *@
+                <div class="together">
+                    <span class="together-icon"><MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" /></span>
+                    <div class="together-body">
+                        <b>Everyone's in together</b>
+                        <div class="together-times">
+                            @foreach (TogetherTime t in _together.Take(5))
+                            {
+                                <span class="together-time @(t.Date == _today ? "today" : "")">
+                                    @(t.Date == _today ? "Today" : t.Date.ToString("ddd")) · @ShortRange(t.Start, t.End)
+                                </span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            else if (WorkWeek.IsWorkDay(_today))
+            {
+                <div class="together none">
+                    <span class="together-icon"><MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" /></span>
+                    <div class="together-body">
+                        <b>No time left this week when everyone's in together</b>
+                        <span>It shows here when everyone's hours overlap.</span>
+                    </div>
+                </div>
+            }
         </section>
     }
 
@@ -304,6 +333,7 @@
     private List<TaskCard> _myCards = [];
     private List<SpecialDay> _todaysHolidays = [];
     private List<BirthdayOn> _todaysBirthdays = [];
+    private List<TogetherTime> _together = [];
 
     private static string ColumnColor(Schedule.Core.Entities.Enums.TaskColumn c) => c switch
     {
@@ -375,6 +405,12 @@
             _todaysHolidays = await Holidays.GetAsync(_group.Id, _today, _today);
             _todaysBirthdays = HolidayService.Birthdays(team, _today, _today);
             List<ShiftOccurrence> shifts = await Schedules.GetTeamRangeAsync(_group.Id, _today, _today);
+
+            // When the whole team is in at once, from now to the end of the week
+            DateOnly monday = ScheduleService.WeekStartOf(_today);
+            _together = Together.EveryoneIn(await Schedules.GetTeamRangeAsync(_group.Id, monday, monday.AddDays(6)))
+                .Where(t => t.Date > _today || (t.Date == _today && t.End > NowTime))
+                .ToList();
 
             _inToday = team
                 .Select(p => (Person: p, Shifts: shifts.Where(s => s.EmployeeId == p.Id).OrderBy(s => s.StartTime).ToList()))

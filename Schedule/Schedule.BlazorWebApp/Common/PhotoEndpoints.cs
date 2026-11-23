@@ -42,5 +42,31 @@ public static class PhotoEndpoints
             http.Response.Headers.XContentTypeOptions = "nosniff";
             return Results.File(owner.Photo, "image/jpeg");
         }).RequireAuthorization();
+
+        // Pictures added to Tasks cards, at /tasks/files/{id}: only for people in that card's group
+        app.MapGet("/tasks/files/{attachmentId:int}", async (
+            int attachmentId,
+            HttpContext http,
+            IApplicationDbContextFactory dbFactory,
+            Schedule.Core.Services.TaskService tasks) =>
+        {
+            string viewerId = ClaimsHelper.UserId(http.User);
+            List<int> groups;
+            await using (IApplicationDbContext db = dbFactory.Create())
+            {
+                groups = await db.Employees.Where(e => e.UserId == viewerId && e.IsActive).Select(e => e.GroupId).ToListAsync();
+            }
+
+            var image = await tasks.GetImageAsync(attachmentId, groups);
+            if (image == null)
+            {
+                return Results.NotFound();
+            }
+
+            // A picture never changes once added (it's removed and added again instead), so browsers can keep it
+            http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            return Results.File(image.Value.Data, image.Value.ContentType);
+        }).RequireAuthorization();
     }
 }

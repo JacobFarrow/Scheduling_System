@@ -1,3 +1,4 @@
+using Schedule.BlazorWebApp.Common;
 using Schedule.Core.Services;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -17,7 +18,11 @@ public record ShiftDialogResult(
     TimeOnly Start,
     TimeOnly End,
     bool IsRecurring,
-    ChangeScope Scope);
+    ChangeScope Scope)
+{
+    /// <summary>Every day to add the hours on (the picked day plus any other days of that week), in order.</summary>
+    public IReadOnlyList<DateOnly> Days { get; init; } = [Date];
+}
 
 public partial class ShiftDialog : ComponentBase
 {
@@ -41,6 +46,44 @@ public partial class ShiftDialog : ComponentBase
     private bool _recurring;
     private ChangeScope _scope = ChangeScope.ThisWeekOnly;
     private string? _error;
+
+    // Other weekdays picked for new hours (the day in the date box is always included)
+    private readonly HashSet<DayOfWeek> _alsoOn = new();
+
+    private DateOnly? PickedDate => _date is DateTime d ? DateOnly.FromDateTime(d) : null;
+
+    /// <summary>Monday to Friday of the week of the picked day.</summary>
+    private IEnumerable<DateOnly> WeekDays
+    {
+        get
+        {
+            DateOnly day = PickedDate ?? Date;
+            DateOnly monday = day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+            return WorkWeek.DaysOf(monday);
+        }
+    }
+
+    private bool IsPicked(DateOnly day) => day == PickedDate || _alsoOn.Contains(day.DayOfWeek);
+
+    private void ToggleDay(DateOnly day)
+    {
+        if (!_alsoOn.Remove(day.DayOfWeek))
+        {
+            _alsoOn.Add(day.DayOfWeek);
+        }
+    }
+
+    private List<DateOnly> ChosenDays => WeekDays.Where(IsPicked).ToList();
+
+    /// <summary>"Monday", "Monday and Wednesday", "Monday, Wednesday and Friday".</summary>
+    private string DayNames
+    {
+        get
+        {
+            List<string> names = ChosenDays.Select(d => d.DayOfWeek.ToString()).ToList();
+            return names.Count <= 1 ? string.Join("", names) : string.Join(", ", names[..^1]) + " and " + names[^1];
+        }
+    }
 
     private double? Hours => _start is TimeSpan s && _end is TimeSpan e ? (e - s).TotalHours : null;
 
@@ -72,7 +115,10 @@ public partial class ShiftDialog : ComponentBase
             TimeOnly.FromTimeSpan(_start.Value),
             TimeOnly.FromTimeSpan(_end.Value),
             _recurring,
-            _scope)));
+            _scope)
+        {
+            Days = IsExisting ? [DateOnly.FromDateTime(_date.Value)] : ChosenDays
+        }));
     }
 
     private void Delete() =>

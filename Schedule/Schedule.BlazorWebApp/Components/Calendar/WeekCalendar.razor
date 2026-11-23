@@ -40,6 +40,13 @@
                 DateOnly day = WeekStart.AddDays(i);
                 <div class="wc-day @(day == Today ? "today" : "")" data-day="@i"
                      style="background-size: 100% @(_hourHeight)px; background-position: 0 @HourLineOffset()">
+                    @foreach (var together in TogetherTimes.Where(t => t.Date == day))
+                    {
+                        double bandTop = Px(together.Start);
+                        <div class="wc-together" style="top:@(bandTop)px;height:@(Px(together.End) - bandTop)px">
+                            <span>Everyone's in</span>
+                        </div>
+                    }
                     @foreach (CalendarItem item in Items.Where(it => it.Date == day))
                     {
                         double top = Px(item.Start);

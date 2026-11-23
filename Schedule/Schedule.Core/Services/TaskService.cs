@@ -20,7 +20,8 @@ namespace Schedule.Core.Services
         string Why,
         TaskPriority? Priority,
         DateOnly? DueDate,
-        IReadOnlyCollection<int> PeopleIds);
+        IReadOnlyCollection<int> PeopleIds,
+        int? Weight = null);
 
     /// <summary>Who is doing something on the board, and when (supervisors can approve; anyone can do the rest).</summary>
     public record TaskActor(string UserId, string Name, bool IsSupervisor, DateTimeOffset Now);
@@ -38,6 +39,14 @@ namespace Schedule.Core.Services
         public const int MaxNote = 1000;
         public const int MaxChecklistItem = 300;
         public const int MaxComment = 2000;
+        public const int MaxAttachmentName = 200;
+        public const int MaxUrl = 2000;
+
+        /// <summary>Pictures are shrunk in the browser first, so this is plenty for a clear screenshot.</summary>
+        public const int MaxImageBytes = 1_500_000;
+        public const int MaxImagesPerCard = 10;
+        public const int MaxLinksPerCard = 20;
+        public const int MaxWeight = 5;
 
         /// <summary>The columns on the board (Done cards are in the archive instead).</summary>
         public static readonly IReadOnlyList<TaskColumn> BoardColumns =
@@ -56,13 +65,23 @@ namespace Schedule.Core.Services
         public async Task<List<TaskCard>> GetBoardAsync(int groupId)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
-            return await db.TaskCards.AsNoTracking()
+            List<TaskCard> cards = await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
                 .Include(t => t.Checklist)
                 .Include(t => t.Comments)
                 .Where(t => t.GroupId == groupId && t.Column != TaskColumn.Done)
                 .OrderBy(t => t.Column).ThenBy(t => t.Position)
                 .ToListAsync();
+
+            // Just the names of pictures and links (for the count on each card), not the pictures themselves
+            ILookup<int, TaskAttachment> files = (await AttachmentList(db, db.TaskAttachments
+                    .Where(a => a.TaskCard.GroupId == groupId && a.TaskCard.Column != TaskColumn.Done)).ToListAsync())
+                .ToLookup(a => a.TaskCardId);
+            foreach (TaskCard card in cards)
+            {
+                card.Attachments = files[card.Id].ToList();
+            }
+            return cards;
         }
 
         /// <summary>Finished cards, most recently finished first. <paramref name="search"/> matches the title or story.</summary>
@@ -99,6 +118,7 @@ namespace Schedule.Core.Services
                 card.Checklist = card.Checklist.OrderBy(i => i.Position).ToList();
                 card.Comments = card.Comments.OrderBy(c => c.Id).ToList();
                 card.History = card.History.OrderBy(e => e.Id).ToList();
+                card.Attachments = await AttachmentList(db, db.TaskAttachments.Where(a => a.TaskCardId == cardId)).ToListAsync();
             }
             return card;
         }
@@ -174,6 +194,7 @@ namespace Schedule.Core.Services
             string oldTitle = card.Title, oldStory = StoryText(card);
             TaskPriority? oldPriority = card.Priority;
             DateOnly? oldDue = card.DueDate;
+            int? oldWeight = card.Weight;
             HashSet<int> before = card.People.Select(p => p.EmployeeId).ToHashSet();
 
             Apply(card, input);
@@ -200,6 +221,10 @@ namespace Schedule.Core.Services
             if (card.DueDate != oldDue)
             {
                 changes.Add("the due date");
+            }
+            if (card.Weight != oldWeight)
+            {
+                changes.Add("the effort");
             }
             if (!before.SetEquals(wanted))
             {
@@ -437,6 +462,9 @@ namespace Schedule.Core.Services
             db.TaskChecklistItems.RemoveRange(await db.TaskChecklistItems.Where(i => i.TaskCardId == card.Id).ToListAsync());
             db.TaskComments.RemoveRange(await db.TaskComments.Where(c => c.TaskCardId == card.Id).ToListAsync());
             db.TaskEvents.RemoveRange(await db.TaskEvents.Where(e => e.TaskCardId == card.Id).ToListAsync());
+            // Pictures by id only, so their data isn't loaded just to delete it
+            List<int> files = await db.TaskAttachments.Where(a => a.TaskCardId == card.Id).Select(a => a.Id).ToListAsync();
+            db.TaskAttachments.RemoveRange(files.Select(id => new TaskAttachment { Id = id }));
             db.TaskCards.Remove(card);
             await db.SaveChangesAsync();
             return Result.Ok();
@@ -574,6 +602,149 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
+        // ---------- pictures and links ----------
+
+        /// <summary>A card's pictures and links, oldest first, without the picture data (that's fetched by its own address).</summary>
+        private static IQueryable<TaskAttachment> AttachmentList(IApplicationDbContext db, IQueryable<TaskAttachment> source) =>
+            source.OrderBy(a => a.Id).Select(a => new TaskAttachment
+            {
+                Id = a.Id,
+                TaskCardId = a.TaskCardId,
+                Name = a.Name,
+                Url = a.Url,
+                ContentType = a.ContentType,
+                CreatedById = a.CreatedById,
+                CreatedByName = a.CreatedByName,
+                CreatedOn = a.CreatedOn
+            });
+
+        /// <summary>Adds a picture (already shrunk in the browser) to a card.</summary>
+        public async Task<Result> AddImageAsync(int groupId, int cardId, string name, byte[] data, string contentType)
+        {
+            if (data == null || data.Length == 0)
+            {
+                return Result.Fail("That picture is empty.");
+            }
+            if (data.Length > MaxImageBytes)
+            {
+                return Result.Fail("That picture is too big. Try a smaller one.");
+            }
+            if (contentType is not ("image/jpeg" or "image/png"))
+            {
+                return Result.Fail("Add a picture (JPEG or PNG).");
+            }
+            name = Clip(string.IsNullOrWhiteSpace(name) ? "Picture" : name.Trim(), MaxAttachmentName);
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (card.Column == TaskColumn.Done)
+            {
+                return Finished;
+            }
+            if (await db.TaskAttachments.CountAsync(a => a.TaskCardId == cardId && a.Url == null) >= MaxImagesPerCard)
+            {
+                return Result.Fail($"A card can have up to {MaxImagesPerCard} pictures.");
+            }
+
+            db.TaskAttachments.Add(new TaskAttachment { TaskCardId = cardId, Name = name, Data = data, ContentType = contentType });
+            Log(db, card, $"Added the picture “{name}”");
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Adds a link to a card. The name is optional (the address is shown instead).</summary>
+        public async Task<Result> AddLinkAsync(int groupId, int cardId, string url, string name)
+        {
+            url = url?.Trim() ?? "";
+            if (url.Length == 0)
+            {
+                return Result.Fail("Paste the link's address.");
+            }
+            if (!url.Contains("://"))
+            {
+                url = "https://" + url; // "github.com/..." works too
+            }
+            if (url.Length > MaxUrl ||
+                !Uri.TryCreate(url, UriKind.Absolute, out Uri uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                return Result.Fail("That doesn't look like a web address. It should start with https://");
+            }
+            name = string.IsNullOrWhiteSpace(name) ? uri.Host + uri.AbsolutePath.TrimEnd('/') : name.Trim();
+            name = Clip(name, MaxAttachmentName);
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (card.Column == TaskColumn.Done)
+            {
+                return Finished;
+            }
+            if (await db.TaskAttachments.CountAsync(a => a.TaskCardId == cardId && a.Url != null) >= MaxLinksPerCard)
+            {
+                return Result.Fail($"A card can have up to {MaxLinksPerCard} links.");
+            }
+
+            db.TaskAttachments.Add(new TaskAttachment { TaskCardId = cardId, Name = name, Url = uri.ToString() });
+            Log(db, card, $"Added the link “{name}”");
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Removes a picture or link. Supervisors can remove any; everyone else only what they added.</summary>
+        public async Task<Result> DeleteAttachmentAsync(int groupId, int attachmentId, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            var found = await db.TaskAttachments
+                .Where(a => a.Id == attachmentId && a.TaskCard.GroupId == groupId)
+                .Select(a => new { a.Id, a.Name, a.Url, a.CreatedById, a.TaskCardId, a.TaskCard.Column })
+                .FirstOrDefaultAsync();
+            if (found == null)
+            {
+                return Result.Ok(); // already gone
+            }
+            if (found.Column == TaskColumn.Done)
+            {
+                return Finished;
+            }
+            if (!actor.IsSupervisor && found.CreatedById != actor.UserId)
+            {
+                return Result.Fail("You can only remove pictures and links you added.");
+            }
+
+            await db.TaskAttachments.Where(a => a.Id == found.Id).ExecuteDeleteAsync();
+            db.TaskEvents.Add(new TaskEvent
+            {
+                TaskCardId = found.TaskCardId,
+                Text = found.Url == null ? $"Removed the picture “{found.Name}”" : $"Removed the link “{found.Name}”"
+            });
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>
+        /// A picture's data, for its address. Only for someone in the card's group (checked by the caller passing the
+        /// groups they're in).
+        /// </summary>
+        public async Task<(byte[] Data, string ContentType)?> GetImageAsync(int attachmentId, IReadOnlyCollection<int> viewerGroupIds)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            var image = await db.TaskAttachments.AsNoTracking()
+                .Where(a => a.Id == attachmentId && a.Data != null && viewerGroupIds.Contains(a.TaskCard.GroupId))
+                .Select(a => new { a.Data, a.ContentType })
+                .FirstOrDefaultAsync();
+            return image == null ? null : (image.Data, image.ContentType);
+        }
+
+        private static string Clip(string s, int max) => s.Length <= max ? s : s[..max];
+
         // ---------- helpers ----------
 
         private static readonly Result Finished = Result.Fail("That card is finished. A supervisor can put it back on the board to change it.");
@@ -629,6 +800,10 @@ namespace Schedule.Core.Services
             {
                 return Result.Fail($"Keep each part of the story under {MaxPart} characters.");
             }
+            if (input.Weight is { } w && (w < 1 || w > MaxWeight))
+            {
+                return Result.Fail($"Effort goes from 1 to {MaxWeight}.");
+            }
             return Result.Ok();
         }
 
@@ -642,6 +817,7 @@ namespace Schedule.Core.Services
             card.Why = Blank(input.Why);
             card.Priority = input.Priority;
             card.DueDate = input.DueDate;
+            card.Weight = input.Weight;
         }
 
         private static string Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

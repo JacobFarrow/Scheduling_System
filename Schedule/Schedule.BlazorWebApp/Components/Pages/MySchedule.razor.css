@@ -40,6 +40,10 @@
     background: #f59e0b;
 }
 
+.dot.together {
+    background: #22c55e;
+}
+
 .my-schedule ::deep .calendar-card {
     overflow: hidden;
     border-radius: 14px;

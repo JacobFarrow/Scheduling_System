@@ -155,6 +155,9 @@
                         </button>
                     }
                 </div>
+                <MudSwitch T="bool" Value="_showWhosIn" ValueChanged="SetShowWhosInAsync" Color="Color.Primary" Class="mt-4 ml-0">
+                    Show who's in today in the corner of every page <span class="mud-text-secondary">(on bigger screens)</span>
+                </MudSwitch>
             </MudPaper>
 
             @* ---------- birthday ---------- *@
@@ -226,6 +229,7 @@
         _myScheduleView = _profile.MyScheduleView ?? Automatic;
         _teamView = _profile.TeamView ?? Automatic;
         _theme = _profile.Theme ?? "Device";
+        _showWhosIn = !_profile.HideWhosIn;
         _birthMonth = _profile.BirthMonth;
         _birthDay = _profile.BirthDay;
     }
@@ -331,6 +335,14 @@
         ("Dark", "Dark", Icons.Material.Rounded.DarkMode),
         ("Device", "Match my device", Icons.Material.Rounded.Devices)
     ];
+
+    private bool _showWhosIn = true;
+
+    private async Task SetShowWhosInAsync(bool show)
+    {
+        _showWhosIn = show;
+        await ReportAsync(await Profiles.SetHideWhosInAsync(!show), "Saved");
+    }
 
     private async Task SetThemeAsync(string value)
     {

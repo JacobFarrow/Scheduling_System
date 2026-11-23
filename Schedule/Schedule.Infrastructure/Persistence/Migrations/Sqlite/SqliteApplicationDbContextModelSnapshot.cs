@@ -580,6 +580,56 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("ShiftSkips");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.TaskAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentType")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Data")
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TaskCardId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskCardId");
+
+                    b.ToTable("TaskAttachments");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
                 {
                     b.Property<int>("Id")
@@ -666,6 +716,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("Weight")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("What")
                         .HasMaxLength(1000)
@@ -857,6 +910,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("EmailConfirmed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HideWhosIn")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("LockoutEnabled")
@@ -1096,6 +1152,17 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("Shift");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.TaskAttachment", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
+                        .WithMany("Attachments")
+                        .HasForeignKey("TaskCardId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TaskCard");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
                 {
                     b.HasOne("Schedule.Core.Entities.Group", "Group")
@@ -1190,6 +1257,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Checklist");
 
                     b.Navigation("Comments");

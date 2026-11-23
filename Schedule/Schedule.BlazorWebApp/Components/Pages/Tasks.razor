@@ -110,6 +110,10 @@
                     <header class="col-head">
                         <span class="col-dot"></span>
                         <span class="col-name">@ColumnName(column)</span>
+                        @if (cards.Sum(c => c.Weight ?? 0) is > 0 and var effort)
+                        {
+                            <span class="col-effort" title="Total effort of the cards in this column">@effort pts</span>
+                        }
                         <span class="col-count">@cards.Count</span>
                     </header>
                     <p class="col-hint">@ColumnHint(column)</p>
@@ -118,11 +122,36 @@
                         @foreach (TaskCard card in cards)
                         {
                             bool mine = IsMine(card);
-                            <article class="tcard @(_dragging?.Id == card.Id ? "dragging" : "") @(card.Priority is { } pr ? "p-" + PriorityClass(pr) : "")"
+                            List<Schedule.BlazorWebApp.Components.Calendar.CalendarPerson> people = PeopleOn(card);
+                            <article class="tcard @(_dragging?.Id == card.Id ? "dragging" : "") @(card.Priority is { } pr ? "p-" + PriorityClass(pr) : "") @(people.Count > 0 ? "has-people" : "")"
+                                     style="@CardStyle(people)"
                                      data-task draggable="true"
                                      @ondragstart="() => StartDrag(card)" @ondragend="EndDrag"
                                      @ondrop="() => DropAsync(column, card)" @ondrop:stopPropagation
                                      @onclick="() => OpenAsync(card)">
+                                @if (people.Count > 0)
+                                {
+                                    @* Who's on it, in the corner, in their calendar colours *@
+                                    <span class="tcard-who" title="@string.Join(", ", people.Select(p => p.Name))">
+                                        @foreach (var who in people.Take(people.Count > 3 ? 2 : 3))
+                                        {
+                                            <span class="who" style="background:@who.Color">
+                                                @if (who.Photo != null)
+                                                {
+                                                    <img src="@who.Photo" alt="" />
+                                                }
+                                                else
+                                                {
+                                                    @who.Initials
+                                                }
+                                            </span>
+                                        }
+                                        @if (people.Count > 3)
+                                        {
+                                            <span class="who more">+@(people.Count - 2)</span>
+                                        }
+                                    </span>
+                                }
                                 <div class="tcard-tags">
                                     @if (!card.IsApproved)
                                     {
@@ -143,7 +172,14 @@
                                 <div class="tcard-title">@card.Title</div>
                                 @if (TaskService.StoryText(card) is { Length: > 0 } story)
                                 {
-                                    <div class="tcard-story">@story</div>
+                                    bool open = _expanded.Contains(card.Id);
+                                    <div class="tcard-story @(open ? "open" : "")">@story</div>
+                                    @if (story.Length > 120)
+                                    {
+                                        <button class="read-more" @onclick="() => ToggleStory(card.Id)" @onclick:stopPropagation>
+                                            @(open ? "Show less" : "Read more")
+                                        </button>
+                                    }
                                 }
 
                                 @if (card.SentBackNote != null && column == TaskColumn.InProgress)
@@ -155,13 +191,24 @@
                                 }
 
                                 <div class="tcard-foot">
-                                    @if (card.People.Count > 0)
-                                    {
-                                        <AttendeeDots People="@PeopleOn(card)" Small="true" Max="4" />
-                                    }
-                                    else
+                                    @if (people.Count == 0)
                                     {
                                         <span class="nobody">Nobody yet</span>
+                                    }
+                                    @if (card.Weight is int weight)
+                                    {
+                                        <span class="effort" title="Effort: @weight of 5 (@Schedule.BlazorWebApp.Components.Dialogs.TaskCardDialog.EffortName(weight))">
+                                            @for (int n = 1; n <= 5; n++)
+                                            {
+                                                <i class="@(n <= weight ? "on" : "")"></i>
+                                            }
+                                        </span>
+                                    }
+                                    @if (card.Attachments.Count > 0)
+                                    {
+                                        <span class="meta" title="Pictures and links">
+                                            <MudIcon Icon="@Icons.Material.Rounded.AttachFile" Size="Size.Small" /> @card.Attachments.Count
+                                        </span>
                                     }
                                     @if (card.Checklist.Count > 0)
                                     {
@@ -180,8 +227,9 @@
                                     <span class="tcard-actions" @onclick:stopPropagation>
                                         @if (!mine && _me != null)
                                         {
-                                            <button class="mini" @onclick="() => PickUpAsync(card)" title="Put yourself on this card">
-                                                <MudIcon Icon="@Icons.Material.Rounded.PanTool" Size="Size.Small" /> Pick up
+                                            <button class="mini" @onclick="() => PickUpAsync(card)"
+                                                    title="Add yourself as one of the people working on this card. You can take yourself off inside the card.">
+                                                <MudIcon Icon="@Icons.Material.Rounded.PersonAdd" Size="Size.Small" /> Assign me
                                             </button>
                                         }
                                         @if (_isBoss && !card.IsApproved)
@@ -239,4 +287,24 @@
             .OrderBy(e => e.Name)
             .Select(Schedule.BlazorWebApp.Components.Calendar.CalendarPerson.From)
             .ToList();
+
+    /// <summary>
+    /// Colours a card by who's on it, like the calendar: a stripe down the left edge (one band per person) and a light
+    /// tint of the first person's colour. Cards with nobody keep their column colour.
+    /// </summary>
+    private static string CardStyle(List<Schedule.BlazorWebApp.Components.Calendar.CalendarPerson> people) =>
+        people.Count == 0
+            ? ""
+            : Schedule.BlazorWebApp.Components.Calendar.CalendarStyle.Stripe(people) + $"--tint:{people[0].Color};";
+
+    // Cards whose whole story is showing (Read more)
+    private readonly HashSet<int> _expanded = new();
+
+    private void ToggleStory(int cardId)
+    {
+        if (!_expanded.Remove(cardId))
+        {
+            _expanded.Add(cardId);
+        }
+    }
 }

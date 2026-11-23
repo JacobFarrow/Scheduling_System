@@ -19,7 +19,8 @@ public record MyProfile(
     string? TeamView,
     int? BirthMonth,
     int? BirthDay,
-    string? Theme);
+    string? Theme,
+    bool HideWhosIn);
 
 /// <summary>
 /// Lets each person change their own name, email, colour, photo and how their pages open.
@@ -55,7 +56,7 @@ public class ProfileService(
         Employee? any = me ?? (await employees.GetMembershipsAsync(user.Id)).FirstOrDefault();
 
         return new MyProfile(user.DisplayName, user.Email ?? "", any?.Color, any?.PhotoVersion, me,
-            user.MyScheduleView, user.TeamView, any?.BirthMonth, any?.BirthDay, user.Theme);
+            user.MyScheduleView, user.TeamView, any?.BirthMonth, any?.BirthDay, user.Theme, user.HideWhosIn);
     }
 
     /// <summary>Changes their name and email. Changing the email (what they sign in with) needs their password.</summary>
@@ -227,6 +228,21 @@ public class ProfileService(
         user.Theme = theme;
         await users.UpdateAsync(user);
         groups.Reload();
+        Changed?.Invoke();
+        return Result.Ok();
+    }
+
+    /// <summary>Shows or hides the "who's in today" bubble in the corner of every page.</summary>
+    public async Task<Result> SetHideWhosInAsync(bool hide)
+    {
+        AppUser? user = await CurrentUserAsync();
+        if (user == null)
+        {
+            return Result.Fail("Please sign in again.");
+        }
+
+        user.HideWhosIn = hide;
+        await users.UpdateAsync(user);
         Changed?.Invoke();
         return Result.Ok();
     }

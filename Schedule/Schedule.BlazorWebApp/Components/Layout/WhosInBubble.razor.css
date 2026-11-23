@@ -1,0 +1,188 @@
+.wib {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+/* Phones and small tablets have the bottom bar and "+" buttons down here */
+@media (max-width: 959.98px) {
+    .wib {
+        display: none;
+    }
+}
+
+.wib-bubble {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px 6px 6px;
+    border: 1px solid var(--app-line);
+    border-radius: 999px;
+    background: var(--app-surface);
+    color: var(--app-text);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 800;
+    box-shadow: 0 6px 20px rgba(11, 37, 71, 0.16);
+    cursor: pointer;
+    transition: box-shadow 0.15s, border-color 0.15s;
+}
+
+.wib-bubble:hover,
+.wib-bubble.open {
+    border-color: var(--app-primary);
+    box-shadow: 0 8px 24px rgba(11, 37, 71, 0.22);
+}
+
+.wib-bubble ::deep > .mud-icon-root {
+    margin-left: 6px;
+    color: var(--app-muted);
+}
+
+.wib-faces {
+    display: inline-flex;
+    padding-left: 6px;
+}
+
+.wib-face,
+.wib-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 50%;
+    color: #fff;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.wib-face {
+    width: 28px;
+    height: 28px;
+    margin-left: -6px;
+    border: 2px solid var(--app-surface);
+    font-size: 0.62rem;
+}
+
+.wib-avatar {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    font-size: 0.66rem;
+}
+
+.wib-face ::deep img,
+.wib-avatar ::deep img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.wib-panel {
+    width: 300px;
+    max-height: min(420px, 70vh);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--app-line);
+    border-radius: 18px;
+    background: var(--app-surface);
+    box-shadow: 0 16px 40px rgba(11, 37, 71, 0.24);
+}
+
+.wib-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 10px 8px 16px;
+    font-size: 0.95rem;
+}
+
+.wib-close {
+    display: inline-flex;
+    padding: 4px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--app-muted);
+    cursor: pointer;
+}
+
+.wib-close:hover {
+    background: var(--app-sunken);
+}
+
+.wib-list {
+    flex: 1;
+    margin: 0;
+    padding: 0 8px;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.wib-list li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto auto;
+    column-gap: 10px;
+    align-items: center;
+    padding: 6px 8px;
+    border-radius: 10px;
+}
+
+.wib-list li:hover {
+    background: var(--app-sunken);
+}
+
+.wib-avatar {
+    grid-row: span 2;
+}
+
+.wib-name {
+    font-size: 0.88rem;
+    font-weight: 700;
+}
+
+.wib-hours {
+    grid-column: 2;
+    font-size: 0.78rem;
+    color: var(--app-muted);
+}
+
+.wib-now {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 3px color-mix(in srgb, #22c55e 25%, transparent);
+}
+
+.wib-empty {
+    padding: 10px 16px 14px;
+    color: var(--app-muted);
+    font-size: 0.85rem;
+}
+
+.wib-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 10px;
+    border-top: 1px solid var(--app-line);
+    color: var(--app-primary);
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.wib-more:hover {
+    background: var(--app-sunken);
+}

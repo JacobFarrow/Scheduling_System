@@ -608,6 +608,58 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.ToTable("ShiftSkips");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.TaskAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("Data")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("TaskCardId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskCardId");
+
+                    b.ToTable("TaskAttachments");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
                 {
                     b.Property<int>("Id")
@@ -696,6 +748,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("Weight")
+                        .HasColumnType("int");
 
                     b.Property<string>("What")
                         .HasMaxLength(1000)
@@ -893,6 +948,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<bool>("EmailConfirmed")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("HideWhosIn")
                         .HasColumnType("bit");
 
                     b.Property<bool>("LockoutEnabled")
@@ -1133,6 +1191,17 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("Shift");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.TaskAttachment", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
+                        .WithMany("Attachments")
+                        .HasForeignKey("TaskCardId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TaskCard");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
                 {
                     b.HasOne("Schedule.Core.Entities.Group", "Group")
@@ -1227,6 +1296,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCard", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Checklist");
 
                     b.Navigation("Comments");

@@ -1,0 +1,152 @@
+@* A small bubble in the bottom-right corner of every page: how many people are in today. Click it to see who and when.
+   Bigger screens only (phones have the bottom bar there), hidden on Home (which already shows it), and anyone can turn
+   it off on their Profile. *@
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject GroupContext Groups
+@inject ScheduleService Schedules
+@inject EmployeeService Employees
+@inject IClock Clock
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@if (_loaded && !OnHome)
+{
+    <div class="wib">
+        @if (_open)
+        {
+            <div class="wib-panel" role="dialog" aria-label="Who's in today">
+                <div class="wib-head">
+                    <b>Who's in today</b>
+                    <button type="button" class="wib-close" aria-label="Close" @onclick="() => _open = false">
+                        <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
+                    </button>
+                </div>
+                @if (_inToday.Count == 0)
+                {
+                    <div class="wib-empty">@(WorkWeek.IsWorkDay(_today) ? "Nobody has added hours for today yet." : "It's the weekend.")</div>
+                }
+                else
+                {
+                    <ul class="wib-list">
+                        @foreach (var (person, shifts) in _inToday)
+                        {
+                            bool now = IsInNow(shifts);
+                            <li>
+                                <span class="wib-avatar" style="background:@PersonStyle.ColorFor(person)">@PersonStyle.Avatar(person)</span>
+                                <span class="wib-name">@PersonStyle.FirstName(person.Name)@(person.Id == _meId ? " (you)" : "")</span>
+                                <span class="wib-hours">@string.Join(", ", shifts.Select(s => Range(s.StartTime, s.EndTime)))</span>
+                                @if (now)
+                                {
+                                    <span class="wib-now" title="In now"></span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+                <a class="wib-more" href="team">See the team <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
+            </div>
+        }
+
+        <button type="button" class="wib-bubble @(_open ? "open" : "")" @onclick="ToggleAsync"
+                aria-expanded="@_open" aria-label="@Label">
+            @if (_inToday.Count > 0)
+            {
+                <span class="wib-faces">
+                    @foreach (var (person, _) in _inToday.Take(3))
+                    {
+                        <span class="wib-face" style="background:@PersonStyle.ColorFor(person)">@PersonStyle.Avatar(person)</span>
+                    }
+                </span>
+            }
+            else
+            {
+                <MudIcon Icon="@Icons.Material.Rounded.Groups" Size="Size.Small" />
+            }
+            <span class="wib-count">@Label</span>
+        </button>
+    </div>
+}
+
+@code {
+    private bool _loaded;
+    private bool _open;
+    private DateOnly _today;
+    private int? _meId;
+    private List<(Employee Person, List<ShiftOccurrence> Shifts)> _inToday = [];
+
+    private bool OnHome => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Length == 0;
+
+    private string Label => _inToday.Count switch
+    {
+        0 => "Nobody in",
+        1 => "1 in today",
+        int n => $"{n} in today"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        DateTimeOffset now = Clock.Now;
+        _today = DateOnly.FromDateTime(now.DateTime);
+
+        CurrentGroup? current = await Groups.GetAsync();
+        _meId = current?.Me?.Id;
+        if (current?.Group == null)
+        {
+            _inToday = [];
+            _loaded = false;
+            return;
+        }
+
+        List<Employee> team = await Employees.GetTeamAsync(current.Group.Id);
+        List<ShiftOccurrence> shifts = await Schedules.GetTeamRangeAsync(current.Group.Id, _today, _today);
+        _inToday = team
+            .Select(p => (Person: p, Shifts: shifts.Where(s => s.EmployeeId == p.Id).OrderBy(s => s.StartTime).ToList()))
+            .Where(x => x.Shifts.Count > 0)
+            .OrderBy(x => x.Shifts[0].StartTime).ThenBy(x => x.Person.Name)
+            .ToList();
+        _loaded = true;
+    }
+
+    // Opening it gets the latest hours (someone may have just added theirs)
+    private async Task ToggleAsync()
+    {
+        _open = !_open;
+        if (_open)
+        {
+            await LoadAsync();
+        }
+    }
+
+    // A new page: close the list and refresh the count (the group may have changed too)
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(async () =>
+        {
+            _open = false;
+            await LoadAsync();
+            StateHasChanged();
+        });
+
+    private bool IsInNow(List<ShiftOccurrence> shifts)
+    {
+        TimeOnly now = TimeOnly.FromDateTime(Clock.Now.DateTime);
+        return shifts.Any(s => s.StartTime <= now && s.EndTime > now);
+    }
+
+    private static string Time(TimeOnly t) => t.Minute == 0 ? t.ToString("h tt") : t.ToString("h:mm tt");
+
+    // "9 – 5 PM" when both are in the afternoon (or morning), otherwise "9 AM – 1 PM"
+    private static string Range(TimeOnly start, TimeOnly end) =>
+        start.Hour < 12 == end.Hour < 12
+            ? $"{(start.Minute == 0 ? start.ToString("h") : start.ToString("h:mm"))} – {Time(end)}"
+            : $"{Time(start)} – {Time(end)}";
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

@@ -1,0 +1,170 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Schedule.Core.Common;
+using Schedule.Core.Entities;
+using Schedule.Core.Entities.Enums;
+using Schedule.Core.Services;
+using Schedule.Core.Test.Common;
+using Xunit;
+
+namespace Schedule.Core.Test.Services
+{
+    /// <summary>A card's effort (1 to 5) and the pictures and links added to it.</summary>
+    public class TaskAttachmentTests : IDisposable
+    {
+        private static readonly DateTimeOffset Now = new(2026, 11, 20, 10, 0, 0, TimeSpan.FromHours(-7));
+
+        // The test database marks everything as added by "unit-test-user"
+        private static readonly TaskActor Supervisor = new("boss-user", "Windy", IsSupervisor: true, Now);
+        private static readonly TaskActor Adder = new("unit-test-user", "Alex", IsSupervisor: false, Now);
+        private static readonly TaskActor SomeoneElse = new("other-user", "Sam", IsSupervisor: false, Now);
+
+        private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+
+        private readonly TestDatabase _test = new();
+        private readonly TaskService _tasks;
+
+        public TaskAttachmentTests()
+        {
+            _tasks = new TaskService(_test.Factory);
+        }
+
+        public void Dispose() => _test.Dispose();
+
+        private static TaskInput Input(int? weight) =>
+            new("Stock room", StoryStyle.FreeText, "Tidy the stock room", null, null, null, null, null, [], weight);
+
+        private async Task<int> AddCardAsync()
+        {
+            var (result, id) = await _tasks.CreateAsync(_test.Group.Id, Input(null));
+            Assert.True(result.Success, result.Error);
+            return id;
+        }
+
+        // ---------- effort ----------
+
+        [Fact]
+        public async Task Effort_is_saved_and_shows_in_the_history_when_changed()
+        {
+            var (_, id) = await _tasks.CreateAsync(_test.Group.Id, Input(3));
+            Assert.Equal(3, (await _tasks.GetAsync(_test.Group.Id, id)).Weight);
+
+            await _tasks.UpdateAsync(_test.Group.Id, id, Input(5));
+
+            TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
+            Assert.Equal(5, card.Weight);
+            Assert.Contains(card.History, e => e.Text.Contains("effort"));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(6)]
+        public async Task Effort_must_be_from_1_to_5(int weight)
+        {
+            var (result, _) = await _tasks.CreateAsync(_test.Group.Id, Input(weight));
+            Assert.False(result.Success);
+        }
+
+        // ---------- links ----------
+
+        [Fact]
+        public async Task Links_get_https_added_and_a_name_from_the_address()
+        {
+            int id = await AddCardAsync();
+
+            Result result = await _tasks.AddLinkAsync(_test.Group.Id, id, "github.com/team/app/issues/4", null);
+
+            Assert.True(result.Success, result.Error);
+            TaskAttachment link = Assert.Single((await _tasks.GetAsync(_test.Group.Id, id)).Attachments);
+            Assert.Equal("https://github.com/team/app/issues/4", link.Url);
+            Assert.Equal("github.com/team/app/issues/4", link.Name);
+            Assert.False(link.IsImage);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("javascript:alert(1)")]
+        [InlineData("ftp://files.example.com/a")]
+        public async Task Only_web_links_are_allowed(string url)
+        {
+            int id = await AddCardAsync();
+            Assert.False((await _tasks.AddLinkAsync(_test.Group.Id, id, url, "x")).Success);
+        }
+
+        // ---------- pictures ----------
+
+        [Fact]
+        public async Task Pictures_are_saved_and_only_people_in_the_group_can_see_them()
+        {
+            int id = await AddCardAsync();
+            Assert.True((await _tasks.AddImageAsync(_test.Group.Id, id, "screenshot.png", Png, "image/png")).Success);
+
+            TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
+            TaskAttachment picture = Assert.Single(card.Attachments);
+            Assert.True(picture.IsImage);
+            Assert.Null(picture.Data); // the card doesn't carry the picture itself
+            Assert.Contains(card.History, e => e.Text.Contains("screenshot.png"));
+
+            var image = await _tasks.GetImageAsync(picture.Id, [_test.Group.Id]);
+            Assert.NotNull(image);
+            Assert.Equal(Png, image.Value.Data);
+            Assert.Equal("image/png", image.Value.ContentType);
+
+            Group other = await _test.AddGroupAsync("Other team");
+            Assert.Null(await _tasks.GetImageAsync(picture.Id, [other.Id]));
+        }
+
+        [Fact]
+        public async Task Only_pictures_can_be_added_and_not_too_big()
+        {
+            int id = await AddCardAsync();
+            Assert.False((await _tasks.AddImageAsync(_test.Group.Id, id, "a.svg", Png, "image/svg+xml")).Success);
+            Assert.False((await _tasks.AddImageAsync(_test.Group.Id, id, "big.png",
+                new byte[TaskService.MaxImageBytes + 1], "image/png")).Success);
+        }
+
+        [Fact]
+        public async Task The_board_knows_how_many_pictures_and_links_each_card_has()
+        {
+            int id = await AddCardAsync();
+            await _tasks.AddLinkAsync(_test.Group.Id, id, "https://example.com", "Example");
+            await _tasks.AddImageAsync(_test.Group.Id, id, "shot.jpg", Png, "image/jpeg");
+
+            TaskCard onBoard = (await _tasks.GetBoardAsync(_test.Group.Id)).Single(c => c.Id == id);
+            Assert.Equal(2, onBoard.Attachments.Count);
+        }
+
+        // ---------- removing ----------
+
+        [Fact]
+        public async Task Deleting_a_card_removes_its_pictures_and_links()
+        {
+            int id = await AddCardAsync();
+            await _tasks.AddLinkAsync(_test.Group.Id, id, "https://example.com", "Example");
+            await _tasks.AddImageAsync(_test.Group.Id, id, "shot.jpg", Png, "image/jpeg");
+
+            Assert.True((await _tasks.DeleteAsync(_test.Group.Id, id, Adder)).Success);
+
+            Assert.Null(await _tasks.GetAsync(_test.Group.Id, id));
+            Assert.Empty(_test.Db.TaskAttachments);
+        }
+
+        [Fact]
+        public async Task You_can_remove_what_you_added_and_supervisors_can_remove_anything()
+        {
+            int id = await AddCardAsync();
+            await _tasks.AddLinkAsync(_test.Group.Id, id, "https://example.com/a", "A");
+            await _tasks.AddLinkAsync(_test.Group.Id, id, "https://example.com/b", "B");
+            TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
+
+            Assert.False((await _tasks.DeleteAttachmentAsync(_test.Group.Id, card.Attachments[0].Id, SomeoneElse)).Success);
+            Assert.True((await _tasks.DeleteAttachmentAsync(_test.Group.Id, card.Attachments[0].Id, Adder)).Success);
+            Assert.True((await _tasks.DeleteAttachmentAsync(_test.Group.Id, card.Attachments[1].Id, Supervisor)).Success);
+
+            card = await _tasks.GetAsync(_test.Group.Id, id);
+            Assert.Empty(card.Attachments);
+            Assert.Contains(card.History, e => e.Text == "Removed the link “A”");
+        }
+    }
+}

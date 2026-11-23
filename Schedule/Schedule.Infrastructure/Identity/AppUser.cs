@@ -33,5 +33,8 @@ namespace Schedule.Infrastructure.Identity
 
         /// <summary>Light or dark: "Light", "Dark", or null to match their device.</summary>
         public string Theme { get; set; }
+
+        /// <summary>True to hide the "who's in today" bubble in the corner of every page.</summary>
+        public bool HideWhosIn { get; set; }
     }
 }
