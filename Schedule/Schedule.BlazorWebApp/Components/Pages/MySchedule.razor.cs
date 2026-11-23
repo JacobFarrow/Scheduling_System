@@ -40,6 +40,9 @@ public partial class MySchedule : ComponentBase
 
     // Holidays and birthdays for the days in view
     private List<DayMarker> _markers = [];
+
+    /// <summary>When the whole team is in at once (shaded green on the calendar).</summary>
+    private List<TogetherTime> _together = [];
     private string? _loadError;
     private MeetingActions _meetingActions = default!;
     private DayReportActions _dayReportActions = default!;
@@ -109,6 +112,10 @@ public partial class MySchedule : ComponentBase
         (DateOnly from, DateOnly to) = Showing;
         List<ShiftOccurrence> shifts = await ScheduleService.GetRangeAsync(_employee.GroupId, _employee.Id, from, to);
         List<Meeting> meetings = await MeetingService.GetRangeAsync(_employee.GroupId, from, to, _employee.Id);
+        // When everyone's in: a whole week at a time, so the day view counts the same people as the week
+        DateOnly weekFrom = ScheduleService.WeekStartOf(from), weekTo = ScheduleService.WeekStartOf(to).AddDays(6);
+        _together = Together.EveryoneInByWeek(await ScheduleService.GetTeamRangeAsync(_employee.GroupId, weekFrom, weekTo))
+            .Where(t => t.Date >= from && t.Date <= to).ToList();
         _markers = DayMarker.Build(await Holidays.GetAsync(_employee.GroupId, from, to),
             HolidayService.Birthdays(_meetingActions.People, from, to));
         _reports = (await DayReports.GetRangeAsync(_employee.GroupId, from, to, _employee.Id)).ToDictionary(r => r.Date);
@@ -353,7 +360,17 @@ public partial class MySchedule : ComponentBase
             return;
         }
 
-        Result result = await ScheduleService.AddShiftAsync(_employee.Id, choice.Date, choice.Start, choice.End, choice.IsRecurring);
+        // One block per chosen day (e.g. Monday and Wednesday), so each can be changed on its own later
+        Result result = Result.Ok();
+        foreach (DateOnly day in choice.Days)
+        {
+            Result added = await ScheduleService.AddShiftAsync(_employee.Id, day, choice.Start, choice.End, choice.IsRecurring);
+            if (!added.Success)
+            {
+                result = Result.Fail(choice.Days.Count > 1 ? $"{day:dddd}: {added.Error}" : added.Error);
+                break;
+            }
+        }
         await AfterChangeAsync(result, "Hours added");
     }
 

@@ -51,3 +51,32 @@ namespace Schedule.Core.Entities
         public string Text { get; set; }
     }
 }
+
+namespace Schedule.Core.Entities
+{
+    /// <summary>
+    /// A picture (like a screenshot) or a link added to a card. Pictures are shrunk in the browser first and kept in the
+    /// database; links are just an address and a name. Who added it and when are recorded automatically.
+    /// </summary>
+    public class TaskAttachment : AuditableEntity
+    {
+        public int Id { get; set; }
+
+        public int TaskCardId { get; set; }
+        public TaskCard TaskCard { get; set; }
+
+        /// <summary>The picture's file name, or the name shown for a link.</summary>
+        public string Name { get; set; }
+
+        /// <summary>The web address, for a link (null for a picture).</summary>
+        public string Url { get; set; }
+
+        /// <summary>The picture itself (null for a link).</summary>
+        public byte[] Data { get; set; }
+
+        /// <summary>For a picture: "image/jpeg" or "image/png".</summary>
+        public string ContentType { get; set; }
+
+        public bool IsImage => Url == null;
+    }
+}

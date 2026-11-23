@@ -741,30 +741,60 @@ h1:focus {
     margin-top: -32px !important;
 }
 
-/* Switches (Day / Week / Month, Calendar / List) on the navy */
-.page-band .mud-toggle-group {
-    border-color: rgba(255, 255, 255, 0.18) !important;
-    background: var(--app-navy-2);
+/* Switches (Day / Week / Month, Calendar / List...): a segmented control. A soft track with the chosen option
+   raised as a white pill. MudBlazor's dividers between options are switched off. */
+.mud-toggle-group.mud-toggle-group-horizontal {
+    display: inline-grid;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--app-line) !important;
     border-radius: 999px !important;
-    overflow: hidden;
-    padding: 2px;
+    background: var(--app-sunken);
 }
 
-.page-band .mud-toggle-group .mud-toggle-item {
-    border: none !important;
+.mud-toggle-group.mud-toggle-group-horizontal > .mud-toggle-item,
+.mud-toggle-group.mud-toggle-group-outlined.mud-toggle-group-horizontal > .mud-toggle-item:not(:first-child).mud-toggle-item-delimiter {
+    border: 0 !important;
     border-radius: 999px !important;
-    color: var(--app-navy-text) !important;
+    background: transparent;
+    box-shadow: none;
+    color: var(--app-muted) !important;
     font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    transition: background-color .15s, color .15s, box-shadow .15s;
 }
 
-.page-band .mud-toggle-group .mud-toggle-item:hover {
+.mud-toggle-group.mud-toggle-group-horizontal > .mud-toggle-item:hover {
+    background: color-mix(in srgb, var(--app-text) 6%, transparent) !important;
+    color: var(--app-text) !important;
+}
+
+.mud-toggle-group.mud-toggle-group-horizontal > .mud-toggle-item.mud-toggle-item-selected {
+    background: var(--app-surface) !important;
+    color: var(--app-primary) !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 41, 0.14), 0 0 0 1px var(--app-line-soft);
+}
+
+/* On the navy band: a darker track, white chosen pill */
+.page-band .mud-toggle-group.mud-toggle-group-horizontal {
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    background: rgba(0, 0, 0, 0.22);
+}
+
+.page-band .mud-toggle-group.mud-toggle-group-horizontal > .mud-toggle-item {
+    color: var(--app-navy-text) !important;
+}
+
+.page-band .mud-toggle-group.mud-toggle-group-horizontal > .mud-toggle-item:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
     color: #fff !important;
 }
 
-.page-band .mud-toggle-group .mud-toggle-item.mud-toggle-item-selected,
-.page-band .mud-toggle-group .mud-toggle-item-selected {
+.page-band .mud-toggle-group.mud-toggle-group-horizontal > .mud-toggle-item.mud-toggle-item-selected {
     background: #fff !important;
     color: var(--app-navy) !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
 /* Outlined buttons on the navy become soft see-through pills */

@@ -122,6 +122,67 @@
     transform: translateY(-1px);
 }
 
+/* Coloured by who's on it (same colours as the calendar): a striped left edge and a light tint */
+.tcard.has-people {
+    border-left-color: transparent;
+    background: color-mix(in srgb, var(--tint) 7%, var(--app-surface));
+}
+
+.tcard.has-people::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    left: -4px;
+    width: 4px;
+    background: var(--stripe);
+}
+
+/* Their faces in the top-right corner */
+.tcard-who {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: inline-flex;
+    padding-left: 6px;
+}
+
+.who {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin-left: -6px;
+    overflow: hidden;
+    border: 2px solid var(--app-surface);
+    border-radius: 50%;
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    line-height: 1;
+    box-sizing: border-box;
+}
+
+.who img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.who.more {
+    background: #64748b;
+}
+
+.tcard.has-people .tcard-tags,
+.tcard.has-people .tcard-title {
+    padding-right: 64px;
+}
+
+.tcard.has-people .tcard-tags:empty + .tcard-title {
+    min-height: 26px;
+}
+
 .tcard.dragging {
     opacity: 0.4;
 }
@@ -187,6 +248,29 @@
     font-size: 0.8rem;
     line-height: 1.4;
     color: var(--app-muted);
+}
+
+.tcard-story.open {
+    display: block;
+    -webkit-line-clamp: unset;
+    white-space: pre-line;
+}
+
+.read-more {
+    align-self: flex-start;
+    margin-top: -2px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--app-primary);
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.read-more:hover {
+    text-decoration: underline;
 }
 
 .tcard-sentback {
@@ -257,10 +341,20 @@
     color: color-mix(in srgb, #16a34a 80%, var(--app-ink-mix));
 }
 
+.mini.ok:hover {
+    border-color: color-mix(in srgb, #22c55e 45%, var(--app-surface));
+    background: color-mix(in srgb, #22c55e 18%, var(--app-surface));
+}
+
 .mini.warn {
     border-color: color-mix(in srgb, #f97316 30%, var(--app-surface));
     background: color-mix(in srgb, #f97316 9%, var(--app-surface));
     color: color-mix(in srgb, #ea580c 85%, var(--app-ink-mix));
+}
+
+.mini.warn:hover {
+    border-color: color-mix(in srgb, #f97316 45%, var(--app-surface));
+    background: color-mix(in srgb, #f97316 18%, var(--app-surface));
 }
 
 /* ---------- the archive ---------- */
@@ -458,4 +552,32 @@
 
 .meta.all {
     color: color-mix(in srgb, #16a34a 80%, var(--app-ink-mix));
+}
+
+/* ---------- effort (1 to 5) ---------- */
+.col-effort {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--col) 14%, var(--app-surface));
+    color: color-mix(in srgb, var(--col) 75%, var(--app-ink-mix));
+    font-size: 0.72rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.effort {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.effort i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--app-line-strong);
+}
+
+.effort i.on {
+    background: var(--app-primary);
 }

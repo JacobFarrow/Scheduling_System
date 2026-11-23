@@ -27,6 +27,7 @@ namespace Schedule.Core.Entities.Common
         DbSet<TaskChecklistItem> TaskChecklistItems { get; }
         DbSet<TaskComment> TaskComments { get; }
         DbSet<TaskEvent> TaskEvents { get; }
+        DbSet<TaskAttachment> TaskAttachments { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = new CancellationToken());
 

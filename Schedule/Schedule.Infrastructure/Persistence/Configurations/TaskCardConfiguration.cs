@@ -87,3 +87,21 @@ namespace Schedule.Infrastructure.Persistence.Configurations
         }
     }
 }
+
+namespace Schedule.Infrastructure.Persistence.Configurations
+{
+    public class TaskAttachmentConfiguration : IEntityTypeConfiguration<TaskAttachment>
+    {
+        public void Configure(EntityTypeBuilder<TaskAttachment> builder)
+        {
+            builder.Property(a => a.Name).HasMaxLength(TaskService.MaxAttachmentName).IsRequired();
+            builder.Property(a => a.Url).HasMaxLength(TaskService.MaxUrl);
+            builder.Property(a => a.ContentType).HasMaxLength(50);
+            builder.Ignore(a => a.IsImage);
+
+            builder.HasOne(a => a.TaskCard)
+                .WithMany(t => t.Attachments)
+                .HasForeignKey(a => a.TaskCardId);
+        }
+    }
+}

@@ -27,6 +27,7 @@
                 <span class="dot shift"></span> This week only
                 <span class="dot recurring"></span> Repeats weekly
                 <span class="dot meeting"></span> Meeting
+                <span class="dot together"></span> Everyone's in
             </div>
             <MudToggleGroup T="CalendarSpan" Value="_span" ValueChanged="SetSpan" Color="Color.Primary" Size="Size.Small" Outlined="true">
                 <MudToggleItem Value="CalendarSpan.Day">Day</MudToggleItem>
@@ -151,6 +152,7 @@
             {
                 <WeekCalendar WeekStart="_anchor"
                               Markers="_markers"
+                              TogetherTimes="_together"
                               Days="DayCount"
                               Items="_items"
                               Today="_today"

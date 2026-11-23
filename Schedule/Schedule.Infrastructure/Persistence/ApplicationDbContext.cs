@@ -38,6 +38,7 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<TaskChecklistItem> TaskChecklistItems { get; set; }
         public DbSet<TaskComment> TaskComments { get; set; }
         public DbSet<TaskEvent> TaskEvents { get; set; }
+        public DbSet<TaskAttachment> TaskAttachments { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
             : this((DbContextOptions)options, clock, currentUserService)

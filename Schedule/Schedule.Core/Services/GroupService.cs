@@ -130,6 +130,7 @@ namespace Schedule.Core.Services
                 await db.TaskChecklistItems.Where(i => i.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskComments.Where(c => c.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskEvents.Where(e => e.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
+                await db.TaskAttachments.Where(a => a.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskCards.Where(t => t.GroupId == groupId).ExecuteDeleteAsync();
                 await db.DayReports.Where(r => r.Employee.GroupId == groupId).ExecuteDeleteAsync();
                 await db.Announcements.Where(a => a.GroupId == groupId).ExecuteDeleteAsync();

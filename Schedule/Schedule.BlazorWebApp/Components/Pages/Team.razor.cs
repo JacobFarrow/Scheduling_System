@@ -60,6 +60,9 @@ public partial class Team : ComponentBase
     // Holidays and birthdays for the days in view
     private List<DayMarker> _markers = [];
 
+    /// <summary>When the whole team is in at once (shaded green on the calendar).</summary>
+    private List<TogetherTime> _together = [];
+
     // Day reports in view, by person and day (supervisors see everyone's; everyone else only their own)
     private Dictionary<(int EmployeeId, DateOnly Date), DayReport> _dayReports = [];
     private DateOnly _trackedFrom;
@@ -77,6 +80,18 @@ public partial class Team : ComponentBase
     private IEnumerable<DateOnly> VisibleDays => Enumerable.Range(0, DayCount).Select(i => _anchor.AddDays(i));
 
     private IEnumerable<Employee> VisiblePeople => _people.Where(p => !_hidden.Contains(p.Id));
+
+    /// <summary>
+    /// When everyone is in, worked out a whole week at a time (so the day view counts the same people as the week).
+    /// </summary>
+    private async Task<List<TogetherTime>> TogetherAsync(DateOnly from, DateOnly to)
+    {
+        DateOnly weekFrom = ScheduleService.WeekStartOf(from), weekTo = ScheduleService.WeekStartOf(to).AddDays(6);
+        List<ShiftOccurrence> weeks = weekFrom == from && weekTo == to
+            ? _shifts
+            : await ScheduleService.GetTeamRangeAsync(_groupId, weekFrom, weekTo);
+        return Together.EveryoneInByWeek(weeks).Where(t => t.Date >= from && t.Date <= to).ToList();
+    }
 
     private IEnumerable<ShiftOccurrence> VisibleShifts => _shifts.Where(s => !_hidden.Contains(s.EmployeeId));
 
@@ -142,6 +157,7 @@ public partial class Team : ComponentBase
         _meetingActions.People = _people;
 
         _shifts = await ScheduleService.GetTeamRangeAsync(_groupId, from, to);
+        _together = await TogetherAsync(from, to);
         _markers = DayMarker.Build(await Holidays.GetAsync(_groupId, from, to), HolidayService.Birthdays(_people, from, to));
 
         // Supervisors see every meeting in the group; everyone else sees the ones they're invited to or created

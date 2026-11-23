@@ -25,13 +25,33 @@
                 <MudText Class="mud-text-secondary" Typo="Typo.body2">@($"{h:0.##} hours")</MudText>
             }
 
+            @if (!IsExisting)
+            {
+                <div class="day-picks">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Days</MudText>
+                    <div class="day-chips" role="group" aria-label="Days">
+                        @foreach (DateOnly day in WeekDays)
+                        {
+                            bool on = IsPicked(day);
+                            bool main = day == PickedDate;
+                            <button type="button" class="day-chip @(on ? "on" : "")" aria-pressed="@on" disabled="@main"
+                                    title="@(main ? "The day you picked" : on ? "Remove" : "Add")"
+                                    @onclick="() => ToggleDay(day)">
+                                @day.ToString("ddd")
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
+
             <MudPaper Outlined="true" Class="pa-3 rounded-lg">
                 <MudSwitch @bind-Value="_recurring" Color="Color.Tertiary" Class="ma-0">
                     <MudText Typo="Typo.body1"><b>Repeat every week</b></MudText>
                 </MudSwitch>
                 <MudText Class="mud-text-secondary" Typo="Typo.caption">
                     @(_recurring
-                        ? $"Shows on every {_date?.DayOfWeek} from this week on."
+                        ? $"Shows on every {DayNames} from this week on."
                         : "Only this week. Turn on if you work these hours every week.")
                 </MudText>
 
@@ -65,3 +85,16 @@
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" DropShadow="false">Save</MudButton>
     </DialogActions>
 </MudDialog>
+
+<style>
+    .day-picks { display: flex; flex-direction: column; gap: 4px; }
+    .day-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .day-chip {
+        min-width: 52px; padding: 6px 12px; border: 1px solid var(--app-line); border-radius: 999px;
+        background: var(--app-surface); color: var(--app-muted); font: inherit; font-size: .82rem; font-weight: 700;
+        cursor: pointer; transition: background-color .15s, color .15s, border-color .15s;
+    }
+    .day-chip:hover:not(:disabled) { border-color: var(--app-primary); color: var(--app-primary); }
+    .day-chip.on { border-color: var(--app-primary); background: var(--app-primary); color: #fff; }
+    .day-chip:disabled { cursor: default; opacity: 1; }
+</style>
