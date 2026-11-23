@@ -1,0 +1,119 @@
+@* Home page, supervisors only: everything waiting on a supervisor. Finished work in Review (to approve or send back)
+   comes first, then new stories to approve. It updates by itself when anyone changes the board. *@
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject TaskService Tasks
+@inject TaskBoardNotifier Notifier
+@inject IClock Clock
+@implements IDisposable
+
+<section class="rq">
+    <div class="section-head">
+        <h2>
+            Waiting for your review
+            @if (_items.Count > 0)
+            {
+                <span class="rq-count">@_items.Count</span>
+            }
+        </h2>
+        <a href="tasks" class="see-all">Open the board <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
+    </div>
+
+    @if (!_loaded)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="rq-empty">
+            <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Size="Size.Small" />
+            You're all caught up. Nothing is waiting for a supervisor.
+        </div>
+    }
+    else
+    {
+        <div class="rq-list">
+            @foreach (ReviewItem item in _items)
+            {
+                bool work = item.Kind == ReviewKind.Work;
+                List<Schedule.BlazorWebApp.Components.Calendar.CalendarPerson> people = item.Card.People
+                    .Select(p => p.Employee).Where(e => e != null)
+                    .Select(Schedule.BlazorWebApp.Components.Calendar.CalendarPerson.From).ToList();
+
+                <a class="rq-item @(work ? "work" : "story")" href="@TaskService.CardLink(item.Card.Id)">
+                    <span class="rq-icon">
+                        <MudIcon Icon="@(work ? Icons.Material.Rounded.RateReview : Icons.Material.Rounded.HourglassTop)" Size="Size.Small" />
+                    </span>
+                    <span class="rq-main">
+                        <span class="rq-kind">@(work ? "Review the work" : "Approve the story")</span>
+                        <span class="rq-title">@item.Card.Title</span>
+                        <span class="rq-meta">
+                            @if (people.Count > 0)
+                            {
+                                <AttendeeDots People="people" Small="true" Max="4" />
+                                <span>@string.Join(", ", people.Select(p => p.Name.Split(' ')[0]))</span>
+                            }
+                            else if (!work && item.Card.CreatedByName != null)
+                            {
+                                <span>Written by @item.Card.CreatedByName</span>
+                            }
+                            @if (item.Documents > 0)
+                            {
+                                <span class="rq-docs">
+                                    <MudIcon Icon="@Icons.Material.Rounded.Article" Size="Size.Small" />
+                                    @(item.Documents == 1 ? "1 document" : $"{item.Documents} documents")
+                                </span>
+                            }
+                        </span>
+                    </span>
+                    <span class="rq-when" title="@item.WaitingSince.ToString("ddd, MMM d, h:mm tt")">@Waiting(item.WaitingSince)</span>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="rq-chevron" />
+                </a>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public int GroupId { get; set; }
+
+    private bool _loaded;
+    private List<ReviewItem> _items = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifier.Changed += OnBoardChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _items = await Tasks.GetReviewQueueAsync(GroupId);
+        _loaded = true;
+    }
+
+    // Someone moved, approved or sent back a card: show the latest
+    private void OnBoardChanged(int groupId)
+    {
+        if (groupId == GroupId)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+        }
+    }
+
+    /// <summary>"Waiting 20 min", "3 h", "2 days".</summary>
+    private string Waiting(DateTimeOffset since)
+    {
+        TimeSpan waited = Clock.Now - since;
+        return waited.TotalMinutes < 60 ? $"{Math.Max(1, (int)waited.TotalMinutes)} min"
+            : waited.TotalHours < 24 ? $"{(int)waited.TotalHours} h"
+            : (int)waited.TotalDays == 1 ? "1 day" : $"{(int)waited.TotalDays} days";
+    }
+
+    public void Dispose() => Notifier.Changed -= OnBoardChanged;
+}

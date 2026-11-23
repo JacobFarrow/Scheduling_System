@@ -106,6 +106,13 @@
             }
         </a>
 
+        @* ---------- supervisors: work and stories waiting on them ---------- *@
+        <AuthorizeView Policy="@Security.Policies.Boss">
+            <Authorized>
+                <ReviewQueueCard GroupId="_group.Id" />
+            </Authorized>
+        </AuthorizeView>
+
         @* ---------- your day report: what you did today, for your supervisors ---------- *@
         @if (ShowReportCard)
         {
