@@ -603,6 +603,166 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
+        // ---------- HTML documents and the pictures they use ----------
+
+        /// <summary>
+        /// An HTML document's own content, for the viewer's private link (which has already checked who may see it).
+        /// Null if it isn't an HTML document.
+        /// </summary>
+        public async Task<(byte[] Data, string Name)?> GetDocumentAsync(int attachmentId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            var doc = await db.TaskAttachments.AsNoTracking()
+                .Where(a => a.Id == attachmentId && a.Data != null && a.ContentType == "text/html")
+                .Select(a => new { a.Data, a.Name })
+                .FirstOrDefaultAsync();
+            return doc == null ? null : (doc.Data, doc.Name);
+        }
+
+        // <img src="documentation-assets/step-1.png"> and the like: a picture next to the document (not a web address or data)
+        private static readonly System.Text.RegularExpressions.Regex LocalPicture = new(
+            @"(\bsrc\s*=\s*)([""'])([^""'#?:]+\.(?:png|jpe?g|gif|webp))\2",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>
+        /// An HTML document ready for the viewer: pictures it points at next to itself (like
+        /// "documentation-assets/step-1.png") are put straight into the page from the files on its card, so it shows them
+        /// without fetching anything else. Pictures that aren't on the card are left as they are. Null if it isn't an HTML
+        /// document.
+        /// </summary>
+        public async Task<(byte[] Data, string Name)?> GetDocumentWithPicturesAsync(int attachmentId)
+        {
+            var doc = await GetDocumentAsync(attachmentId);
+            if (doc == null)
+            {
+                return null;
+            }
+
+            // Only pages saved as UTF-8 (nearly all of them) are changed, so nothing else gets garbled
+            string html;
+            try
+            {
+                html = new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetString(doc.Value.Data);
+            }
+            catch (System.Text.DecoderFallbackException)
+            {
+                return doc;
+            }
+
+            List<System.Text.RegularExpressions.Match> found = LocalPicture.Matches(html).ToList();
+            if (found.Count == 0)
+            {
+                return doc;
+            }
+
+            var pictures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string path in found.Select(m => m.Groups[3].Value).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (await GetDocumentFileAsync(attachmentId, path) is { } file && file.ContentType.StartsWith("image/"))
+                {
+                    pictures[path] = $"data:{file.ContentType};base64,{Convert.ToBase64String(file.Data)}";
+                }
+            }
+            if (pictures.Count == 0)
+            {
+                return doc;
+            }
+
+            string changed = LocalPicture.Replace(html, m =>
+                pictures.TryGetValue(m.Groups[3].Value, out string data) ? m.Groups[1].Value + m.Groups[2].Value + data + m.Groups[2].Value : m.Value);
+            return (System.Text.Encoding.UTF8.GetBytes(changed), doc.Value.Name);
+        }
+
+        /// <summary>
+        /// A file a document points at, like "documentation-assets/step-1.png", found among the files on the same card
+        /// by its name (folders are ignored, and so is the end of the name if it was changed, e.g. a big .png saved as .jpg).
+        /// Other HTML documents aren't returned.
+        /// </summary>
+        public async Task<(byte[] Data, string ContentType)?> GetDocumentFileAsync(int documentId, string path)
+        {
+            string wanted = FileNameOf(path);
+            if (wanted.Length == 0)
+            {
+                return null;
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            int? cardId = await db.TaskAttachments.Where(a => a.Id == documentId && a.ContentType == "text/html")
+                .Select(a => (int?)a.TaskCardId).FirstOrDefaultAsync();
+            if (cardId == null)
+            {
+                return null;
+            }
+
+            var files = await db.TaskAttachments.AsNoTracking()
+                .Where(a => a.TaskCardId == cardId && a.Data != null && a.ContentType != "text/html")
+                .Select(a => new { a.Id, a.Name })
+                .ToListAsync();
+            var match = files.Where(f => string.Equals(f.Name, wanted, StringComparison.OrdinalIgnoreCase)).MaxBy(f => f.Id)
+                        ?? files.Where(f => SameBaseName(f.Name, wanted)).MaxBy(f => f.Id);
+            if (match == null)
+            {
+                return null;
+            }
+
+            var file = await db.TaskAttachments.AsNoTracking().Where(a => a.Id == match.Id)
+                .Select(a => new { a.Data, a.ContentType }).FirstAsync();
+            return (file.Data, file.ContentType);
+        }
+
+        // src="..." and href="..." that point at a file next to the document (not a web address, data or #anchor)
+        private static readonly System.Text.RegularExpressions.Regex LocalReference = new(
+            @"\b(?:src|href)\s*=\s*[""']([^""'#?]+\.(?:png|jpe?g|gif|webp|pdf))[""']",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>
+        /// The files a document points at that aren't on its card yet (by file name), so people know what to add.
+        /// </summary>
+        public async Task<List<string>> GetMissingDocumentFilesAsync(int groupId, int documentId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            var doc = await db.TaskAttachments.AsNoTracking()
+                .Where(a => a.Id == documentId && a.ContentType == "text/html" && a.TaskCard.GroupId == groupId)
+                .Select(a => new { a.Data, a.TaskCardId })
+                .FirstOrDefaultAsync();
+            if (doc == null)
+            {
+                return [];
+            }
+
+            string html = System.Text.Encoding.UTF8.GetString(doc.Data);
+            List<string> wanted = LocalReference.Matches(html)
+                .Select(m => m.Groups[1].Value.Trim())
+                .Where(p => !p.Contains("://") && !p.StartsWith("//") && !p.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                .Select(FileNameOf)
+                .Where(n => n.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (wanted.Count == 0)
+            {
+                return [];
+            }
+
+            List<string> have = await db.TaskAttachments
+                .Where(a => a.TaskCardId == doc.TaskCardId && a.Data != null)
+                .Select(a => a.Name)
+                .ToListAsync();
+            return wanted
+                .Where(w => !have.Any(h => string.Equals(h, w, StringComparison.OrdinalIgnoreCase) || SameBaseName(h, w)))
+                .ToList();
+        }
+
+        /// <summary>"documentation-assets/step%201.png" → "step 1.png".</summary>
+        private static string FileNameOf(string path)
+        {
+            string decoded = Uri.UnescapeDataString(path ?? "").Replace('\\', '/');
+            return decoded.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim() ?? "";
+        }
+
+        private static bool SameBaseName(string a, string b) =>
+            string.Equals(System.IO.Path.GetFileNameWithoutExtension(a), System.IO.Path.GetFileNameWithoutExtension(b),
+                StringComparison.OrdinalIgnoreCase);
+
         // ---------- what supervisors need to look at ----------
 
         /// <summary>

@@ -848,7 +848,8 @@
             { d => d.Document, doc },
             { d => d.Documents, WebDocuments },
             { d => d.CardTitle, Card?.Title ?? "" },
-            { d => d.CanReview, canReview }
+            { d => d.CanReview, canReview },
+            { d => d.GroupId, GroupId }
         };
         IDialogReference viewer = await DialogService.ShowAsync<DocumentViewerDialog>(null, parameters,
             new DialogOptions { FullScreen = true, NoHeader = false, CloseButton = false, CloseOnEscapeKey = true });
