@@ -1,0 +1,120 @@
+@* Full-screen viewer for an HTML document on a Tasks card: the page shows with its own CSS and JavaScript working,
+   walled off from the app (see the /tasks/files address). Supervisors reviewing a card in Review can approve it or
+   send it back from here. *@
+@using Schedule.Core.Entities
+
+<MudDialog Class="dv-dialog" ContentClass="dv-content">
+    <TitleContent>
+        <div class="dv-bar">
+            <span class="dv-icon"><MudIcon Icon="@Icons.Material.Rounded.Article" Size="Size.Small" /></span>
+            <div class="dv-title">
+                @if (Documents.Count > 1)
+                {
+                    <MudSelect T="int" Value="_current.Id" ValueChanged="Show" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="dv-pick">
+                        @foreach (TaskAttachment d in Documents)
+                        {
+                            <MudSelectItem T="int" Value="@d.Id">@d.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                else
+                {
+                    <b>@_current.Name</b>
+                }
+                <span>@CardTitle · added by @(_current.CreatedByName ?? "someone") on @_current.CreatedOn.ToString("MMM d, h:mm tt")</span>
+            </div>
+
+            <div class="dv-sizes" role="group" aria-label="Preview width">
+                @foreach (var (key, label, icon) in Sizes)
+                {
+                    <button type="button" class="@(_size == key ? "on" : "")" title="@label" aria-label="@label" @onclick="() => _size = key">
+                        <MudIcon Icon="@icon" Size="Size.Small" />
+                    </button>
+                }
+            </div>
+
+            <div class="dv-actions">
+                <MudIconButton Href="@Url" Target="_blank" Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small" title="Open in a new tab" aria-label="Open in a new tab" />
+                <MudIconButton Href="@($"{Url}?download=1")" Icon="@Icons.Material.Rounded.Download" Size="Size.Small" title="Download" aria-label="Download" />
+                @if (CanReview)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Rounded.Undo" Size="Size.Small"
+                               OnClick="() => Close(ReviewChoice.SendBack)">Send back</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false" StartIcon="@Icons.Material.Rounded.TaskAlt" Size="Size.Small"
+                               OnClick="() => Close(ReviewChoice.Approve)">Approve as finished</MudButton>
+                }
+                <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="() => MudDialog.Cancel()" aria-label="Close" />
+            </div>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div class="dv-stage">
+            @* The server sends every HTML document with a "sandbox" rule, so it runs as if from nowhere and can't touch the
+               app or the viewer's sign-in. (A sandbox setting on the frame itself would also stop the browser sending the
+               sign-in needed to fetch the document, leaving the frame blank.) *@
+            <iframe class="dv-frame @_size" src="@Url" title="@_current.Name" @key="_current.Id"
+                    referrerpolicy="no-referrer"></iframe>
+        </div>
+    </DialogContent>
+</MudDialog>
+
+<style>
+    .dv-dialog { display: flex; flex-direction: column; }
+    .dv-dialog .mud-dialog-title { padding: 10px 14px; border-bottom: 1px solid var(--app-line); }
+    .dv-content { flex: 1; display: flex; padding: 0 !important; margin: 0 !important; overflow: hidden; }
+    .dv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .dv-icon {
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px;
+        background: color-mix(in srgb, #7c3aed 14%, var(--app-surface)); color: color-mix(in srgb, #7c3aed 80%, var(--app-ink-mix));
+    }
+    .dv-title { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+    .dv-title b { font-size: .98rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dv-title > span { color: var(--app-muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dv-pick { max-width: 360px; }
+    .dv-pick .mud-input-control { margin: 0; }
+    .dv-sizes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--app-sunken); }
+    .dv-sizes button { display: inline-flex; padding: 5px 9px; border: 0; border-radius: 999px; background: none; color: var(--app-muted); cursor: pointer; }
+    .dv-sizes button.on { background: var(--app-surface); color: var(--app-primary); box-shadow: 0 1px 3px rgba(15, 23, 41, .14); }
+    .dv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .dv-stage { flex: 1; display: flex; justify-content: center; overflow: auto; background: var(--app-sunken); }
+    /* Documents get a white page, like they would on their own */
+    .dv-frame { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: #fff; transition: width .2s; }
+    .dv-frame.tablet { width: 820px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
+    .dv-frame.phone { width: 390px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
+    @@media (max-width: 700px) { .dv-sizes { display: none; } }
+</style>
+
+@code {
+    public enum ReviewChoice { Approve, SendBack }
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>The document to show first.</summary>
+    [Parameter] public TaskAttachment Document { get; set; } = default!;
+
+    /// <summary>All the HTML documents on the card, to switch between.</summary>
+    [Parameter] public List<TaskAttachment> Documents { get; set; } = [];
+
+    [Parameter] public string CardTitle { get; set; } = "";
+
+    /// <summary>Show Approve / Send back (a supervisor looking at a card in Review).</summary>
+    [Parameter] public bool CanReview { get; set; }
+
+    private TaskAttachment _current = default!;
+    private string _size = "full";
+
+    private static readonly (string Key, string Label, string Icon)[] Sizes =
+    [
+        ("full", "Full width", Icons.Material.Rounded.DesktopWindows),
+        ("tablet", "Tablet width", Icons.Material.Rounded.TabletMac),
+        ("phone", "Phone width", Icons.Material.Rounded.PhoneIphone)
+    ];
+
+    private string Url => $"tasks/files/{_current.Id}";
+
+    protected override void OnInitialized() => _current = Document;
+
+    private void Show(int id) => _current = Documents.FirstOrDefault(d => d.Id == id) ?? _current;
+
+    private void Close(ReviewChoice choice) => MudDialog.Close(DialogResult.Ok(choice));
+}

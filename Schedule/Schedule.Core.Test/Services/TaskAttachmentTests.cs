@@ -131,6 +131,21 @@ namespace Schedule.Core.Test.Services
             Assert.False(pdf.IsLink);
         }
 
+        [Fact]
+        public async Task Html_documents_can_be_added_and_are_marked_as_documents_to_view()
+        {
+            int id = await AddCardAsync();
+            byte[] page = System.Text.Encoding.UTF8.GetBytes("<!doctype html><style>h1{color:red}</style><h1>Guide</h1><script>1</script>");
+
+            Assert.True((await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("MudBlazor guide.html", page))).Success);
+
+            TaskAttachment doc = Assert.Single((await _tasks.GetAsync(_test.Group.Id, id)).Attachments);
+            Assert.Equal("text/html", doc.ContentType);
+            Assert.True(doc.IsDocument);
+            Assert.False(doc.IsImage);
+            Assert.Equal("text/html", TaskService.FileType("notes.HTM"));
+        }
+
         // ---------- files on comments ----------
 
         [Fact]
