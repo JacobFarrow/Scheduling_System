@@ -34,6 +34,29 @@ public static class AppTheme
             LinesDefault = "#E3E8F1",
             ActionDefault = "#5A6B85",
         },
+        // Dark mode: the same colours as wwwroot/app.css (html[data-theme="dark"])
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#3B9BE8",
+            PrimaryDarken = "#2A86D4",
+            Secondary = "#EC4899",
+            SecondaryContrastText = "#FFFFFF",
+            Tertiary = "#A78BFA",
+            Success = "#22C55E",
+            Warning = "#F59E0B",
+            Background = "#0B1220",
+            Surface = "#141D2E",
+            AppbarBackground = "#0A1D38",
+            DrawerBackground = "#141D2E",
+            TextPrimary = "#E6EDF7",
+            TextSecondary = "#9AABC4",
+            LinesDefault = "#26344C",
+            LinesInputs = "#3A4A66",
+            ActionDefault = "#9AABC4",
+            ActionDisabled = "#4A5A74",
+            ActionDisabledBackground = "#1E2A3F",
+            OverlayDark = "rgba(0, 0, 0, 0.6)",
+        },
         Typography = new Typography
         {
             Default = new DefaultTypography { FontFamily = Font, LetterSpacing = "normal" },

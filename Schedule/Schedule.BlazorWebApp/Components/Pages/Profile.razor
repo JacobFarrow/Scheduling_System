@@ -139,6 +139,50 @@
                     <MudToggleItem Value="@("List")">List</MudToggleItem>
                 </MudToggleGroup>
             </MudPaper>
+
+            @* ---------- appearance ---------- *@
+            <MudPaper Elevation="0" Outlined="true" Class="card appearance">
+                <MudText Typo="Typo.h6">Appearance</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+                    Light or dark. <b>Match my device</b> follows your computer or phone's own setting.
+                </MudText>
+                <div class="theme-options">
+                    @foreach (var (value, label, icon) in ThemeOptions)
+                    {
+                        <button type="button" class="theme-option @(value) @(_theme == value ? "on" : "")" @onclick="() => SetThemeAsync(value)">
+                            <span class="theme-preview" aria-hidden="true"><i></i><i></i><i></i></span>
+                            <span class="theme-label"><MudIcon Icon="@icon" Size="Size.Small" /> @label</span>
+                        </button>
+                    }
+                </div>
+            </MudPaper>
+
+            @* ---------- birthday ---------- *@
+            <MudPaper Elevation="0" Outlined="true" Class="card birthday">
+                <MudText Typo="Typo.h6">Birthday</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+                    Shows on the team's calendars on the day, so everyone can wish you a happy birthday. Just the day, not the year.
+                    Leave it empty if you'd rather not.
+                </MudText>
+                <div class="birthday-row">
+                    <MudSelect T="int?" @bind-Value="_birthMonth" Label="Month" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
+                        @for (int m = 1; m <= 12; m++)
+                        {
+                            int month = m;
+                            <MudSelectItem T="int?" Value="@month">@System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(month)</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudSelect T="int?" @bind-Value="_birthDay" Label="Day" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
+                        @for (int d = 1; d <= DaysInBirthMonth; d++)
+                        {
+                            int day = d;
+                            <MudSelectItem T="int?" Value="@day">@day</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="SaveBirthdayAsync"
+                               Disabled="@(!BirthdayChanged || (_birthMonth == null) != (_birthDay == null))">Save</MudButton>
+                </div>
+            </MudPaper>
         </div>
     }
 </div>
@@ -181,6 +225,9 @@
         _password = "";
         _myScheduleView = _profile.MyScheduleView ?? Automatic;
         _teamView = _profile.TeamView ?? Automatic;
+        _theme = _profile.Theme ?? "Device";
+        _birthMonth = _profile.BirthMonth;
+        _birthDay = _profile.BirthDay;
     }
 
     private async Task SetColorAsync(string? color)
@@ -272,6 +319,43 @@
         await ReportAsync(await Profiles.SetDefaultViewsAsync(
             _myScheduleView == Automatic ? null : _myScheduleView,
             _teamView == Automatic ? null : _teamView), "Saved");
+
+    // ---------- appearance ----------
+
+    // "Device" stands for null (match their device), since the buttons need a value
+    private string _theme = "Device";
+
+    private static readonly (string Value, string Label, string Icon)[] ThemeOptions =
+    [
+        ("Light", "Light", Icons.Material.Rounded.LightMode),
+        ("Dark", "Dark", Icons.Material.Rounded.DarkMode),
+        ("Device", "Match my device", Icons.Material.Rounded.Devices)
+    ];
+
+    private async Task SetThemeAsync(string value)
+    {
+        _theme = value;
+        await ReportAsync(await Profiles.SetThemeAsync(value == "Device" ? null : value), "Appearance saved");
+    }
+
+    // ---------- birthday ----------
+
+    private int? _birthMonth;
+    private int? _birthDay;
+
+    private int DaysInBirthMonth => _birthMonth is int m ? DateTime.DaysInMonth(2024, m) : 31; // 2024: February 29 is allowed
+
+    private bool BirthdayChanged => _profile != null && (_birthMonth != _profile.BirthMonth || _birthDay != _profile.BirthDay);
+
+    private async Task SaveBirthdayAsync()
+    {
+        Result result = await Profiles.SetBirthdayAsync(_birthMonth, _birthDay);
+        await ReportAsync(result, _birthMonth == null ? "Birthday removed" : "Birthday saved");
+        if (result.Success)
+        {
+            await LoadAsync();
+        }
+    }
 
     private Task ReportAsync(Result result, string successMessage)
     {

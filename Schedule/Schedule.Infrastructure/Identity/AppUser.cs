@@ -30,5 +30,8 @@ namespace Schedule.Infrastructure.Identity
 
         /// <summary>How the Team page opens: "Calendar", "Roster", "List", or null for automatic (list on phones).</summary>
         public string TeamView { get; set; }
+
+        /// <summary>Light or dark: "Light", "Dark", or null to match their device.</summary>
+        public string Theme { get; set; }
     }
 }

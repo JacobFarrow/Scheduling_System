@@ -1,0 +1,36 @@
+@* A day's holidays and birthdays, as small labels under its date. *@
+
+@{
+    List<DayMarker> today = Markers.Where(m => m.Date == Date).ToList();
+}
+@if (today.Count > 0)
+{
+    <span class="dm @(Compact ? "compact" : "")">
+        @foreach (DayMarker m in today.Take(Max))
+        {
+            <span class="dm-item @(m.Kind == DayMarkerKind.Birthday ? "birthday" : "holiday")" title="@m.Text"
+                  style="@(m.Color != null ? $"--c:{m.Color}" : "")">
+                <MudIcon Icon="@(m.Kind == DayMarkerKind.Birthday ? Icons.Material.Rounded.Cake : Icons.Material.Rounded.Celebration)" Size="Size.Small" />
+                @if (!Compact)
+                {
+                    <span class="dm-text">@m.Text</span>
+                }
+            </span>
+        }
+        @if (today.Count > Max)
+        {
+            <span class="dm-more" title="@string.Join(", ", today.Skip(Max).Select(m => m.Text))">+@(today.Count - Max)</span>
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired] public DateOnly Date { get; set; }
+
+    [Parameter] public IReadOnlyList<DayMarker> Markers { get; set; } = [];
+
+    /// <summary>Just the icons (for narrow columns); hover for the words.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    [Parameter] public int Max { get; set; } = 2;
+}

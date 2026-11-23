@@ -35,6 +35,7 @@ public partial class Team : ComponentBase
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private ProfileService Profiles { get; set; } = default!;
     [Inject] private DayReportService DayReports { get; set; } = default!;
+    [Inject] private HolidayService Holidays { get; set; } = default!;
     [Inject] private TaskService TaskService { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -55,6 +56,9 @@ public partial class Team : ComponentBase
     private List<Employee> _people = [];
     private List<ShiftOccurrence> _shifts = [];
     private List<Meeting> _meetings = [];
+
+    // Holidays and birthdays for the days in view
+    private List<DayMarker> _markers = [];
 
     // Day reports in view, by person and day (supervisors see everyone's; everyone else only their own)
     private Dictionary<(int EmployeeId, DateOnly Date), DayReport> _dayReports = [];
@@ -138,6 +142,7 @@ public partial class Team : ComponentBase
         _meetingActions.People = _people;
 
         _shifts = await ScheduleService.GetTeamRangeAsync(_groupId, from, to);
+        _markers = DayMarker.Build(await Holidays.GetAsync(_groupId, from, to), HolidayService.Birthdays(_people, from, to));
 
         // Supervisors see every meeting in the group; everyone else sees the ones they're invited to or created
         _meetings = _isBoss

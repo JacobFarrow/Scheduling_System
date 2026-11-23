@@ -25,10 +25,10 @@
     width: min(360px, calc(100vw - 32px));
     margin: 18vh auto;
     padding: 28px 26px 24px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--app-line);
     border-radius: 20px;
-    background: #fff;
-    color: #0f172a;
+    background: var(--app-surface);
+    color: var(--app-text);
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
     font-family: inherit;
     overflow: hidden; /* no scrollbar arrows while it slides in */
@@ -88,7 +88,7 @@
 
 #components-reconnect-modal p {
     margin: 0;
-    color: #64748b;
+    color: var(--app-muted);
     font-size: 0.9rem;
     line-height: 1.5;
 }

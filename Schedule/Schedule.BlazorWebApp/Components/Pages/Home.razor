@@ -11,6 +11,7 @@
 @inject NavigationManager Navigation
 @inject DayReportService DayReports
 @inject TaskService TaskService
+@inject HolidayService Holidays
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
@@ -30,6 +31,22 @@
             <h1 class="hero-hi">@Greeting, @ClaimsHelper.FirstName(context.User)</h1>
         </AuthorizeView>
         <p class="hero-sub">@Summary</p>
+        @if (_todaysHolidays.Count > 0 || _todaysBirthdays.Count > 0)
+        {
+            <div class="hero-days">
+                @foreach (SpecialDay h in _todaysHolidays)
+                {
+                    <span class="hero-day holiday"><MudIcon Icon="@Icons.Material.Rounded.Celebration" Size="Size.Small" /> @h.Name</span>
+                }
+                @foreach (BirthdayOn b in _todaysBirthdays)
+                {
+                    <span class="hero-day birthday">
+                        <MudIcon Icon="@Icons.Material.Rounded.Cake" Size="Size.Small" />
+                        @(b.Person.Id == _me?.Id ? "Happy birthday to you!" : $"It's {PersonStyle.FirstName(b.Person.Name)}'s birthday")
+                    </span>
+                }
+            </div>
+        }
     </section>
 
     @if (_loaded && _group == null)
@@ -285,6 +302,8 @@
     private List<(Employee Person, List<ShiftOccurrence> Shifts)> _inToday = [];
     private DayReport? _todayReport;
     private List<TaskCard> _myCards = [];
+    private List<SpecialDay> _todaysHolidays = [];
+    private List<BirthdayOn> _todaysBirthdays = [];
 
     private static string ColumnColor(Schedule.Core.Entities.Enums.TaskColumn c) => c switch
     {
@@ -353,6 +372,8 @@
         if (_group != null)
         {
             List<Employee> team = await Employees.GetTeamAsync(_group.Id);
+            _todaysHolidays = await Holidays.GetAsync(_group.Id, _today, _today);
+            _todaysBirthdays = HolidayService.Birthdays(team, _today, _today);
             List<ShiftOccurrence> shifts = await Schedules.GetTeamRangeAsync(_group.Id, _today, _today);
 
             _inToday = team

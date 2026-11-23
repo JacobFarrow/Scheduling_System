@@ -66,13 +66,13 @@
     .role-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .role-option {
         display: flex; gap: 10px; align-items: flex-start; text-align: left;
-        padding: 12px; border: 1.5px solid #e2e8f0; border-radius: 12px; background: #fff;
+        padding: 12px; border: 1.5px solid var(--app-line); border-radius: 12px; background: var(--app-surface);
         font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, background .15s;
     }
-    .role-option:hover { border-color: #cbd5e1; }
-    .role-option.on { border-color: #006eb6; background: #f0f7ff; }
+    .role-option:hover { border-color: var(--app-line-strong); }
+    .role-option.on { border-color: #006eb6; background: var(--app-sunken); }
     .role-option .mud-icon-root { color: #006eb6; flex-shrink: 0; }
-    .role-option small { display: block; color: #64748b; font-size: .75rem; line-height: 1.35; margin-top: 2px; }
+    .role-option small { display: block; color: var(--app-muted); font-size: .75rem; line-height: 1.35; margin-top: 2px; }
     @@media (max-width: 520px) { .role-options { grid-template-columns: 1fr; } }
 </style>
 

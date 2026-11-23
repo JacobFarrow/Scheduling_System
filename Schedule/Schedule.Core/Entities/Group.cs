@@ -18,6 +18,9 @@ namespace Schedule.Core.Entities
         /// </summary>
         public string JoinCode { get; set; }
 
+        /// <summary>Show US public holidays (New Year's Day, Thanksgiving...) on the group's calendars.</summary>
+        public bool ShowPublicHolidays { get; set; } = true;
+
         public List<Employee> Members { get; set; } = new();
         public List<Meeting> Meetings { get; set; } = new();
     }

@@ -67,17 +67,17 @@
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
         width: 40px; height: 40px; border-radius: 12px; background: #dcfce7; color: #15803d;
     }
-    .drd-optional { font-weight: 500; color: #94a3b8; }
+    .drd-optional { font-weight: 500; color: var(--app-faint); }
     .drd-cards { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 220px; overflow-y: auto; }
     .drd-card {
-        display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1.5px solid #e2e8f0; border-radius: 10px;
-        background: #fff; font: inherit; font-size: .88rem; text-align: left; cursor: pointer;
+        display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1.5px solid var(--app-line); border-radius: 10px;
+        background: var(--app-surface); font: inherit; font-size: .88rem; text-align: left; cursor: pointer;
     }
-    .drd-card .mud-icon-root { color: #94a3b8; }
+    .drd-card .mud-icon-root { color: var(--app-faint); }
     .drd-card.on { border-color: #0d9488; background: #f0fdfa; }
     .drd-card.on .mud-icon-root { color: #0d9488; }
     .drd-card-title { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .drd-card-col { flex-shrink: 0; font-size: .72rem; font-weight: 700; color: #64748b; }
+    .drd-card-col { flex-shrink: 0; font-size: .72rem; font-weight: 700; color: var(--app-muted); }
 </style>
 
 @code {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Schedule.Core.Common;
 using Schedule.Core.Entities;
 using Schedule.Core.Entities.Common;
 using Microsoft.EntityFrameworkCore;
@@ -145,6 +146,31 @@ namespace Schedule.Core.Services
                 e.PhotoVersion = photoVersion;
             }
             await db.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Sets someone's birthday in all their groups (null month and day to remove it). February 29 is allowed.
+        /// </summary>
+        public async Task<Result> SetBirthdayAsync(string userId, int? month, int? day)
+        {
+            if (month == null || day == null)
+            {
+                month = null;
+                day = null;
+            }
+            else if (!HolidayService.IsValidBirthday(month.Value, day.Value))
+            {
+                return Result.Fail("That isn't a real date.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            foreach (Employee e in await db.Employees.Where(e => e.UserId == userId).ToListAsync())
+            {
+                e.BirthMonth = month;
+                e.BirthDay = day;
+            }
+            await db.SaveChangesAsync();
+            return Result.Ok();
         }
 
         /// <summary>Everyone currently on the group's team (supervisors included), sorted by name.</summary>

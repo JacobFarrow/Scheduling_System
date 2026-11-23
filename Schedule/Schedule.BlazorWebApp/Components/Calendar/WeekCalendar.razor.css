@@ -1,9 +1,9 @@
 .wc {
     --wc-time-col: 64px;
-    --wc-line: #eef2f6;
-    --wc-line-strong: #e2e8f0;
+    --wc-line: var(--app-line-soft);
+    --wc-line-strong: var(--app-line);
     --wc-today: #006eb6;
-    background: #fff;
+    background: var(--app-surface);
     user-select: none;
 }
 
@@ -33,7 +33,7 @@
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #64748b;
+    color: var(--app-muted);
 }
 
 .wc-date {
@@ -44,7 +44,7 @@
     height: 36px;
     text-align: center;
     border-radius: 50%;
-    color: #0f172a;
+    color: var(--app-text);
 }
 
 .wc-dayhead.today .wc-dow {
@@ -58,7 +58,7 @@
 
 .wc-dayhours {
     font-size: 0.72rem;
-    color: #64748b;
+    color: var(--app-muted);
     min-height: 1em;
 }
 
@@ -85,7 +85,7 @@
     right: 10px;
     transform: translateY(-50%);
     font-size: 0.7rem;
-    color: #94a3b8;
+    color: var(--app-faint);
     white-space: nowrap;
 }
 
@@ -98,7 +98,7 @@
 }
 
 .wc-day.today {
-    background-color: #f5f9fd;
+    background-color: var(--app-today);
 }
 
 /* ---------- blocks ---------- */
@@ -146,9 +146,9 @@
 
 /* One colour per person (set with --item-color) */
 .wc-item.custom {
-    background: color-mix(in srgb, var(--item-color) 14%, white);
+    background: color-mix(in srgb, var(--item-color) 14%, var(--app-surface));
     border-color: var(--item-color);
-    color: color-mix(in srgb, var(--item-color) 65%, black);
+    color: color-mix(in srgb, var(--item-color) 65%, var(--app-ink-mix));
 }
 
 .wc.readonly .wc-day {

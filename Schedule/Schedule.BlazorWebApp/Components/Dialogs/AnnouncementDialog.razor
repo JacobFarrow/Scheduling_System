@@ -64,14 +64,14 @@
     .kind-option {
         --c: #006eb6;
         display: flex; align-items: center; justify-content: center; gap: 6px;
-        padding: 10px; border: 1.5px solid #e2e8f0; border-radius: 12px; background: #fff;
+        padding: 10px; border: 1.5px solid var(--app-line); border-radius: 12px; background: var(--app-surface);
         font: inherit; font-weight: 600; color: inherit; cursor: pointer; transition: border-color .15s, background .15s;
     }
     .kind-option.event { --c: #db2777; }
     .kind-option.important { --c: #d97706; }
     .kind-option .mud-icon-root { color: var(--c); }
-    .kind-option:hover { border-color: #cbd5e1; }
-    .kind-option.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, white); }
+    .kind-option:hover { border-color: var(--app-line-strong); }
+    .kind-option.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, var(--app-surface)); }
     @@media (max-width: 520px) { .dates { flex-direction: column !important; } }
 </style>
 

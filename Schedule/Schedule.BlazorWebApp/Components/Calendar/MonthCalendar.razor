@@ -25,6 +25,7 @@
                     <button class="mc-date" @onclick="() => OnDayClick.InvokeAsync(day)" aria-label="@($"Open {day:dddd, MMMM d}")">
                         @(day.Day == 1 ? day.ToString("MMM d") : day.Day.ToString())
                     </button>
+                    <DayMarkers Date="day" Markers="Markers" Max="2" />
 
                     @foreach (CalendarItem item in dayItems.Take(shown))
                     {
@@ -56,6 +57,9 @@
     [Parameter, EditorRequired] public DateOnly Month { get; set; }
 
     [Parameter] public IReadOnlyList<CalendarItem> Items { get; set; } = [];
+
+    /// <summary>Holidays and birthdays, shown under each day's date.</summary>
+    [Parameter] public IReadOnlyList<DayMarker> Markers { get; set; } = [];
 
     [Parameter] public DateOnly? Today { get; set; }
 

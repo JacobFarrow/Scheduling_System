@@ -1,0 +1,49 @@
+.dm {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+    max-width: 100%;
+}
+
+.dm-item {
+    --c: #db2777;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: 100%;
+    padding: 1px 7px 1px 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c) 14%, var(--app-surface));
+    color: color-mix(in srgb, var(--c) 75%, var(--app-text));
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+/* Holidays in amber; birthdays in the person's own colour */
+.dm-item.holiday {
+    --c: #d97706;
+}
+
+.dm-item ::deep .mud-icon-root {
+    flex-shrink: 0;
+    font-size: 0.85rem;
+}
+
+.dm-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dm.compact .dm-item {
+    padding: 2px;
+}
+
+.dm-more {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--app-muted);
+}

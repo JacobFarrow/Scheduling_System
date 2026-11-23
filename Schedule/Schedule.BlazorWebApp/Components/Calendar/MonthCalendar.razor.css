@@ -1,6 +1,6 @@
 .mc {
-    --mc-line: #eef2f6;
-    border-top: 1px solid #e2e8f0;
+    --mc-line: var(--app-line-soft);
+    border-top: 1px solid var(--app-line);
 }
 
 .mc-head,
@@ -15,8 +15,8 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #64748b;
-    border-bottom: 1px solid #e2e8f0;
+    color: var(--app-muted);
+    border-bottom: 1px solid var(--app-line);
 }
 
 .mc-day {
@@ -35,15 +35,15 @@
 }
 
 .mc-day.other {
-    background: #fafbfc;
+    background: var(--app-sunken);
 }
 
 .mc-day.other .mc-date {
-    color: #94a3b8;
+    color: var(--app-faint);
 }
 
 .mc-day.today {
-    background: #f5f9fd;
+    background: var(--app-today);
 }
 
 .mc-date {
@@ -57,12 +57,12 @@
     font: inherit;
     font-size: 0.82rem;
     font-weight: 600;
-    color: #334155;
+    color: var(--app-text);
     cursor: pointer;
 }
 
 .mc-date:hover {
-    background: #eef2f6;
+    background: var(--app-sunken);
 }
 
 .mc-day.today .mc-date {
@@ -82,8 +82,8 @@
     padding: 2px 4px 2px 8px;
     border: none;
     border-radius: 6px;
-    background: color-mix(in srgb, var(--c) 12%, white);
-    color: color-mix(in srgb, var(--c) 65%, black);
+    background: color-mix(in srgb, var(--c) 12%, var(--app-surface));
+    color: color-mix(in srgb, var(--c) 65%, var(--app-ink-mix));
     font: inherit;
     font-size: 0.74rem;
     text-align: left;
@@ -92,7 +92,7 @@
 }
 
 .mc-item:hover {
-    background: color-mix(in srgb, var(--c) 20%, white);
+    background: color-mix(in srgb, var(--c) 20%, var(--app-surface));
 }
 
 /* The coloured edge: the person's colour, or one band per person expected at a meeting */
@@ -204,4 +204,9 @@
 
 .mc-item:hover {
     transform: translateX(2px);
+}
+
+/* Holidays and birthdays under the date */
+.mc-day ::deep .dm {
+    justify-content: flex-start;
 }

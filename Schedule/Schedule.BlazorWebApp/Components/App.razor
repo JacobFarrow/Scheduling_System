@@ -7,6 +7,16 @@
     <meta name="theme-color" content="#006EB6" />
     <base href="/" />
 
+    @* Dark mode: apply the saved choice before anything is drawn, so the page doesn't flash white (see js/theme.js) *@
+    <script>
+        (function () {
+            var choice = "device";
+            try { choice = localStorage.getItem("theme") || "device"; } catch (e) { }
+            var dark = choice === "dark" || (choice !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+            document.documentElement.dataset.theme = dark ? "dark" : "light";
+        })();
+    </script>
+
     <ResourcePreloader />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     @* The app's font: Plus Jakarta Sans (bold, friendly headings and clean body text) *@
@@ -28,6 +38,7 @@
     <script src="js/profile-cropper.js"></script>
     <script src="js/hovercard.js"></script>
     <script src="js/taskboard.js"></script>
+    <script src="js/theme.js"></script>
 </body>
 
 </html>
