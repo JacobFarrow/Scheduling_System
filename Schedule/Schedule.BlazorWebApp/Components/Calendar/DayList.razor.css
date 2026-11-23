@@ -47,7 +47,7 @@
 
 .today .dl-dow,
 .today .dl-num {
-    color: #006eb6;
+    color: var(--app-primary);
 }
 
 .dl-label {
@@ -69,7 +69,7 @@
 .dl-total {
     font-size: 0.82rem;
     font-weight: 700;
-    color: #006eb6;
+    color: var(--app-primary);
 }
 
 /* Days with nothing on: one short line */

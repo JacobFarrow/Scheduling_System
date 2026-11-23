@@ -112,7 +112,7 @@
 
 .mc-item.meeting {
     --c: #f59e0b;
-    color: #78350f;
+    color: color-mix(in srgb, #d97706 70%, var(--app-ink-mix));
 }
 
 .mc-item.custom {
@@ -140,7 +140,7 @@
     font: inherit;
     font-size: 0.72rem;
     font-weight: 600;
-    color: #006eb6;
+    color: var(--app-primary);
     cursor: pointer;
 }
 

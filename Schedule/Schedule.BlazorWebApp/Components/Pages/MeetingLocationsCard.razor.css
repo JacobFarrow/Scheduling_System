@@ -24,7 +24,7 @@
     width: 40px;
     height: 40px;
     border-radius: 12px;
-    background: #fde7f3;
+    background: color-mix(in srgb, #ec4899 13%, var(--app-surface));
     color: #db2777;
     flex-shrink: 0;
 }

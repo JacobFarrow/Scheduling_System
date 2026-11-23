@@ -162,7 +162,7 @@
 }
 
 .name.link:hover {
-    color: #006eb6;
+    color: var(--app-primary);
     text-decoration: underline;
 }
 
@@ -170,8 +170,8 @@
     margin-left: 6px;
     padding: 1px 6px;
     border-radius: 999px;
-    background: #e0efff;
-    color: #006eb6;
+    background: color-mix(in srgb, #006eb6 12%, var(--app-surface));
+    color: var(--app-primary);
     font-size: 0.68rem;
     font-weight: 700;
 }
@@ -200,7 +200,7 @@
 
 .roster th.today .dow,
 .roster th.today .date {
-    color: #006eb6;
+    color: var(--app-primary);
     font-weight: 700;
 }
 
@@ -259,7 +259,7 @@
 }
 
 .meetings-row td {
-    background: #fffbf2;
+    background: color-mix(in srgb, #f59e0b 6%, var(--app-surface));
 }
 
 .meetings-row .label {
@@ -267,7 +267,7 @@
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #b45309;
+    color: color-mix(in srgb, #d97706 85%, var(--app-ink-mix));
 }
 
 .empty {

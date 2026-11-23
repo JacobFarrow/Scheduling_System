@@ -181,7 +181,7 @@
     padding: 8px 16px;
     border: none;
     background: none;
-    color: #b91c1c;
+    color: color-mix(in srgb, #dc2626 85%, var(--app-ink-mix));
     font: inherit;
     font-size: 0.9rem;
     text-align: left;
@@ -189,7 +189,7 @@
 }
 
 .signout-btn:hover {
-    background: #fef2f2;
+    background: color-mix(in srgb, #ef4444 8%, var(--app-surface));
 }
 
 .menu-toggle {
