@@ -99,6 +99,7 @@ namespace Schedule.Infrastructure.Persistence.Configurations
             builder.Property(a => a.ContentType).HasMaxLength(50);
             builder.Ignore(a => a.IsImage);
             builder.Ignore(a => a.IsLink);
+            builder.Ignore(a => a.IsDocument);
 
             builder.HasOne(a => a.TaskComment)
                 .WithMany(c => c.Attachments)

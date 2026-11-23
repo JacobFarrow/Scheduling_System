@@ -8,6 +8,7 @@
 @inject IClock Clock
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject IDialogService DialogService
 @implements IAsyncDisposable
 
 <MudDialog>
@@ -29,6 +30,19 @@
     <DialogContent>
         <div class="tcd-grid @(Card != null ? "with-panel" : "")">
         <MudStack Spacing="3" Class="pt-1 tcd-form">
+            @if (Card?.Column == TaskColumn.Review && WebDocuments.Count > 0)
+            {
+                @* The work to review, one click away *@
+                <div class="tcd-review">
+                    <MudIcon Icon="@Icons.Material.Rounded.RateReview" Size="Size.Small" />
+                    <span>@(IsBoss ? "Ready for your review. Open the document to approve it or send it back." : "Waiting for a supervisor to review.")</span>
+                    @foreach (TaskAttachment doc in WebDocuments.Take(3))
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Size="Size.Small"
+                                   StartIcon="@Icons.Material.Rounded.Visibility" OnClick="() => ViewDocumentAsync(doc)">@doc.Name</MudButton>
+                    }
+                </div>
+            }
             @if (Card?.SentBackNote != null && Card.Column == TaskColumn.InProgress)
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Text" Icon="@Icons.Material.Rounded.Undo">
@@ -260,7 +274,7 @@
                                     }
                                     @if (c.Attachments.Count > 0)
                                     {
-                                        <TaskFiles Files="c.Attachments" Compact="true" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" />
+                                        <TaskFiles Files="c.Attachments" Compact="true" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" OnView="ViewDocumentAsync" />
                                     }
                                 </div>
                             </div>
@@ -305,7 +319,7 @@
                     List<TaskAttachment> cardFiles = _detail.Attachments.Where(a => a.TaskCommentId == null).ToList();
                     List<TaskAttachment> links = cardFiles.Where(a => a.IsLink).ToList();
 
-                    <TaskFiles Files="cardFiles" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" />
+                    <TaskFiles Files="cardFiles" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" OnView="ViewDocumentAsync" />
 
                     @if (links.Count > 0)
                     {
@@ -497,6 +511,12 @@
     .tcd-upload:hover { border-color: var(--app-primary); background: var(--app-primary-soft); }
     .tcd-upload.busy { opacity: .6; cursor: progress; }
     .tcd-upload input { display: none; }
+    .tcd-review {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px;
+        background: color-mix(in srgb, #7c3aed 10%, var(--app-surface)); color: color-mix(in srgb, #7c3aed 75%, var(--app-ink-mix));
+        font-size: .86rem; font-weight: 600;
+    }
+    .tcd-review > span { flex: 1; min-width: 180px; }
     .tcd-attach {
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; margin-top: 4px;
         border: 1px solid var(--app-line); border-radius: 10px; color: var(--app-muted); cursor: pointer;
@@ -685,7 +705,7 @@
             }
             if (TaskService.FileType(name) == null)
             {
-                return (null, $"“{name}” can't be added. Pictures, PDFs, Office files, text and zip files can.");
+                return (null, $"“{name}” can't be added. Pictures, HTML documents, PDFs, Office files, text and zip files can.");
             }
             using var memory = new MemoryStream();
             await using (Stream stream = await data.OpenReadStreamAsync(TaskService.MaxFileBytes))
@@ -812,6 +832,31 @@
                 // The page is already gone
             }
             _self.Dispose();
+        }
+    }
+
+    // ---------- viewing HTML documents ----------
+
+    /// <summary>Every HTML document on the card, newest first (on the card itself and in comments).</summary>
+    private List<TaskAttachment> WebDocuments => _detail?.Attachments.Where(a => a.IsDocument).OrderByDescending(a => a.Id).ToList() ?? [];
+
+    private async Task ViewDocumentAsync(TaskAttachment doc)
+    {
+        bool canReview = IsBoss && Card?.Column == TaskColumn.Review;
+        var parameters = new DialogParameters<DocumentViewerDialog>
+        {
+            { d => d.Document, doc },
+            { d => d.Documents, WebDocuments },
+            { d => d.CardTitle, Card?.Title ?? "" },
+            { d => d.CanReview, canReview }
+        };
+        IDialogReference viewer = await DialogService.ShowAsync<DocumentViewerDialog>(null, parameters,
+            new DialogOptions { FullScreen = true, NoHeader = false, CloseButton = false, CloseOnEscapeKey = true });
+
+        // Approving or sending back from the viewer does the same as the buttons at the bottom of the card
+        if (await viewer.Result is { Canceled: false, Data: DocumentViewerDialog.ReviewChoice choice } && canReview)
+        {
+            Close(choice == DocumentViewerDialog.ReviewChoice.Approve ? TaskDialogAction.ApproveWork : TaskDialogAction.SendBack);
         }
     }
 

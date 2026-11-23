@@ -67,6 +67,26 @@ public static class PhotoEndpoints
             http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
             http.Response.Headers.XContentTypeOptions = "nosniff";
             var (data, type, name) = file.Value;
+
+            if (type == "text/html" && http.Request.Query.ContainsKey("download"))
+            {
+                return Results.File(data, type, fileDownloadName: name);
+            }
+            if (type == "text/html")
+            {
+                // HTML documents are shown, with their own CSS and JavaScript working, but walled off from the app:
+                // "sandbox" makes the browser treat the page as coming from nowhere, so its script can't read the app,
+                // use the viewer's sign-in, or reach anything else on this site. Only the app itself may show it in a frame.
+                http.Response.Headers.ContentSecurityPolicy =
+                    "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads; " +
+                    // (not 'self': a sandboxed page has no origin of its own, so 'self' would match nothing)
+                    $"frame-ancestors https://{http.Request.Host} http://{http.Request.Host}";
+                http.Response.Headers["Referrer-Policy"] = "no-referrer";
+                // Always fetched fresh, so these safety rules can never come from an old saved copy
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.File(data, "text/html");
+            }
+
             // Pictures show in the browser; anything else downloads (so nothing uploaded runs as a page on this site)
             return type.StartsWith("image/")
                 ? Results.File(data, type)

@@ -678,6 +678,8 @@ namespace Schedule.Core.Services
             [".gif"] = "image/gif",
             [".webp"] = "image/webp",
             [".pdf"] = "application/pdf",
+            [".html"] = "text/html",
+            [".htm"] = "text/html",
             [".txt"] = "text/plain",
             [".log"] = "text/plain",
             [".md"] = "text/markdown",
@@ -732,7 +734,7 @@ namespace Schedule.Core.Services
             }
             if (FileType(file.Name) == null)
             {
-                return Result.Fail($"“{file.Name}” can't be added. Pictures, PDFs, Office files, text and zip files can.");
+                return Result.Fail($"“{file.Name}” can't be added. Pictures, HTML documents, PDFs, Office files, text and zip files can.");
             }
             return Result.Ok();
         }

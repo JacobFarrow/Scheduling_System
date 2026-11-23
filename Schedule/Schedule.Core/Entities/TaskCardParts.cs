@@ -88,6 +88,9 @@ namespace Schedule.Core.Entities
         /// <summary>A picture (shown on the card), rather than a file to download or a link.</summary>
         public bool IsImage => Url == null && ContentType != null && ContentType.StartsWith("image/");
 
+        /// <summary>A web page document (HTML, with its own CSS and JavaScript) that can be viewed in the app.</summary>
+        public bool IsDocument => Url == null && ContentType == "text/html";
+
         /// <summary>A link to a web page.</summary>
         public bool IsLink => Url != null;
     }
