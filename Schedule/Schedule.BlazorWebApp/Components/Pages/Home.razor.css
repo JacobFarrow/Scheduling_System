@@ -77,8 +77,8 @@ a.up-next:hover {
 }
 
 .up-icon.meeting {
-    background: #fff1d6;
-    color: #c2410c;
+    background: color-mix(in srgb, #f59e0b 15%, var(--app-surface));
+    color: color-mix(in srgb, #ea580c 85%, var(--app-ink-mix));
 }
 
 .up-icon.shift {
@@ -87,7 +87,7 @@ a.up-next:hover {
 }
 
 .up-icon.free {
-    background: #fff6d8;
+    background: color-mix(in srgb, #f59e0b 15%, var(--app-surface));
     color: #d18a00;
 }
 
@@ -268,7 +268,7 @@ a.up-next:hover {
     padding: 2px 8px 2px 6px;
     border-radius: 999px;
     background: var(--app-surface);
-    color: #15803d;
+    color: color-mix(in srgb, #16a34a 80%, var(--app-ink-mix));
     font-size: 0.68rem;
     font-weight: 800;
 }
@@ -425,14 +425,14 @@ a.up-next:hover {
     gap: 14px;
     margin: -16px 0 32px;
     padding: 16px 18px;
-    border: 1px solid #bbf7d0;
+    border: 1px solid color-mix(in srgb, #22c55e 30%, var(--app-surface));
     border-radius: 18px;
-    background: #f0fdf4;
+    background: color-mix(in srgb, #22c55e 9%, var(--app-surface));
 }
 
 .day-report:not(.sent) {
-    border-color: #bfdbfe;
-    background: #eff6ff;
+    border-color: color-mix(in srgb, #3b82f6 30%, var(--app-surface));
+    background: color-mix(in srgb, #3b82f6 8%, var(--app-surface));
 }
 
 .dr-icon {
@@ -541,7 +541,7 @@ a.up-next:hover {
 }
 
 .task-meta .late {
-    color: #b91c1c;
+    color: color-mix(in srgb, #dc2626 85%, var(--app-ink-mix));
 }
 
 .more-cards {

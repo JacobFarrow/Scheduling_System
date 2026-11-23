@@ -65,7 +65,7 @@
     .drd-title { display: flex; align-items: center; gap: 12px; }
     .drd-icon {
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-        width: 40px; height: 40px; border-radius: 12px; background: #dcfce7; color: #15803d;
+        width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, #22c55e 18%, var(--app-surface)); color: color-mix(in srgb, #16a34a 80%, var(--app-ink-mix));
     }
     .drd-optional { font-weight: 500; color: var(--app-faint); }
     .drd-cards { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 220px; overflow-y: auto; }
@@ -74,7 +74,7 @@
         background: var(--app-surface); font: inherit; font-size: .88rem; text-align: left; cursor: pointer;
     }
     .drd-card .mud-icon-root { color: var(--app-faint); }
-    .drd-card.on { border-color: #0d9488; background: #f0fdfa; }
+    .drd-card.on { border-color: #0d9488; background: color-mix(in srgb, #14b8a6 9%, var(--app-surface)); }
     .drd-card.on .mud-icon-root { color: #0d9488; }
     .drd-card-title { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .drd-card-col { flex-shrink: 0; font-size: .72rem; font-weight: 700; color: var(--app-muted); }
