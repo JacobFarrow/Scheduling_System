@@ -176,9 +176,9 @@
                     </button>
                     <button type="button" role="tab" class="@(_tab == "files" ? "on" : "")" @onclick="@(() => _tab = "files")">
                         Files
-                        @if (_detail?.Attachments.Count > 0)
+                        @if (_detail?.Attachments.Count(a => a.TaskCommentId == null) is > 0 and var fileCount)
                         {
-                            <b>@_detail.Attachments.Count</b>
+                            <b>@fileCount</b>
                         }
                     </button>
                     <button type="button" role="tab" class="@(_tab == "history" ? "on" : "")" @onclick="@(() => _tab = "history")">History</button>
@@ -254,7 +254,14 @@
                                             <button type="button" class="tcd-link" @onclick="() => DeleteCommentAsync(c)">Delete</button>
                                         }
                                     </div>
-                                    <div class="tcd-comment-text">@c.Text</div>
+                                    @if (!string.IsNullOrEmpty(c.Text))
+                                    {
+                                        <div class="tcd-comment-text">@c.Text</div>
+                                    }
+                                    @if (c.Attachments.Count > 0)
+                                    {
+                                        <TaskFiles Files="c.Attachments" Compact="true" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" />
+                                    }
                                 </div>
                             </div>
                         }
@@ -263,38 +270,41 @@
                             <div class="tcd-empty">No comments yet. Ask a question or share an update.</div>
                         }
                     </div>
+                    @if (_commentFiles.Count > 0)
+                    {
+                        @* Waiting to go with the comment *@
+                        <div class="tcd-pending">
+                            @foreach (PendingFile file in _commentFiles)
+                            {
+                                <span class="tcd-pending-file">
+                                    <MudIcon Icon="@(TaskService.FileType(file.Name)?.StartsWith("image/") == true ? Icons.Material.Rounded.Image : Icons.Material.Rounded.InsertDriveFile)" Size="Size.Small" />
+                                    <span>@file.Name</span>
+                                    <button type="button" aria-label="Remove @file.Name" @onclick="() => _commentFiles.Remove(file)">
+                                        <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
+                                    </button>
+                                </span>
+                            }
+                        </div>
+                    }
                     <div class="tcd-add">
                         <MudTextField @bind-Value="_newComment" Placeholder="Write a comment" Variant="Variant.Outlined" Margin="Margin.Dense"
                                       Immediate="true" Lines="2" AutoGrow="true" MaxLines="6" MaxLength="TaskService.MaxComment" />
+                        <label class="tcd-attach @(_uploading ? "busy" : "")" title="Add pictures or files (or paste a screenshot)">
+                            <MudIcon Icon="@Icons.Material.Rounded.AttachFile" Size="Size.Small" />
+                            <input type="file" accept="@TaskService.AcceptedFiles" multiple @ref="_commentInput"
+                                   @onchange="CommentFilesChosenAsync" disabled="@_uploading" />
+                        </label>
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="AddCommentAsync"
-                                   Disabled="@string.IsNullOrWhiteSpace(_newComment)">Post</MudButton>
+                                   Disabled="@(string.IsNullOrWhiteSpace(_newComment) && _commentFiles.Count == 0)">Post</MudButton>
                     </div>
                 }
                 else if (_tab == "files")
                 {
-                    List<TaskAttachment> pictures = _detail.Attachments.Where(a => a.IsImage).ToList();
-                    List<TaskAttachment> links = _detail.Attachments.Where(a => !a.IsImage).ToList();
+                    @* Files added with comments show on those comments, not here *@
+                    List<TaskAttachment> cardFiles = _detail.Attachments.Where(a => a.TaskCommentId == null).ToList();
+                    List<TaskAttachment> links = cardFiles.Where(a => a.IsLink).ToList();
 
-                    @if (pictures.Count > 0)
-                    {
-                        <div class="tcd-pictures">
-                            @foreach (TaskAttachment pic in pictures)
-                            {
-                                <figure class="tcd-picture">
-                                    <a href="@FileUrl(pic)" target="_blank" rel="noopener" title="Open full size">
-                                        <img src="@FileUrl(pic)" alt="@pic.Name" loading="lazy" />
-                                    </a>
-                                    <figcaption>
-                                        <span>@pic.Name</span>
-                                        @if (!ReadOnly && CanRemove(pic))
-                                        {
-                                            <button type="button" class="tcd-link" @onclick="() => RemoveFileAsync(pic)">Remove</button>
-                                        }
-                                    </figcaption>
-                                </figure>
-                            }
-                        </div>
-                    }
+                    <TaskFiles Files="cardFiles" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" />
 
                     @if (links.Count > 0)
                     {
@@ -313,17 +323,17 @@
                         </ul>
                     }
 
-                    @if (_detail.Attachments.Count == 0)
+                    @if (cardFiles.Count == 0)
                     {
-                        <div class="tcd-empty">No pictures or links yet.@(ReadOnly ? "" : " Add a screenshot, or paste one with Ctrl+V.")</div>
+                        <div class="tcd-empty">No pictures, files or links yet.@(ReadOnly ? "" : " Add a screenshot, or paste one with Ctrl+V.")</div>
                     }
 
                     @if (!ReadOnly)
                     {
                         <label class="tcd-upload @(_uploading ? "busy" : "")">
-                            <MudIcon Icon="@Icons.Material.Rounded.AddPhotoAlternate" Size="Size.Small" />
-                            @(_uploading ? "Adding…" : "Add pictures")
-                            <input type="file" accept="image/*" multiple @ref="_fileInput" @onchange="PicturesChosenAsync" disabled="@_uploading" />
+                            <MudIcon Icon="@Icons.Material.Rounded.AttachFile" Size="Size.Small" />
+                            @(_uploading ? "Adding…" : "Add pictures or files")
+                            <input type="file" accept="@TaskService.AcceptedFiles" multiple @ref="_fileInput" @onchange="CardFilesChosenAsync" disabled="@_uploading" />
                         </label>
                         <div class="tcd-add-link">
                             <MudTextField @bind-Value="_linkUrl" Placeholder="Paste a link" Variant="Variant.Outlined" Margin="Margin.Dense"
@@ -474,12 +484,6 @@
     .tcd-effort-pick.on { border-color: var(--app-primary); background: var(--app-primary); color: #fff; }
     .tcd-effort-pick:disabled { cursor: default; }
     .tcd-effort-name { margin-left: 4px; font-size: .82rem; color: var(--app-muted); }
-    .tcd-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .tcd-picture { margin: 0; overflow: hidden; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-sunken); }
-    .tcd-picture a { display: block; }
-    .tcd-picture img { display: block; width: 100%; height: 110px; object-fit: cover; }
-    .tcd-picture figcaption { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: .74rem; color: var(--app-muted); }
-    .tcd-picture figcaption span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tcd-links { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
     .tcd-links li { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 8px; font-size: .86rem; }
     .tcd-links li:hover { background: var(--app-sunken); }
@@ -492,6 +496,21 @@
     .tcd-upload:hover { border-color: var(--app-primary); background: var(--app-primary-soft); }
     .tcd-upload.busy { opacity: .6; cursor: progress; }
     .tcd-upload input { display: none; }
+    .tcd-attach {
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; margin-top: 4px;
+        border: 1px solid var(--app-line); border-radius: 10px; color: var(--app-muted); cursor: pointer;
+    }
+    .tcd-attach:hover { border-color: var(--app-primary); color: var(--app-primary); }
+    .tcd-attach.busy { opacity: .6; cursor: progress; }
+    .tcd-attach input { display: none; }
+    .tcd-pending { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tcd-pending-file {
+        display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; border-radius: 999px;
+        background: var(--app-primary-soft); color: var(--app-primary); font-size: .78rem; font-weight: 600;
+    }
+    .tcd-pending-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tcd-pending-file button { display: inline-flex; padding: 1px; border: none; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+    .tcd-pending-file .mud-icon-root { font-size: .95rem; }
     .tcd-add-link { display: flex; flex-direction: column; gap: 6px; }
     .tcd-add-link .mud-input-control { margin: 0; }
     .tcd-add-link .mud-button-root { align-self: flex-end; }
@@ -586,14 +605,16 @@
 
     private async Task AddCommentAsync()
     {
-        if (string.IsNullOrWhiteSpace(_newComment))
+        if (string.IsNullOrWhiteSpace(_newComment) && _commentFiles.Count == 0)
         {
             return;
         }
-        Result result = await Tasks.AddCommentAsync(GroupId, Card!.Id, _newComment);
+        Result result = await Tasks.AddCommentAsync(GroupId, Card!.Id, _newComment,
+            _commentFiles.Select(f => new NewFile(f.Name, f.Data)).ToList());
         if (result.Success)
         {
             _newComment = "";
+            _commentFiles.Clear();
         }
         await AfterAsync(result);
     }
@@ -613,46 +634,87 @@
         _ => "Huge"
     };
 
-    // ---------- pictures and links (saved straight away) ----------
+    // ---------- pictures, files and links (saved straight away) ----------
 
-    /// <summary>A picture as the browser hands it over: already shrunk, with its data as a stream.</summary>
-    public record PickedPicture(string Name, string Type, IJSStreamReference Data);
+    /// <summary>A file as the browser hands it over: pictures already shrunk, with what's in it as a stream.</summary>
+    public record PickedFile(string Name, long Size, IJSStreamReference Data);
 
-    private ElementReference _fileInput;
+    /// <summary>A file waiting to go with the next comment.</summary>
+    private record PendingFile(string Name, byte[] Data);
+
+    private ElementReference _fileInput, _commentInput;
     private DotNetObjectReference<TaskCardDialog>? _self;
     private bool _uploading;
     private string _linkUrl = "", _linkName = "";
-
-    private static string FileUrl(TaskAttachment a) => $"tasks/files/{a.Id}";
+    private readonly List<PendingFile> _commentFiles = [];
 
     // Names this pop-up's paste listener in the browser
     private string PasteKey => $"card-{Card?.Id}";
 
     private bool CanRemove(TaskAttachment a) => IsBoss || a.CreatedById == MyUserId;
 
+    /// <summary>Whether a file can be removed right now (nothing can be changed on a finished card).</summary>
+    private bool RemovableHere(TaskAttachment a) => !ReadOnly && CanRemove(a);
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Pasting a screenshot (Ctrl+V) anywhere in the pop-up adds it to the card
-        if (firstRender && Card != null && !ReadOnly)
+        // Pasting a screenshot (Ctrl+V) anywhere in the pop-up adds it to the card, or to your comment on the Comments tab
+        if (firstRender && Card != null)
         {
             _self = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("cardFiles.listenForPaste", PasteKey, _self);
         }
     }
 
-    private async Task PicturesChosenAsync()
+    /// <summary>Reads a file from the browser, or says why it can't be added.</summary>
+    private async Task<(byte[]? Data, string? Error)> ReadAsync(string name, long size, IJSStreamReference data)
+    {
+        await using (data)
+        {
+            if (size > TaskService.MaxFileBytes)
+            {
+                return (null, $"“{name}” is too big. Files can be up to {TaskService.MaxFileBytes / 1_000_000} MB.");
+            }
+            if (TaskService.FileType(name) == null)
+            {
+                return (null, $"“{name}” can't be added. Pictures, PDFs, Office files, text and zip files can.");
+            }
+            using var memory = new MemoryStream();
+            await using (Stream stream = await data.OpenReadStreamAsync(TaskService.MaxFileBytes))
+            {
+                await stream.CopyToAsync(memory);
+            }
+            return (memory.ToArray(), null);
+        }
+    }
+
+    private async Task<List<PickedFile>> PickedAsync(ElementReference input) =>
+        await JS.InvokeAsync<List<PickedFile>>("cardFiles.fromInput", input);
+
+    private async Task CardFilesChosenAsync()
     {
         _uploading = true;
         try
         {
-            List<PickedPicture> pictures = await JS.InvokeAsync<List<PickedPicture>>("cardFiles.fromInput", _fileInput);
-            if (pictures.Count == 0)
+            foreach (PickedFile file in await PickedAsync(_fileInput))
             {
-                Snackbar.Add("Choose a picture (a screenshot or photo).", Severity.Warning);
+                await AddToCardAsync(file);
             }
-            foreach (PickedPicture picture in pictures)
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+
+    private async Task CommentFilesChosenAsync()
+    {
+        _uploading = true;
+        try
+        {
+            foreach (PickedFile file in await PickedAsync(_commentInput))
             {
-                await AddPictureAsync(picture.Name, picture.Type, picture.Data);
+                await AddToCommentAsync(file);
             }
         }
         finally
@@ -662,31 +724,46 @@
     }
 
     [JSInvokable]
-    public async Task PictureFromPaste(string name, string type, IJSStreamReference data)
+    public async Task FileFromPaste(string name, long size, IJSStreamReference data)
     {
-        _tab = "files";
-        await AddPictureAsync(name, type, data);
+        var file = new PickedFile(name, size, data);
+        if (_tab == "comments")
+        {
+            await AddToCommentAsync(file);
+        }
+        else if (!ReadOnly)
+        {
+            _tab = "files";
+            await AddToCardAsync(file);
+        }
+        else
+        {
+            await data.DisposeAsync();
+        }
         StateHasChanged();
     }
 
-    private async Task AddPictureAsync(string name, string type, IJSStreamReference data)
+    private async Task AddToCardAsync(PickedFile file)
     {
-        Result result;
-        try
+        var (bytes, error) = await ReadAsync(file.Name, file.Size, file.Data);
+        await AfterAsync(bytes == null ? Result.Fail(error!) : await Tasks.AddFileAsync(GroupId, Card!.Id, new NewFile(file.Name, bytes)));
+    }
+
+    private async Task AddToCommentAsync(PickedFile file)
+    {
+        if (_commentFiles.Count >= TaskService.MaxFilesPerComment)
         {
-            using var memory = new MemoryStream();
-            await using (data)
-            await using (Stream stream = await data.OpenReadStreamAsync(TaskService.MaxImageBytes))
-            {
-                await stream.CopyToAsync(memory);
-            }
-            result = await Tasks.AddImageAsync(GroupId, Card!.Id, name, memory.ToArray(), type);
+            await file.Data.DisposeAsync();
+            Snackbar.Add($"A comment can have up to {TaskService.MaxFilesPerComment} files.", Severity.Warning);
+            return;
         }
-        catch (Exception ex) when (ex is not JSDisconnectedException)
+        var (bytes, error) = await ReadAsync(file.Name, file.Size, file.Data);
+        if (bytes == null)
         {
-            result = Result.Fail("That picture is too big. Try a smaller one.");
+            Snackbar.Add(error!, Severity.Warning);
+            return;
         }
-        await AfterAsync(result);
+        _commentFiles.Add(new PendingFile(file.Name, bytes));
     }
 
     private async Task AddLinkAsync()

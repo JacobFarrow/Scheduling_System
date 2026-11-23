@@ -110,9 +110,10 @@ tr.inactive .avatar {
     color: var(--app-primary);
 }
 
+/* Supervisors in purple, so they stand out from employees (blue) and the green/amber status */
 .role.boss {
-    background: var(--app-line);
-    color: var(--app-text);
+    background: color-mix(in srgb, #7c3aed 14%, var(--app-surface));
+    color: color-mix(in srgb, #7c3aed 80%, var(--app-ink-mix));
 }
 
 .status.ok {

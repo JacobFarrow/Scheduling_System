@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Schedule.Core.Entities.Common;
 
 namespace Schedule.Core.Entities
@@ -35,6 +36,9 @@ namespace Schedule.Core.Entities
 
         /// <summary>A supervisor's note when they sent the card back from Review (shown highlighted).</summary>
         public bool IsSendBack { get; set; }
+
+        /// <summary>Pictures and files added with the comment.</summary>
+        public List<TaskAttachment> Attachments { get; set; } = new();
     }
 
     /// <summary>
@@ -65,6 +69,10 @@ namespace Schedule.Core.Entities
         public int TaskCardId { get; set; }
         public TaskCard TaskCard { get; set; }
 
+        /// <summary>The comment it was added with, or null when it was added to the card itself.</summary>
+        public int? TaskCommentId { get; set; }
+        public TaskComment TaskComment { get; set; }
+
         /// <summary>The picture's file name, or the name shown for a link.</summary>
         public string Name { get; set; }
 
@@ -74,9 +82,13 @@ namespace Schedule.Core.Entities
         /// <summary>The picture itself (null for a link).</summary>
         public byte[] Data { get; set; }
 
-        /// <summary>For a picture: "image/jpeg" or "image/png".</summary>
+        /// <summary>For a picture or file: its type, e.g. "image/png" or "application/pdf".</summary>
         public string ContentType { get; set; }
 
-        public bool IsImage => Url == null;
+        /// <summary>A picture (shown on the card), rather than a file to download or a link.</summary>
+        public bool IsImage => Url == null && ContentType != null && ContentType.StartsWith("image/");
+
+        /// <summary>A link to a web page.</summary>
+        public bool IsLink => Url != null;
     }
 }

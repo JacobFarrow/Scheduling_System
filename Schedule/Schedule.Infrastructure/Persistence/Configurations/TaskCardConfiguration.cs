@@ -98,6 +98,11 @@ namespace Schedule.Infrastructure.Persistence.Configurations
             builder.Property(a => a.Url).HasMaxLength(TaskService.MaxUrl);
             builder.Property(a => a.ContentType).HasMaxLength(50);
             builder.Ignore(a => a.IsImage);
+            builder.Ignore(a => a.IsLink);
+
+            builder.HasOne(a => a.TaskComment)
+                .WithMany(c => c.Attachments)
+                .HasForeignKey(a => a.TaskCommentId);
 
             builder.HasOne(a => a.TaskCard)
                 .WithMany(t => t.Attachments)

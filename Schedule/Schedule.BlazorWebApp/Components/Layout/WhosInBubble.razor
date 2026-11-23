@@ -13,9 +13,8 @@
 
 @if (_loaded && !OnHome)
 {
-    <div class="wib">
-        @if (_open)
-        {
+    @* Hovering shows the list; clicking keeps it open *@
+    <div class="wib @(_open ? "pinned" : "")">
             <div class="wib-panel" role="dialog" aria-label="Who's in today">
                 <div class="wib-head">
                     <b>Who's in today</b>
@@ -47,7 +46,6 @@
                 }
                 <a class="wib-more" href="team">See the team <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
             </div>
-        }
 
         <button type="button" class="wib-bubble @(_open ? "open" : "")" @onclick="ToggleAsync"
                 aria-expanded="@_open" aria-label="@Label">
@@ -141,11 +139,12 @@
     }
 
     private static string Time(TimeOnly t) => t.Minute == 0 ? t.ToString("h tt") : t.ToString("h:mm tt");
+    // "%h" is the hour on its own ("h" alone would be read as a format name and fail)
 
     // "9 – 5 PM" when both are in the afternoon (or morning), otherwise "9 AM – 1 PM"
     private static string Range(TimeOnly start, TimeOnly end) =>
         start.Hour < 12 == end.Hour < 12
-            ? $"{(start.Minute == 0 ? start.ToString("h") : start.ToString("h:mm"))} – {Time(end)}"
+            ? $"{(start.Minute == 0 ? start.ToString("%h") : start.ToString("h:mm"))} – {Time(end)}"
             : $"{Time(start)} – {Time(end)}";
 
     public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;

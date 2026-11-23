@@ -1,0 +1,103 @@
+@* Pictures and files on a Tasks card or one of its comments: pictures as small previews (click for full size),
+   other files as chips that download. Links are shown by the card pop-up itself. *@
+@using Schedule.Core.Entities
+
+@if (Pictures.Count > 0)
+{
+    <div class="tf-pictures @(Compact ? "compact" : "")">
+        @foreach (TaskAttachment pic in Pictures)
+        {
+            <figure class="tf-picture">
+                <a href="@Url(pic)" target="_blank" rel="noopener" title="Open full size">
+                    <img src="@Url(pic)" alt="@pic.Name" loading="lazy" />
+                </a>
+                @if (!Compact || CanRemove(pic))
+                {
+                    <figcaption>
+                        <span>@(Compact ? "" : pic.Name)</span>
+                        @if (CanRemove(pic))
+                        {
+                            <button type="button" class="tf-remove" @onclick="() => OnRemove.InvokeAsync(pic)">Remove</button>
+                        }
+                    </figcaption>
+                }
+            </figure>
+        }
+    </div>
+}
+
+@if (Documents.Count > 0)
+{
+    <div class="tf-files">
+        @foreach (TaskAttachment file in Documents)
+        {
+            <span class="tf-file">
+                <a href="@Url(file)" download="@file.Name" title="Download @file.Name">
+                    <MudIcon Icon="@Icon(file)" Size="Size.Small" />
+                    <span>@file.Name</span>
+                </a>
+                @if (CanRemove(file))
+                {
+                    <button type="button" class="tf-x" aria-label="Remove @file.Name" title="Remove"
+                            @onclick="() => OnRemove.InvokeAsync(file)">
+                        <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
+                    </button>
+                }
+            </span>
+        }
+    </div>
+}
+
+<style>
+    .tf-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .tf-pictures.compact { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); margin-top: 6px; }
+    .tf-picture { margin: 0; overflow: hidden; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-sunken); }
+    .tf-picture a { display: block; }
+    .tf-picture img { display: block; width: 100%; height: 110px; object-fit: cover; }
+    .tf-pictures.compact .tf-picture img { height: 72px; }
+    .tf-picture figcaption { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: .74rem; color: var(--app-muted); }
+    .tf-picture figcaption span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tf-remove { border: none; background: none; padding: 0; font: inherit; font-size: .74rem; color: var(--app-faint); cursor: pointer; }
+    .tf-remove:hover { color: color-mix(in srgb, #dc2626 85%, var(--app-ink-mix)); text-decoration: underline; }
+    .tf-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .tf-file {
+        display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--app-line); border-radius: 999px;
+        background: var(--app-surface); font-size: .8rem;
+    }
+    .tf-file a { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 10px; color: var(--app-text); font-weight: 600; text-decoration: none; }
+    .tf-file a:hover { color: var(--app-primary); }
+    .tf-file a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tf-file .mud-icon-root { flex-shrink: 0; font-size: 1rem; color: var(--app-primary); }
+    .tf-x { display: inline-flex; margin-right: 4px; padding: 2px; border: none; border-radius: 50%; background: none; cursor: pointer; }
+    .tf-x .mud-icon-root { color: var(--app-faint); font-size: .9rem; }
+    .tf-x:hover { background: var(--app-sunken); }
+</style>
+
+@code {
+    [Parameter] public IReadOnlyList<TaskAttachment> Files { get; set; } = [];
+
+    /// <summary>Smaller previews, for under a comment.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    /// <summary>Whether the person looking can remove this one (null: nobody can, e.g. a finished card).</summary>
+    [Parameter] public Func<TaskAttachment, bool>? CanRemoveFile { get; set; }
+
+    [Parameter] public EventCallback<TaskAttachment> OnRemove { get; set; }
+
+    private List<TaskAttachment> Pictures => Files.Where(f => f.IsImage).ToList();
+    private List<TaskAttachment> Documents => Files.Where(f => !f.IsImage && !f.IsLink).ToList();
+
+    private bool CanRemove(TaskAttachment f) => CanRemoveFile?.Invoke(f) == true;
+
+    private static string Url(TaskAttachment f) => $"tasks/files/{f.Id}";
+
+    private static string Icon(TaskAttachment f) => f.ContentType switch
+    {
+        "application/pdf" => Icons.Material.Rounded.PictureAsPdf,
+        "application/zip" => Icons.Material.Rounded.FolderZip,
+        var t when t?.StartsWith("text/") == true || t == "application/json" => Icons.Material.Rounded.Description,
+        var t when t?.Contains("spreadsheet") == true || t == "application/vnd.ms-excel" => Icons.Material.Rounded.TableChart,
+        var t when t?.Contains("presentation") == true || t == "application/vnd.ms-powerpoint" => Icons.Material.Rounded.Slideshow,
+        _ => Icons.Material.Rounded.InsertDriveFile
+    };
+}

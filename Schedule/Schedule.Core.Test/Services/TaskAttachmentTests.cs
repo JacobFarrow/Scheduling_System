@@ -98,30 +98,71 @@ namespace Schedule.Core.Test.Services
         public async Task Pictures_are_saved_and_only_people_in_the_group_can_see_them()
         {
             int id = await AddCardAsync();
-            Assert.True((await _tasks.AddImageAsync(_test.Group.Id, id, "screenshot.png", Png, "image/png")).Success);
+            Assert.True((await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("screenshot.png", Png))).Success);
 
             TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
             TaskAttachment picture = Assert.Single(card.Attachments);
             Assert.True(picture.IsImage);
             Assert.Null(picture.Data); // the card doesn't carry the picture itself
-            Assert.Contains(card.History, e => e.Text.Contains("screenshot.png"));
+            Assert.Contains(card.History, e => e.Text == "Added “screenshot.png”");
 
-            var image = await _tasks.GetImageAsync(picture.Id, [_test.Group.Id]);
+            var image = await _tasks.GetFileAsync(picture.Id, [_test.Group.Id]);
             Assert.NotNull(image);
             Assert.Equal(Png, image.Value.Data);
             Assert.Equal("image/png", image.Value.ContentType);
 
             Group other = await _test.AddGroupAsync("Other team");
-            Assert.Null(await _tasks.GetImageAsync(picture.Id, [other.Id]));
+            Assert.Null(await _tasks.GetFileAsync(picture.Id, [other.Id]));
         }
 
         [Fact]
-        public async Task Only_pictures_can_be_added_and_not_too_big()
+        public async Task Pictures_and_common_files_can_be_added_but_not_programs_or_huge_files()
         {
             int id = await AddCardAsync();
-            Assert.False((await _tasks.AddImageAsync(_test.Group.Id, id, "a.svg", Png, "image/svg+xml")).Success);
-            Assert.False((await _tasks.AddImageAsync(_test.Group.Id, id, "big.png",
-                new byte[TaskService.MaxImageBytes + 1], "image/png")).Success);
+            Assert.True((await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("notes.pdf", Png))).Success);
+            Assert.True((await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("plan.docx", Png))).Success);
+            Assert.False((await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("setup.exe", Png))).Success);
+            Assert.False((await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("a.svg", Png))).Success);
+            Assert.False((await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("big.pdf", new byte[TaskService.MaxFileBytes + 1]))).Success);
+
+            TaskAttachment pdf = (await _tasks.GetAsync(_test.Group.Id, id)).Attachments[0];
+            Assert.Equal("application/pdf", pdf.ContentType);
+            Assert.False(pdf.IsImage);
+            Assert.False(pdf.IsLink);
+        }
+
+        // ---------- files on comments ----------
+
+        [Fact]
+        public async Task Comments_can_have_pictures_and_files_or_just_files()
+        {
+            int id = await AddCardAsync();
+            Assert.True((await _tasks.AddCommentAsync(_test.Group.Id, id, "Here's the error",
+                [new NewFile("error.png", Png), new NewFile("log.txt", Png)])).Success);
+            Assert.True((await _tasks.AddCommentAsync(_test.Group.Id, id, "", [new NewFile("only.pdf", Png)])).Success);
+            Assert.False((await _tasks.AddCommentAsync(_test.Group.Id, id, "", [])).Success);
+            Assert.False((await _tasks.AddCommentAsync(_test.Group.Id, id, "x", [new NewFile("bad.exe", Png)])).Success);
+
+            TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
+            Assert.Equal(2, card.Comments.Count);
+            Assert.Equal(new[] { "error.png", "log.txt" }, card.Comments[0].Attachments.Select(a => a.Name));
+            Assert.True(card.Comments[0].Attachments[0].IsImage);
+            Assert.Single(card.Comments[1].Attachments);
+        }
+
+        [Fact]
+        public async Task Deleting_a_comment_or_its_card_removes_the_files_on_it()
+        {
+            int id = await AddCardAsync();
+            await _tasks.AddCommentAsync(_test.Group.Id, id, "One", [new NewFile("a.png", Png)]);
+            await _tasks.AddCommentAsync(_test.Group.Id, id, "Two", [new NewFile("b.png", Png)]);
+            TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
+
+            Assert.True((await _tasks.DeleteCommentAsync(_test.Group.Id, card.Comments[0].Id, Adder)).Success);
+            Assert.Equal("b.png", Assert.Single(_test.Db.TaskAttachments).Name);
+
+            Assert.True((await _tasks.DeleteAsync(_test.Group.Id, id, Adder)).Success);
+            Assert.Empty(_test.Db.TaskAttachments);
         }
 
         [Fact]
@@ -129,7 +170,7 @@ namespace Schedule.Core.Test.Services
         {
             int id = await AddCardAsync();
             await _tasks.AddLinkAsync(_test.Group.Id, id, "https://example.com", "Example");
-            await _tasks.AddImageAsync(_test.Group.Id, id, "shot.jpg", Png, "image/jpeg");
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("shot.jpg", Png));
 
             TaskCard onBoard = (await _tasks.GetBoardAsync(_test.Group.Id)).Single(c => c.Id == id);
             Assert.Equal(2, onBoard.Attachments.Count);
@@ -142,7 +183,7 @@ namespace Schedule.Core.Test.Services
         {
             int id = await AddCardAsync();
             await _tasks.AddLinkAsync(_test.Group.Id, id, "https://example.com", "Example");
-            await _tasks.AddImageAsync(_test.Group.Id, id, "shot.jpg", Png, "image/jpeg");
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("shot.jpg", Png));
 
             Assert.True((await _tasks.DeleteAsync(_test.Group.Id, id, Adder)).Success);
 
