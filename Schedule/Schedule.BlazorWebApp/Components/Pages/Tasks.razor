@@ -101,7 +101,7 @@
             @foreach (TaskColumn column in TaskService.BoardColumns)
             {
                 List<TaskCard> cards = CardsIn(column).ToList();
-                bool canDropHere = _dragging != null && (column == TaskColumn.Backlog || _dragging.IsApproved);
+                bool canDropHere = _dragging != null && (column == TaskColumn.Backlog || CanLeaveBacklog(_dragging));
                 <section class="col @(_phoneColumn == column ? "phone-on" : "") @(_dragOver == column ? (canDropHere ? "drop-ok" : "drop-no") : "")"
                          style="--col:@ColumnColor(column)"
                          @ondragenter="() => _dragOver = column"
@@ -254,7 +254,7 @@
                                             @foreach (TaskColumn to in TaskService.BoardColumns.Where(c => c != column))
                                             {
                                                 <MudMenuItem Icon="@Icons.Material.Rounded.ArrowForward" OnClick="() => MoveAsync(card, to)"
-                                                             Disabled="@(to != TaskColumn.Backlog && !card.IsApproved)">
+                                                             Disabled="@(to != TaskColumn.Backlog && !CanLeaveBacklog(card))">
                                                     Move to @ColumnName(to)
                                                 </MudMenuItem>
                                             }

@@ -67,6 +67,12 @@
 
 .rq-item {
     display: flex;
+    width: 100%;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
     align-items: center;
     gap: 12px;
     padding: 12px 14px;

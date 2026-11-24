@@ -43,6 +43,61 @@ namespace Schedule.Core.Test.Services
 
         private async Task<TaskCard> GetAsync(int id) => await _tasks.GetAsync(_test.Group.Id, id);
 
+        // ---------- approving by moving, and undoing approvals ----------
+
+        [Fact]
+        public async Task A_supervisor_moving_a_card_out_of_the_Backlog_approves_its_story()
+        {
+            int id = await AddAsync("Stock room");
+
+            Assert.False((await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.ThisSprint, 0, Writer)).Success);
+            Assert.False((await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.ThisSprint, 0)).Success);
+            Assert.True((await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.ThisSprint, 0, Supervisor)).Success);
+
+            TaskCard card = await GetAsync(id);
+            Assert.True(card.IsApproved);
+            Assert.Equal("Windy", card.ApprovedByName);
+            Assert.Equal(TaskColumn.ThisSprint, card.Column);
+            Assert.Contains(card.History, e => e.Text == "Approved the story by moving it from Backlog to This sprint");
+        }
+
+        [Fact]
+        public async Task Moving_doesnt_approve_a_story_that_isnt_written_yet()
+        {
+            int id = await AddAsync("No story", story: "");
+
+            Assert.False((await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.ThisSprint, 0, Supervisor)).Success);
+            Assert.False((await GetAsync(id)).IsApproved);
+        }
+
+        [Fact]
+        public async Task A_supervisor_can_undo_an_approval_before_work_starts()
+        {
+            int id = await AddAsync("Stock room");
+            await _tasks.ApproveStoryAsync(_test.Group.Id, id, Supervisor);
+            await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.ThisSprint, 0, Writer);
+
+            Assert.False((await _tasks.UnapproveStoryAsync(_test.Group.Id, id, Writer)).Success);
+            Assert.True((await _tasks.UnapproveStoryAsync(_test.Group.Id, id, Supervisor)).Success);
+
+            TaskCard card = await GetAsync(id);
+            Assert.False(card.IsApproved);
+            Assert.Null(card.ApprovedByName);
+            Assert.Equal(TaskColumn.Backlog, card.Column); // unapproved stories can't be in the sprint
+            Assert.Contains(card.History, e => e.Text.StartsWith("Undid the story's approval"));
+        }
+
+        [Fact]
+        public async Task An_approval_cant_be_undone_once_work_has_started()
+        {
+            int id = await AddAsync("Stock room");
+            await _tasks.ApproveStoryAsync(_test.Group.Id, id, Supervisor);
+            await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.InProgress, 0, Writer);
+
+            Assert.False((await _tasks.UnapproveStoryAsync(_test.Group.Id, id, Supervisor)).Success);
+            Assert.True((await GetAsync(id)).IsApproved);
+        }
+
         [Fact]
         public async Task New_cards_go_to_the_bottom_of_the_backlog_unapproved()
         {
