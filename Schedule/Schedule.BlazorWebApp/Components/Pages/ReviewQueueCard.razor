@@ -41,7 +41,7 @@
                     .Select(p => p.Employee).Where(e => e != null)
                     .Select(Schedule.BlazorWebApp.Components.Calendar.CalendarPerson.From).ToList();
 
-                <a class="rq-item @(work ? "work" : "story")" href="@TaskService.CardLink(item.Card.Id)">
+                <button type="button" class="rq-item @(work ? "work" : "story")" @onclick="() => OnOpen.InvokeAsync(item.Card.Id)">
                     <span class="rq-icon">
                         <MudIcon Icon="@(work ? Icons.Material.Rounded.RateReview : Icons.Material.Rounded.HourglassTop)" Size="Size.Small" />
                     </span>
@@ -69,7 +69,7 @@
                     </span>
                     <span class="rq-when" title="@item.WaitingSince.ToString("ddd, MMM d, h:mm tt")">@Waiting(item.WaitingSince)</span>
                     <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="rq-chevron" />
-                </a>
+                </button>
             }
         </div>
     }
@@ -77,6 +77,9 @@
 
 @code {
     [Parameter] public int GroupId { get; set; }
+
+    /// <summary>Opens a card (here on the Home page).</summary>
+    [Parameter] public EventCallback<int> OnOpen { get; set; }
 
     private bool _loaded;
     private List<ReviewItem> _items = [];

@@ -42,6 +42,7 @@ public partial class Tasks : ComponentBase, IDisposable
 
     private List<TaskCard> _cards = [];
     private List<Employee> _people = [];
+    private TaskCardActions _actions = default!;
 
     // Board or archive, and "just my cards"
     private bool _showArchive;
@@ -100,6 +101,10 @@ public partial class Tasks : ComponentBase, IDisposable
             _me = current.Me;
             _people = (await EmployeeService.GetTeamAsync(_groupId))
                 .OrderBy(p => p.Id == _me?.Id ? 0 : 1).ThenBy(p => p.Name).ToList();
+            _actions = new TaskCardActions(DialogService, TaskService, Snackbar, Notifier, Clock)
+            {
+                GroupId = _groupId, People = _people, IsBoss = _isBoss, Me = _me, MyUserId = _myUserId, MyName = _myName
+            };
             Notifier.Changed += OnBoardChanged;
             await LoadAsync();
         }
@@ -139,22 +144,11 @@ public partial class Tasks : ComponentBase, IDisposable
     private bool IsMine(TaskCard c) => _me != null && c.People.Any(p => p.EmployeeId == _me.Id);
 
     /// <summary>After a change: tell the person if it didn't work, reload, and let everyone else know.</summary>
-    private async Task AfterAsync(Result result, string? success)
-    {
-        if (!result.Success)
-        {
-            Snackbar.Add(result.Error, Severity.Warning);
-        }
-        else if (success != null)
-        {
-            Snackbar.Add(success, Severity.Success);
-        }
-        await LoadAsync();
-        if (result.Success)
-        {
-            Notifier.NotifyChanged(_groupId);
-        }
-    }
+    /// <summary>
+    /// Whether a card can go into the sprint: its story is approved, or a supervisor is moving it (which approves it,
+    /// once the story is written).
+    /// </summary>
+    private bool CanLeaveBacklog(TaskCard card) => card.IsApproved || (_isBoss && TaskService.HasStory(card));
 
     // ---------- board or archive ----------
 
@@ -197,118 +191,32 @@ public partial class Tasks : ComponentBase, IDisposable
 
     private async Task MoveAsync(TaskCard card, TaskColumn column, int index = int.MaxValue)
     {
-        Result result = await TaskService.MoveAsync(_groupId, card.Id, column, index);
-        string? message = result.Success && card.Column != column
-            ? column == TaskColumn.Review ? $"\"{card.Title}\" is ready for a supervisor to review" : null
-            : null;
-        await AfterAsync(result, message);
+        await _actions.MoveAsync(card, column, index);
+        await LoadAsync(); // even if it wasn't allowed, so the card snaps back where it was
     }
 
-    // ---------- quick actions on a card ----------
+    // ---------- quick actions on a card (the same as on the Home page: see TaskCardActions) ----------
 
-    private async Task PickUpAsync(TaskCard card)
-    {
-        if (_me != null)
-        {
-            await AfterAsync(await TaskService.PickUpAsync(_groupId, card.Id, _me.Id), "You're on this card");
-        }
-    }
+    private async Task PickUpAsync(TaskCard card) => await AfterActionAsync(_actions.PickUpAsync(card));
 
-    private async Task ApproveStoryAsync(TaskCard card) =>
-        await AfterAsync(await TaskService.ApproveStoryAsync(_groupId, card.Id, Actor), "Story approved");
+    private async Task ApproveStoryAsync(TaskCard card) => await AfterActionAsync(_actions.ApproveStoryAsync(card));
 
-    private async Task ApproveWorkAsync(TaskCard card) =>
-        await AfterAsync(await TaskService.ApproveWorkAsync(_groupId, card.Id, Actor), $"\"{card.Title}\" is finished and in the archive");
+    private async Task ApproveWorkAsync(TaskCard card) => await AfterActionAsync(_actions.ApproveWorkAsync(card));
 
-    private async Task SendBackAsync(TaskCard card)
-    {
-        var parameters = new DialogParameters<TextPromptDialog>
-        {
-            { d => d.Title, "Send it back" },
-            { d => d.Message, $"\"{card.Title}\" goes back to Work in progress. Say what still needs doing, so they know what to fix." },
-            { d => d.Label, "What still needs doing?" },
-            { d => d.ConfirmText, "Send back" }
-        };
-        IDialogReference dialog = await DialogService.ShowAsync<TextPromptDialog>(null, parameters,
-            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
-        if (await dialog.Result is { Canceled: false, Data: string note })
-        {
-            await AfterAsync(await TaskService.SendBackAsync(_groupId, card.Id, note, Actor), "Sent back to Work in progress");
-        }
-    }
+    private async Task SendBackAsync(TaskCard card) => await AfterActionAsync(_actions.SendBackAsync(card));
 
     // ---------- the card pop-up ----------
 
     private Task NewCardAsync() => OpenAsync(null);
 
-    private async Task OpenAsync(TaskCard? card, string? startTab = null)
+    private async Task OpenAsync(TaskCard? card, string? startTab = null) =>
+        await AfterActionAsync(_actions.OpenAsync(card, startTab));
+
+    private async Task AfterActionAsync(Task<bool> action)
     {
-        if (_groupId == 0)
+        if (await action)
         {
-            return;
-        }
-
-        var parameters = new DialogParameters<TaskCardDialog>
-        {
-            { d => d.Card, card },
-            { d => d.People, _people },
-            { d => d.IsBoss, _isBoss },
-            { d => d.MyEmployeeId, _me?.Id },
-            { d => d.MyUserId, _myUserId },
-            { d => d.MyName, _myName },
-            { d => d.GroupId, _groupId },
-            { d => d.StartTab, startTab }
-        };
-        IDialogReference dialog = await DialogService.ShowAsync<TaskCardDialog>(null, parameters,
-            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Large });
-        if (await dialog.Result is not { Canceled: false, Data: TaskDialogResult choice })
-        {
-            return;
-        }
-
-        if (card == null)
-        {
-            var (created, _) = await TaskService.CreateAsync(_groupId, choice.Input!);
-            await AfterAsync(created, "Card added to the Backlog" + (_isBoss ? "" : ". A supervisor will approve its story."));
-            return;
-        }
-
-        switch (choice.Action)
-        {
-            case TaskDialogAction.Delete:
-                bool? sure = await DialogService.ShowMessageBoxAsync("Delete this card?",
-                    $"\"{card.Title}\" will be deleted for good. If it's finished, approve it from Review instead so it's kept in the archive.",
-                    yesText: "Delete", cancelText: "Cancel");
-                if (sure == true)
-                {
-                    await AfterAsync(await TaskService.DeleteAsync(_groupId, card.Id, Actor), "Card deleted");
-                }
-                return;
-
-            case TaskDialogAction.Restore:
-                await AfterAsync(await TaskService.RestoreAsync(_groupId, card.Id, Actor), "Back on the board, at the top of the Backlog");
-                return;
-        }
-
-        // Save any changes first, then do what was asked
-        Result saved = await TaskService.UpdateAsync(_groupId, card.Id, choice.Input!);
-        if (!saved.Success || choice.Action == TaskDialogAction.Save)
-        {
-            await AfterAsync(saved, "Card saved");
-            return;
-        }
-
-        switch (choice.Action)
-        {
-            case TaskDialogAction.ApproveStory:
-                await ApproveStoryAsync(card);
-                break;
-            case TaskDialogAction.ApproveWork:
-                await ApproveWorkAsync(card);
-                break;
-            case TaskDialogAction.SendBack:
-                await SendBackAsync(card);
-                break;
+            await LoadAsync();
         }
     }
 

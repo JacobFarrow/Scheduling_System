@@ -270,8 +270,9 @@ namespace Schedule.Core.Services
         /// <summary>
         /// Drags a card to a column, at <paramref name="index"/> (0 = the top; past the end = the bottom).
         /// A card can't leave the Backlog until its story is approved, and it can't be dragged into the archive.
+        /// When a supervisor (<paramref name="actor"/>) moves a card out of the Backlog, that approves its story.
         /// </summary>
-        public async Task<Result> MoveAsync(int groupId, int cardId, TaskColumn to, int index)
+        public async Task<Result> MoveAsync(int groupId, int cardId, TaskColumn to, int index, TaskActor actor = null)
         {
             if (to == TaskColumn.Done)
             {
@@ -288,14 +289,27 @@ namespace Schedule.Core.Services
             {
                 return Result.Fail("That card is finished. A supervisor can put it back on the board from the archive.");
             }
+            bool approving = false;
             if (to != TaskColumn.Backlog && !card.IsApproved)
             {
-                return Result.Fail("A supervisor needs to approve this card's story before it goes into the sprint.");
+                if (actor?.IsSupervisor != true)
+                {
+                    return Result.Fail("A supervisor needs to approve this card's story before it goes into the sprint.");
+                }
+                if (!HasStory(card))
+                {
+                    return NoStoryYet(card);
+                }
+                approving = true; // a supervisor moving it on is their approval
             }
 
             TaskColumn from = card.Column;
             await PlaceAsync(db, card, to, index);
-            if (from != to)
+            if (approving)
+            {
+                await ApproveAsync(db, groupId, card, actor!, $"Approved the story by moving it from {ColumnName(from)} to {ColumnName(to)}");
+            }
+            else if (from != to)
             {
                 Log(db, card, $"Moved it from {ColumnName(from)} to {ColumnName(to)}");
             }
@@ -367,25 +381,76 @@ namespace Schedule.Core.Services
             }
             if (!HasStory(card))
             {
-                return Result.Fail(card.StoryStyle == StoryStyle.WhoWhatWhy
-                    ? "Fill in the who, what and why before the story can be approved."
-                    : "Write the story before it can be approved.");
+                return NoStoryYet(card);
             }
 
+            await ApproveAsync(db, groupId, card, actor, "Approved the story");
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>
+        /// A supervisor changes their mind about a story they (or another supervisor) approved. Only while the work hasn't
+        /// started: in This sprint it goes back to the Backlog, since only approved stories can be in the sprint.
+        /// </summary>
+        public async Task<Result> UnapproveStoryAsync(int groupId, int cardId, TaskActor actor)
+        {
+            if (!actor.IsSupervisor)
+            {
+                return Result.Fail("Only a supervisor can undo an approval.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (!card.IsApproved)
+            {
+                return Result.Ok(); // already not approved
+            }
+            if (card.Column is not (TaskColumn.Backlog or TaskColumn.ThisSprint))
+            {
+                return Result.Fail("Work on this card has already started, so its approval can't be undone. Move it back to the Backlog or This sprint first.");
+            }
+
+            card.IsApproved = false;
+            card.ApprovedById = null;
+            card.ApprovedByName = null;
+            card.ApprovedOn = null;
+            if (card.Column == TaskColumn.ThisSprint)
+            {
+                await PlaceAsync(db, card, TaskColumn.Backlog, 0);
+                Log(db, card, "Undid the story's approval and moved it back to the Backlog");
+            }
+            else
+            {
+                Log(db, card, "Undid the story's approval");
+            }
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Marks the story approved, writes it in the history and tells whoever wrote it and the people on it.</summary>
+        private static async Task ApproveAsync(IApplicationDbContext db, int groupId, TaskCard card, TaskActor actor, string history)
+        {
             card.IsApproved = true;
             card.ApprovedById = actor.UserId;
             card.ApprovedByName = actor.Name;
             card.ApprovedOn = actor.Now;
-            Log(db, card, "Approved the story");
+            Log(db, card, history);
             List<int> told = await PeopleOnAsync(db, card.Id);
             if (await Notify.EmployeeForUserAsync(db, groupId, card.CreatedById) is int writer)
             {
                 told.Add(writer);
             }
             await Notify.PeopleAsync(db, groupId, told, NotificationKind.Approved, $"approved the story on {Quote(card)}", CardLink(card.Id));
-            await db.SaveChangesAsync();
-            return Result.Ok();
         }
+
+        private static Result NoStoryYet(TaskCard card) => Result.Fail(card.StoryStyle == StoryStyle.WhoWhatWhy
+            ? "Fill in the who, what and why before the story can be approved."
+            : "Write the story before it can be approved.");
 
         /// <summary>A supervisor approves finished work in Review: the card leaves the board for the archive.</summary>
         public async Task<Result> ApproveWorkAsync(int groupId, int cardId, TaskActor actor)

@@ -490,6 +490,10 @@ a.up-next:hover {
 
 .task-tile {
     display: flex;
+    width: 100%;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
     flex-direction: column;
     gap: 4px;
     padding: 12px 14px;
