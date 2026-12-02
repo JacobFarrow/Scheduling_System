@@ -582,6 +582,14 @@ namespace Schedule.Core.Services
             }
 
             await CloseGapAsync(db, card);
+            await RemoveCardAsync(db, card);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Removes a card and everything on it (its people need to be loaded). Saved by the caller.</summary>
+        private static async Task RemoveCardAsync(IApplicationDbContext db, TaskCard card)
+        {
             db.TaskCardPeople.RemoveRange(card.People);
             db.DayReportCards.RemoveRange(await db.DayReportCards.Where(c => c.TaskCardId == card.Id).ToListAsync());
             db.TaskChecklistItems.RemoveRange(await db.TaskChecklistItems.Where(i => i.TaskCardId == card.Id).ToListAsync());
@@ -591,8 +599,6 @@ namespace Schedule.Core.Services
             // deleted before the comments they were added with
             db.TaskAttachments.RemoveRange(await FileStubsAsync(db, db.TaskAttachments.Where(a => a.TaskCardId == card.Id)));
             db.TaskCards.Remove(card);
-            await db.SaveChangesAsync();
-            return Result.Ok();
         }
 
         // ---------- checklist ----------
@@ -919,8 +925,12 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
-        /// <summary>Deletes a project (whoever made it, or a supervisor). Its cards stay, just without a project.</summary>
-        public async Task<Result> DeleteProjectAsync(int groupId, int projectId, TaskActor actor)
+        /// <summary>
+        /// Deletes a project (whoever made it, or a supervisor). With <paramref name="deleteCards"/> its cards are deleted
+        /// too, completed ones included; otherwise they stay on the board, just without a project. Deleting cards other
+        /// people wrote takes a supervisor, the same as deleting a card on its own.
+        /// </summary>
+        public async Task<Result> DeleteProjectAsync(int groupId, int projectId, TaskActor actor, bool deleteCards = false)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
             TaskProject project = await db.TaskProjects.FirstOrDefaultAsync(p => p.Id == projectId && p.GroupId == groupId);
@@ -933,10 +943,26 @@ namespace Schedule.Core.Services
                 return Result.Fail("Only whoever made the project, or a supervisor, can delete it.");
             }
 
-            foreach (TaskCard card in await db.TaskCards.Where(t => t.ProjectId == projectId).ToListAsync())
+            List<TaskCard> cards = await db.TaskCards.Include(t => t.People).Where(t => t.ProjectId == projectId).ToListAsync();
+            if (deleteCards)
             {
-                card.ProjectId = null;
-                Log(db, card, $"Came out of the project “{project.Name}” (it was deleted)");
+                if (!actor.IsSupervisor && cards.Any(c => c.CreatedById != actor.UserId))
+                {
+                    return Result.Fail("Some of its cards were written by other people, so only a supervisor can delete them. " +
+                                       "You can keep the cards and delete just the project.");
+                }
+                foreach (TaskCard card in cards)
+                {
+                    await RemoveCardAsync(db, card);
+                }
+            }
+            else
+            {
+                foreach (TaskCard card in cards)
+                {
+                    card.ProjectId = null;
+                    Log(db, card, $"Came out of the project “{project.Name}” (it was deleted)");
+                }
             }
             db.TaskProjects.Remove(project);
             await db.SaveChangesAsync();

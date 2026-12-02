@@ -103,6 +103,45 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
+        public async Task Deleting_a_project_can_delete_its_cards_too_completed_ones_included()
+        {
+            int project = await ProjectAsync();
+            var (_, a) = await _tasks.CreateAsync(_test.Group.Id, Card("Install guide", project));
+            var (_, b) = await _tasks.CreateAsync(_test.Group.Id, Card("Dialogs guide", project));
+            var (_, keep) = await _tasks.CreateAsync(_test.Group.Id, Card("Not in it", null));
+            await _tasks.AddCommentAsync(_test.Group.Id, a, "A comment");
+            await _tasks.ApproveStoryAsync(_test.Group.Id, b, Supervisor);
+            await _tasks.MoveAsync(_test.Group.Id, b, TaskColumn.Review, 0);
+            await _tasks.ApproveWorkAsync(_test.Group.Id, b, Supervisor);
+
+            Assert.True((await _tasks.DeleteProjectAsync(_test.Group.Id, project, Maker, deleteCards: true)).Success);
+
+            Assert.Null(await _tasks.GetAsync(_test.Group.Id, a));
+            Assert.Null(await _tasks.GetAsync(_test.Group.Id, b));
+            Assert.NotNull(await _tasks.GetAsync(_test.Group.Id, keep));
+            Assert.Empty(await _tasks.GetProjectsAsync(_test.Group.Id));
+        }
+
+        [Fact]
+        public async Task Only_a_supervisor_can_delete_a_projects_cards_that_other_people_wrote()
+        {
+            // Made by "unit-test-user" (Maker), but one card is written by someone else
+            int project = await ProjectAsync();
+            var (_, mine) = await _tasks.CreateAsync(_test.Group.Id, Card("Mine", project));
+            var (_, theirs) = await _tasks.CreateAsync(_test.Group.Id, Card("Theirs", project));
+            TaskCard written = await _tasks.GetAsync(_test.Group.Id, theirs);
+            var stored = _test.Db.TaskCards.Single(c => c.Id == theirs);
+            stored.CreatedById = "other-user";
+            _test.Db.TaskCards.Update(stored);
+            await _test.Db.SaveChangesAsync();
+
+            Assert.False((await _tasks.DeleteProjectAsync(_test.Group.Id, project, Maker, deleteCards: true)).Success);
+            Assert.NotNull(await _tasks.GetAsync(_test.Group.Id, mine));
+            Assert.True((await _tasks.DeleteProjectAsync(_test.Group.Id, project, Supervisor, deleteCards: true)).Success);
+            Assert.Null(await _tasks.GetAsync(_test.Group.Id, theirs));
+        }
+
+        [Fact]
         public async Task A_project_from_another_group_cant_be_used()
         {
             Group other = await _test.AddGroupAsync("Other team");

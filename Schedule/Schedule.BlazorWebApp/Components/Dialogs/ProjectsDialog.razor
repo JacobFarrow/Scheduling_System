@@ -1,0 +1,109 @@
+@* The Tasks board's projects in one list: make a new one, and change or delete them. Whoever made a project, or a
+   supervisor, can change or delete it. *@
+@using Schedule.Core.Services
+@inject TaskService Tasks
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Projects</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div class="pl" style="width: min(520px, 84vw)">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+                Related cards can share a project, so they fold into one stack in each column. Put a card in a project from
+                its Project picker.
+            </MudText>
+
+            @if (_projects == null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+            else if (_projects.Count == 0)
+            {
+                <div class="pl-empty">No projects yet.</div>
+            }
+            else
+            {
+                <ul class="pl-list">
+                    @foreach (ProjectSummary p in _projects)
+                    {
+                        bool mine = Actions.CanManage(p.Project);
+                        <li style="--pc:@p.Project.Color">
+                            <span class="pl-dot"></span>
+                            <span class="pl-main">
+                                <b>@p.Project.Name</b>
+                                <span>
+                                    @(p.Cards == 1 ? "1 card" : $"{p.Cards} cards") · @p.Done completed
+                                    @if (!mine)
+                                    {
+                                        <text> · made by @(p.Project.CreatedByName ?? "someone")</text>
+                                    }
+                                </span>
+                            </span>
+                            @if (mine)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Rounded.Edit" Size="Size.Small" aria-label="@($"Change {p.Project.Name}")"
+                                               title="Rename or change colour" OnClick="() => EditAsync(p)" />
+                                <MudIconButton Icon="@Icons.Material.Rounded.DeleteOutline" Size="Size.Small" Color="Color.Error"
+                                               aria-label="@($"Delete {p.Project.Name}")" title="Delete" OnClick="() => DeleteAsync(p)" />
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (_projects.Any(p => !Actions.CanManage(p.Project)))
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                        Projects can be changed or deleted by whoever made them, or a supervisor.
+                    </MudText>
+                }
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add" OnClick="CreateAsync" Class="mr-auto">
+            New project
+        </MudButton>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Close(DialogResult.Ok(_changed))">Done</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .pl-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+    .pl-list li {
+        display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 12px; border: 1px solid var(--app-line);
+        border-left: 4px solid var(--pc); border-radius: 0 12px 12px 0; background: color-mix(in srgb, var(--pc) 6%, var(--app-surface));
+    }
+    .pl-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: var(--pc); }
+    .pl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .pl-main b { overflow: hidden; color: var(--app-text); text-overflow: ellipsis; white-space: nowrap; }
+    .pl-main span { color: var(--app-muted); font-size: .8rem; }
+    .pl-empty { padding: 18px; border: 2px dashed var(--app-line); border-radius: 12px; color: var(--app-muted); text-align: center; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public ProjectActions Actions { get; set; } = default!;
+
+    private List<ProjectSummary>? _projects;
+    private bool _changed;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync() => _projects = await Tasks.GetProjectsAsync(Actions.GroupId);
+
+    private async Task CreateAsync() => await AfterAsync(Actions.CreateAsync());
+
+    private async Task EditAsync(ProjectSummary p) => await AfterAsync(Actions.EditAsync(p.Project));
+
+    private async Task DeleteAsync(ProjectSummary p) => await AfterAsync(Actions.DeleteAsync(p));
+
+    private async Task AfterAsync(Task<bool> action)
+    {
+        if (await action)
+        {
+            _changed = true;
+            await LoadAsync();
+        }
+    }
+}

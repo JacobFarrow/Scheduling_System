@@ -111,6 +111,10 @@ public partial class Tasks : ComponentBase, IDisposable
             {
                 GroupId = _groupId, People = _people, IsBoss = _isBoss, Me = _me, MyUserId = _myUserId, MyName = _myName
             };
+            _projectActions = new ProjectActions(DialogService, TaskService, Snackbar, Notifier, Clock)
+            {
+                GroupId = _groupId, IsBoss = _isBoss, MyUserId = _myUserId, MyName = _myName
+            };
             Notifier.Changed += OnBoardChanged;
             await LoadAsync();
         }
@@ -213,43 +217,32 @@ public partial class Tasks : ComponentBase, IDisposable
         }
     }
 
+    private ProjectActions _projectActions = default!;
+
     /// <summary>Whoever made a project, or a supervisor, can rename or delete it.</summary>
-    private bool CanManage(TaskProject project) => _isBoss || project.CreatedById == _myUserId;
+    private bool CanManage(TaskProject project) => _projectActions.CanManage(project);
 
-    private async Task EditProjectAsync(TaskProject project)
-    {
-        var parameters = new DialogParameters<ProjectDialog>
-        {
-            { d => d.Name, project.Name },
-            { d => d.ProjectColor, project.Color },
-            { d => d.IsNew, false }
-        };
-        IDialogReference dialog = await DialogService.ShowAsync<ProjectDialog>(null, parameters,
-            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
-        if (await dialog.Result is { Canceled: false, Data: ProjectDialog.ProjectDialogResult changed })
-        {
-            await AfterProjectChangeAsync(await TaskService.UpdateProjectAsync(_groupId, project.Id, changed.Name, changed.Color, Actor), "Project saved");
-        }
-    }
+    private async Task EditProjectAsync(TaskProject project) => await AfterProjectChangeAsync(_projectActions.EditAsync(project));
 
-    private async Task DeleteProjectAsync(TaskProject project)
-    {
-        bool? sure = await DialogService.ShowMessageBoxAsync("Delete this project?",
-            $"\"{project.Name}\" will be deleted. Its cards stay on the board, just without a project.",
-            yesText: "Delete project", cancelText: "Cancel");
-        if (sure == true)
-        {
-            await AfterProjectChangeAsync(await TaskService.DeleteProjectAsync(_groupId, project.Id, Actor), "Project deleted");
-        }
-    }
+    private async Task DeleteProjectAsync(ProjectSummary project) => await AfterProjectChangeAsync(_projectActions.DeleteAsync(project));
 
-    private async Task AfterProjectChangeAsync(Result result, string done)
+    /// <summary>The list of every project, to make, change or delete them.</summary>
+    private async Task ManageProjectsAsync()
     {
-        Snackbar.Add(result.Success ? done : result.Error, result.Success ? Severity.Success : Severity.Warning);
-        if (result.Success)
+        IDialogReference dialog = await DialogService.ShowAsync<ProjectsDialog>(null,
+            new DialogParameters<ProjectsDialog> { { d => d.Actions, _projectActions } },
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium });
+        if (await dialog.Result is { Canceled: false, Data: true })
         {
             await LoadAsync();
-            Notifier.NotifyChanged(_groupId);
+        }
+    }
+
+    private async Task AfterProjectChangeAsync(Task<bool> action)
+    {
+        if (await action)
+        {
+            await LoadAsync();
         }
     }
 
@@ -261,7 +254,6 @@ public partial class Tasks : ComponentBase, IDisposable
 
     private bool IsMine(TaskCard c) => _me != null && c.People.Any(p => p.EmployeeId == _me.Id);
 
-    /// <summary>After a change: tell the person if it didn't work, reload, and let everyone else know.</summary>
     /// <summary>
     /// Whether a card can go into the sprint: its story is approved, or a supervisor is moving it (which approves it,
     /// once the story is written).
