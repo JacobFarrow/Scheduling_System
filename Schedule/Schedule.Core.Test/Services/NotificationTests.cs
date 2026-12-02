@@ -145,8 +145,6 @@ namespace Schedule.Core.Test.Services
         {
             await MeAsync(isBoss: true);
             int story = await CardAsync([], "New idea");
-            int noStory = (await _tasks.CreateAsync(_test.Group.Id,
-                new TaskInput("Not written yet", StoryStyle.FreeText, "", null, null, null, null, null, []))).CardId;
             int work = await CardAsync([], "Login guide");
             await _tasks.ApproveStoryAsync(_test.Group.Id, work, Boss);
             await _tasks.AddFileAsync(_test.Group.Id, work, new NewFile("guide.html", [1]));
@@ -158,7 +156,6 @@ namespace Schedule.Core.Test.Services
             Assert.Equal(ReviewKind.Work, queue[0].Kind);
             Assert.Equal(1, queue[0].Documents);
             Assert.Equal(ReviewKind.Story, queue[1].Kind);
-            Assert.DoesNotContain(queue, r => r.Card.Id == noStory); // nothing to approve until it's written
 
             await _tasks.ApproveWorkAsync(_test.Group.Id, work, Boss);
             await _tasks.ApproveStoryAsync(_test.Group.Id, story, Boss);

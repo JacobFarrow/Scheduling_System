@@ -581,3 +581,8 @@
 .effort i.on {
     background: var(--app-primary);
 }
+
+/* Supervisor comments on a card: purple, so they stand out */
+.meta.sup {
+    color: color-mix(in srgb, #7c3aed 80%, var(--app-ink-mix));
+}

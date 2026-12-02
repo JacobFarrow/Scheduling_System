@@ -943,6 +943,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<bool>("IsSendBack")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsSupervisorNote")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("LastUpdatedById")
                         .HasColumnType("TEXT");
 
