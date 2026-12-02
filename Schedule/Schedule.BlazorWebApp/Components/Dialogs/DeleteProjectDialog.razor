@@ -1,0 +1,59 @@
+@* Deleting a project: keep its cards (they leave the project) or delete them too. Returns true to delete the cards. *@
+@using Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Delete “@Project.Project.Name”?</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="max-width: 460px">
+            @if (Project.Cards == 0)
+            {
+                <MudText Typo="Typo.body2">This project has no cards, so only the project goes.</MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2">
+                    It has @(Project.Cards == 1 ? "1 card" : $"{Project.Cards} cards")@(Project.Done > 0 ? $" ({Project.Done} completed)" : "").
+                    What should happen to @(Project.Cards == 1 ? "it" : "them")?
+                </MudText>
+                <MudRadioGroup T="bool" @bind-Value="_deleteCards">
+                    <div class="dp-choice @(!_deleteCards ? "on" : "")">
+                        <MudRadio T="bool" Value="false" Color="Color.Primary">
+                            <b>Keep the cards</b>
+                            <span class="dp-hint">They stay on the board (and in Completed), just without a project.</span>
+                        </MudRadio>
+                    </div>
+                    <div class="dp-choice danger @(_deleteCards ? "on" : "")">
+                        <MudRadio T="bool" Value="true" Color="Color.Error">
+                            <b>Delete the cards too</b>
+                            <span class="dp-hint">@(Project.Cards == 1 ? "The card, with its comments, files and history." : $"All {Project.Cards} of them, completed ones included, with their comments, files and history.") This can't be undone.</span>
+                        </MudRadio>
+                    </div>
+                </MudRadioGroup>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" DropShadow="false" OnClick="() => MudDialog.Close(DialogResult.Ok(_deleteCards))">
+            @(_deleteCards ? "Delete project and cards" : "Delete project")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .dp-choice { padding: 6px 10px 6px 4px; border: 1px solid var(--app-line); border-radius: 12px; margin-bottom: 8px; }
+    .dp-choice.on { border-color: var(--app-primary); background: var(--app-primary-soft); }
+    .dp-choice.danger.on { border-color: #dc2626; background: color-mix(in srgb, #dc2626 8%, var(--app-surface)); }
+    .dp-choice b { display: block; color: var(--app-text); }
+    .dp-hint { display: block; color: var(--app-muted); font-size: .82rem; line-height: 1.35; }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public ProjectSummary Project { get; set; } = default!;
+
+    private bool _deleteCards;
+}

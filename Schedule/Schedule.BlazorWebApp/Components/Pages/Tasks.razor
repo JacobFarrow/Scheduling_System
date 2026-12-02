@@ -112,6 +112,8 @@
                 </MudSelect>
             }
             <MudSwitch T="bool" @bind-Value="_onlyMine" Color="Color.Primary" Label="Just my cards" Class="only-mine" />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Rounded.FolderOpen"
+                       OnClick="ManageProjectsAsync" Class="projects-btn">Projects</MudButton>
         </div>
 
         <div class="board">
@@ -168,7 +170,7 @@
                                                 <MudMenu Icon="@Icons.Material.Rounded.MoreHoriz" Size="Size.Small" Dense="true" aria-label="Project options"
                                                          AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
                                                     <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => EditProjectAsync(project)">Rename or recolour</MudMenuItem>
-                                                    <MudMenuItem Icon="@Icons.Material.Rounded.Delete" OnClick="() => DeleteProjectAsync(project)">Delete project</MudMenuItem>
+                                                    <MudMenuItem Icon="@Icons.Material.Rounded.Delete" OnClick="() => DeleteProjectAsync(group.Project)">Delete project</MudMenuItem>
                                                 </MudMenu>
                                             </span>
                                         }
