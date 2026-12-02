@@ -811,6 +811,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ProjectId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SentBackByName")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
@@ -852,6 +855,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
 
                     b.HasIndex("GroupId", "Column");
 
@@ -1007,6 +1012,50 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.HasIndex("TaskCardId");
 
                     b.ToTable("TaskEvents");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskProject", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("TaskProjects");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.ThoughtResponse", b =>
@@ -1371,7 +1420,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Schedule.Core.Entities.TaskProject", "Project")
+                        .WithMany("Cards")
+                        .HasForeignKey("ProjectId");
+
                     b.Navigation("Group");
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCardPerson", b =>
@@ -1424,6 +1479,17 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .IsRequired();
 
                     b.Navigation("TaskCard");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskProject", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.ThoughtResponse", b =>
@@ -1495,6 +1561,11 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("Schedule.Core.Entities.TaskComment", b =>
                 {
                     b.Navigation("Attachments");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.TaskProject", b =>
+                {
+                    b.Navigation("Cards");
                 });
 #pragma warning restore 612, 618
         }

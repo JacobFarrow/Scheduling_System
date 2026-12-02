@@ -112,3 +112,23 @@ namespace Schedule.Infrastructure.Persistence.Configurations
         }
     }
 }
+
+namespace Schedule.Infrastructure.Persistence.Configurations
+{
+    public class TaskProjectConfiguration : IEntityTypeConfiguration<TaskProject>
+    {
+        public void Configure(EntityTypeBuilder<TaskProject> builder)
+        {
+            builder.Property(p => p.Name).HasMaxLength(TaskService.MaxProjectName).IsRequired();
+            builder.Property(p => p.Color).HasMaxLength(20).IsRequired();
+
+            builder.HasOne(p => p.Group)
+                .WithMany()
+                .HasForeignKey(p => p.GroupId);
+
+            builder.HasMany(p => p.Cards)
+                .WithOne(c => c.Project)
+                .HasForeignKey(c => c.ProjectId);
+        }
+    }
+}

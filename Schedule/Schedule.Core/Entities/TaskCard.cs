@@ -44,6 +44,10 @@ namespace Schedule.Core.Entities
         /// <summary>How much work it is, from 1 (small) to 5 (big), like story points. Optional.</summary>
         public int? Weight { get; set; }
 
+        /// <summary>The project it belongs to, if any (its cards fold into one stack in each column).</summary>
+        public int? ProjectId { get; set; }
+        public TaskProject Project { get; set; }
+
         // ---------- the story's approval (a supervisor, before it can go into the sprint) ----------
         public bool IsApproved { get; set; }
         public string ApprovedById { get; set; }

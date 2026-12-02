@@ -49,6 +49,7 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
         {
             { d => d.Card, card },
             { d => d.People, People },
+            { d => d.Projects, await tasks.GetProjectsAsync(GroupId) },
             { d => d.IsBoss, IsBoss },
             { d => d.MyEmployeeId, Me?.Id },
             { d => d.MyUserId, MyUserId },
@@ -73,7 +74,7 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
         {
             case TaskDialogAction.Delete:
                 bool? sure = await dialogs.ShowMessageBoxAsync("Delete this card?",
-                    $"\"{card.Title}\" will be deleted for good. If it's finished, approve it from Review instead so it's kept in the archive.",
+                    $"\"{card.Title}\" will be deleted for good. If it's finished, approve it from Review instead so it's kept in Completed.",
                     yesText: "Delete", cancelText: "Cancel");
                 return sure == true && Done(await tasks.DeleteAsync(GroupId, card.Id, Actor), "Card deleted");
 
@@ -108,7 +109,7 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
             card.Column == TaskColumn.ThisSprint ? "Approval undone. The card is back in the Backlog." : "Approval undone");
 
     public async Task<bool> ApproveWorkAsync(TaskCard card) =>
-        Done(await tasks.ApproveWorkAsync(GroupId, card.Id, Actor), $"\"{card.Title}\" is finished and in the archive");
+        Done(await tasks.ApproveWorkAsync(GroupId, card.Id, Actor), $"\"{card.Title}\" is finished and in Completed");
 
     public async Task<bool> SendBackAsync(TaskCard card)
     {

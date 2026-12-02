@@ -1,0 +1,78 @@
+@* Pop-up for a new project on the Tasks board, or changing one: its name and colour. *@
+@using Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsNew ? "New project" : "Change project")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="min-width: min(380px, 80vw)">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Related cards can share a project. In each column they fold into one stack you can open.
+            </MudText>
+            <MudTextField @bind-Value="_name" Label="Project name" Placeholder="MudBlazor documentation" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Immediate="true" MaxLength="TaskService.MaxProjectName" AutoFocus="true" />
+            <div>
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Colour</MudText>
+                <div class="pd-colors" role="radiogroup" aria-label="Colour">
+                    @foreach (string color in TaskService.ProjectColors)
+                    {
+                        <button type="button" role="radio" aria-checked="@(_color == color)" aria-label="@color"
+                                class="pd-color @(_color == color ? "on" : "")" style="--c:@color" @onclick="() => _color = color">
+                            @if (_color == color)
+                            {
+                                <MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_name))
+            {
+                <div class="pd-preview" style="--c:@_color">
+                    <span class="pd-dot"></span> @_name.Trim()
+                </div>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@string.IsNullOrWhiteSpace(_name)"
+                   OnClick="() => MudDialog.Close(DialogResult.Ok(new ProjectDialogResult(_name.Trim(), _color)))">
+            @(IsNew ? "Make project" : "Save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .pd-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pd-color {
+        display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 2px solid transparent;
+        border-radius: 50%; background: var(--c); color: #fff; cursor: pointer; box-shadow: 0 0 0 1px var(--app-line);
+    }
+    .pd-color.on { border-color: var(--app-surface); box-shadow: 0 0 0 2px var(--c); }
+    .pd-preview {
+        display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 6px 12px; border-radius: 10px;
+        border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 10%, var(--app-surface)); font-weight: 700;
+    }
+    .pd-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+</style>
+
+@code {
+    public record ProjectDialogResult(string Name, string Color);
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public string? ProjectColor { get; set; }
+    [Parameter] public bool IsNew { get; set; } = true;
+
+    private string _name = "";
+    private string _color = TaskService.ProjectColors[0];
+
+    protected override void OnInitialized()
+    {
+        _name = Name;
+        _color = ProjectColor ?? TaskService.ProjectColors[0];
+    }
+}

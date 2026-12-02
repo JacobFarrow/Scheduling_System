@@ -12,7 +12,7 @@
         <ChildContent>
             @if (_showArchive)
             {
-                <text>Finished cards, approved out of Review.</text>
+                <text>Completed cards, approved out of Review.</text>
             }
             else
             {
@@ -22,7 +22,7 @@
         <Actions>
             <MudToggleGroup T="bool" Value="_showArchive" ValueChanged="ShowArchiveAsync" Color="Color.Primary" Size="Size.Small" Outlined="true">
                 <MudToggleItem Value="false">Board</MudToggleItem>
-                <MudToggleItem Value="true">Archive</MudToggleItem>
+                <MudToggleItem Value="true">Completed</MudToggleItem>
             </MudToggleGroup>
             @if (!_showArchive)
             {
@@ -45,7 +45,7 @@
         @* ---------- the archive: finished cards ---------- *@
         <MudPaper Elevation="0" Outlined="true" Class="archive-card">
             <div class="archive-head">
-                <MudTextField T="string" Value="_search" ValueChanged="SearchAsync" Placeholder="Search finished cards"
+                <MudTextField T="string" Value="_search" ValueChanged="SearchAsync" Placeholder="Search completed cards"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" DebounceInterval="300"
                               Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Class="archive-search" />
                 <span class="archive-count">@_archive.Count finished</span>
@@ -53,7 +53,7 @@
             @if (_archive.Count == 0)
             {
                 <div class="archive-empty">
-                    @(string.IsNullOrWhiteSpace(_search) ? "Nothing finished yet. Cards come here when a supervisor approves them out of Review." : "No finished cards match that.")
+                    @(string.IsNullOrWhiteSpace(_search) ? "Nothing completed yet. Cards come here when a supervisor approves them out of Review." : "No completed cards match that.")
                 </div>
             }
             else
@@ -65,6 +65,10 @@
                             <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Class="archive-tick" />
                             <span class="archive-main">
                                 <span class="archive-title">@card.Title</span>
+                                @if (card.Project != null)
+                                {
+                                    <span class="archive-proj" style="--pc:@card.Project.Color">@card.Project.Name</span>
+                                }
                                 <span class="archive-story">@TaskService.StoryText(card)</span>
                             </span>
                             <span class="archive-people">
@@ -94,6 +98,19 @@
                     </button>
                 }
             </div>
+            @if (_projects.Count > 0)
+            {
+                <MudSelect T="int?" @bind-Value="_projectFilter" Label="Project" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="project-filter">
+                    <MudSelectItem T="int?" Value="@((int?)null)">All projects</MudSelectItem>
+                    <MudSelectItem T="int?" Value="@((int?)0)">No project</MudSelectItem>
+                    @foreach (ProjectSummary p in _projects)
+                    {
+                        <MudSelectItem T="int?" Value="@p.Project.Id">
+                            <span class="filter-proj"><span class="filter-dot" style="background:@p.Project.Color"></span>@p.Project.Name</span>
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+            }
             <MudSwitch T="bool" @bind-Value="_onlyMine" Color="Color.Primary" Label="Just my cards" Class="only-mine" />
         </div>
 
@@ -112,162 +129,75 @@
                         <span class="col-name">@ColumnName(column)</span>
                         @if (cards.Sum(c => c.Weight ?? 0) is > 0 and var effort)
                         {
-                            <span class="col-effort" title="Total effort of the cards in this column">@effort pts</span>
+                            <span class="col-effort" title="Total weight of the cards in this column">@effort pts</span>
                         }
                         <span class="col-count">@cards.Count</span>
                     </header>
                     <p class="col-hint">@ColumnHint(column)</p>
 
                     <div class="col-cards">
-                        @foreach (TaskCard card in cards)
+                        @foreach (CardGroup group in GroupByProject(cards))
                         {
-                            bool mine = IsMine(card);
-                            List<Schedule.BlazorWebApp.Components.Calendar.CalendarPerson> people = PeopleOn(card);
-                            <article class="tcard @(_dragging?.Id == card.Id ? "dragging" : "") @(card.Priority is { } pr ? "p-" + PriorityClass(pr) : "") @(people.Count > 0 ? "has-people" : "")"
-                                     style="@CardStyle(people)"
-                                     data-task draggable="true"
-                                     @ondragstart="() => StartDrag(card)" @ondragend="EndDrag"
-                                     @ondrop="() => DropAsync(column, card)" @ondrop:stopPropagation
-                                     @onclick="() => OpenAsync(card)">
-                                @if (people.Count > 0)
-                                {
-                                    @* Who's on it, in the corner, in their calendar colours *@
-                                    <span class="tcard-who" title="@string.Join(", ", people.Select(p => p.Name))">
-                                        @foreach (var who in people.Take(people.Count > 3 ? 2 : 3))
+                            if (group.Project == null)
+                            {
+                                @CardView(group.Cards[0], column)
+                            }
+                            else
+                            {
+                                @* A project's cards in this column, folded into one stack *@
+                                TaskProject project = group.Project.Project;
+                                bool open = _openProjects.Contains(project.Id);
+                                <div class="pstack @(open ? "open" : "")" style="--pc:@project.Color"
+                                     @ondrop="() => DropAsync(column, group.Cards[0])" @ondrop:stopPropagation>
+                                    <div class="pstack-head" role="button" tabindex="0" aria-expanded="@open"
+                                         @onclick="() => ToggleProjectAsync(project.Id)">
+                                        <MudIcon Icon="@(open ? Icons.Material.Rounded.ExpandMore : Icons.Material.Rounded.ChevronRight)" Size="Size.Small" Class="pstack-chevron" />
+                                        <span class="pstack-main">
+                                            <span class="pstack-name">@project.Name</span>
+                                            <span class="pstack-sub">
+                                                @(group.Cards.Count == 1 ? "1 card" : $"{group.Cards.Count} cards") here
+                                                · @group.Project.Done of @group.Project.Cards completed
+                                            </span>
+                                            <span class="pstack-bar" title="@group.Project.Done of @group.Project.Cards cards completed">
+                                                <i style="width:@(group.Project.Cards == 0 ? 0 : group.Project.Done * 100 / group.Project.Cards)%"></i>
+                                            </span>
+                                        </span>
+                                        @if (CanManage(project))
                                         {
-                                            <span class="who" style="background:@who.Color">
-                                                @if (who.Photo != null)
-                                                {
-                                                    <img src="@who.Photo" alt="" />
-                                                }
-                                                else
-                                                {
-                                                    @who.Initials
-                                                }
+                                            <span @onclick:stopPropagation>
+                                                <MudMenu Icon="@Icons.Material.Rounded.MoreHoriz" Size="Size.Small" Dense="true" aria-label="Project options"
+                                                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                                    <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => EditProjectAsync(project)">Rename or recolour</MudMenuItem>
+                                                    <MudMenuItem Icon="@Icons.Material.Rounded.Delete" OnClick="() => DeleteProjectAsync(project)">Delete project</MudMenuItem>
+                                                </MudMenu>
                                             </span>
                                         }
-                                        @if (people.Count > 3)
-                                        {
-                                            <span class="who more">+@(people.Count - 2)</span>
-                                        }
-                                    </span>
-                                }
-                                <div class="tcard-tags">
-                                    @if (!card.IsApproved)
-                                    {
-                                        <span class="tag needs">Needs approval</span>
-                                    }
-                                    @if (card.Priority is { } p && p >= TaskPriority.High)
-                                    {
-                                        <span class="tag prio-@PriorityClass(p)">@p</span>
-                                    }
-                                    @if (card.DueDate is { } due)
-                                    {
-                                        <span class="tag due @(due < _today && column != TaskColumn.Review ? "late" : "")">
-                                            <MudIcon Icon="@Icons.Material.Rounded.Event" Size="Size.Small" /> @DueText(due)
-                                        </span>
-                                    }
-                                </div>
-
-                                <div class="tcard-title">@card.Title</div>
-                                @if (TaskService.StoryText(card) is { Length: > 0 } story)
-                                {
-                                    bool open = _expanded.Contains(card.Id);
-                                    <div class="tcard-story @(open ? "open" : "")">@story</div>
-                                    @if (story.Length > 120)
-                                    {
-                                        <button class="read-more" @onclick="() => ToggleStory(card.Id)" @onclick:stopPropagation>
-                                            @(open ? "Show less" : "Read more")
-                                        </button>
-                                    }
-                                }
-
-                                @if (card.SentBackNote != null && column == TaskColumn.InProgress)
-                                {
-                                    <div class="tcard-sentback">
-                                        <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
-                                        <span><b>Sent back:</b> @card.SentBackNote</span>
                                     </div>
-                                }
-
-                                <div class="tcard-foot">
-                                    @if (people.Count == 0)
+                                    @if (open)
                                     {
-                                        <span class="nobody">Nobody yet</span>
-                                    }
-                                    @if (card.Weight is int weight)
-                                    {
-                                        <span class="effort" title="Effort: @weight of 5 (@Schedule.BlazorWebApp.Components.Dialogs.TaskCardDialog.EffortName(weight))">
-                                            @for (int n = 1; n <= 5; n++)
+                                        <div class="pstack-cards">
+                                            @foreach (TaskCard card in group.Cards)
                                             {
-                                                <i class="@(n <= weight ? "on" : "")"></i>
+                                                @CardView(card, column)
                                             }
-                                        </span>
+                                        </div>
                                     }
-                                    @if (card.Attachments.Count > 0)
+                                    else
                                     {
-                                        <span class="meta" title="Pictures and links">
-                                            <MudIcon Icon="@Icons.Material.Rounded.AttachFile" Size="Size.Small" /> @card.Attachments.Count
-                                        </span>
-                                    }
-                                    @if (card.Checklist.Count > 0)
-                                    {
-                                        int ticked = card.Checklist.Count(i => i.IsDone);
-                                        <span class="meta @(ticked == card.Checklist.Count ? "all" : "")" title="Checklist">
-                                            <MudIcon Icon="@Icons.Material.Rounded.CheckBox" Size="Size.Small" /> @ticked/@card.Checklist.Count
-                                        </span>
-                                    }
-                                    @if (card.Comments.Count(c => !c.IsFromSupervisor) is > 0 and var teamComments)
-                                    {
-                                        <span class="meta" title="Comments">
-                                            <MudIcon Icon="@Icons.Material.Rounded.ChatBubbleOutline" Size="Size.Small" /> @teamComments
-                                        </span>
-                                    }
-                                    @if (card.Comments.Count(c => c.IsFromSupervisor) is > 0 and var supervisorComments)
-                                    {
-                                        <span class="meta sup" title="Supervisor comments">
-                                            <MudIcon Icon="@Icons.Material.Rounded.SupervisorAccount" Size="Size.Small" /> @supervisorComments
-                                        </span>
-                                    }
-
-                                    <span class="tcard-actions" @onclick:stopPropagation>
-                                        @if (!mine && _me != null)
-                                        {
-                                            <button class="mini" @onclick="() => PickUpAsync(card)"
-                                                    title="Add yourself as one of the people working on this card. You can take yourself off inside the card.">
-                                                <MudIcon Icon="@Icons.Material.Rounded.PersonAdd" Size="Size.Small" /> Assign me
-                                            </button>
-                                        }
-                                        @if (_isBoss && !card.IsApproved)
-                                        {
-                                            <button class="mini ok" @onclick="() => ApproveStoryAsync(card)" title="Approve the story">
-                                                <MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approve
-                                            </button>
-                                        }
-                                        @if (_isBoss && column == TaskColumn.Review)
-                                        {
-                                            <button class="mini warn" @onclick="() => SendBackAsync(card)" title="Send back to Work in progress">
-                                                <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
-                                            </button>
-                                            <button class="mini ok" @onclick="() => ApproveWorkAsync(card)" title="Approve as finished">
-                                                <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Size="Size.Small" /> Done
-                                            </button>
-                                        }
-
-                                        @* Moving without dragging (phones, keyboards) *@
-                                        <MudMenu Icon="@Icons.Material.Rounded.MoreHoriz" Size="Size.Small" Dense="true"
-                                                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="Move card">
-                                            @foreach (TaskColumn to in TaskService.BoardColumns.Where(c => c != column))
+                                        @* A peek at what's inside *@
+                                        <ul class="pstack-peek" @onclick="() => ToggleProjectAsync(project.Id)">
+                                            @foreach (TaskCard card in group.Cards.Take(3))
                                             {
-                                                <MudMenuItem Icon="@Icons.Material.Rounded.ArrowForward" OnClick="() => MoveAsync(card, to)"
-                                                             Disabled="@(to != TaskColumn.Backlog && !CanLeaveBacklog(card))">
-                                                    Move to @ColumnName(to)
-                                                </MudMenuItem>
+                                                <li>@card.Title</li>
                                             }
-                                        </MudMenu>
-                                    </span>
+                                            @if (group.Cards.Count > 3)
+                                            {
+                                                <li class="more">and @(group.Cards.Count - 3) more</li>
+                                            }
+                                        </ul>
+                                    }
                                 </div>
-                            </article>
+                            }
                         }
 
                         @if (cards.Count == 0)
@@ -288,6 +218,159 @@
 </div>
 
 @code {
+    /// <summary>One card on the board (on its own, or inside a project stack).</summary>
+    private RenderFragment CardView(TaskCard card, TaskColumn column)
+    {
+        bool mine = IsMine(card);
+        List<Schedule.BlazorWebApp.Components.Calendar.CalendarPerson> people = PeopleOn(card);
+        return @<article class="tcard @(_dragging?.Id == card.Id ? "dragging" : "") @(card.Priority is { } pr ? "p-" + PriorityClass(pr) : "") @(people.Count > 0 ? "has-people" : "")"
+                     style="@CardStyle(people)"
+                     data-task draggable="true"
+                     @ondragstart="() => StartDrag(card)" @ondragend="EndDrag"
+                     @ondrop="() => DropAsync(column, card)" @ondrop:stopPropagation
+                     @onclick="() => OpenAsync(card)">
+                @if (people.Count > 0)
+                {
+                    @* Who's on it, in the corner, in their calendar colours *@
+                    <span class="tcard-who" title="@string.Join(", ", people.Select(p => p.Name))">
+                        @foreach (var who in people.Take(people.Count > 3 ? 2 : 3))
+                        {
+                            <span class="who" style="background:@who.Color">
+                                @if (who.Photo != null)
+                                {
+                                    <img src="@who.Photo" alt="" />
+                                }
+                                else
+                                {
+                                    @who.Initials
+                                }
+                            </span>
+                        }
+                        @if (people.Count > 3)
+                        {
+                            <span class="who more">+@(people.Count - 2)</span>
+                        }
+                    </span>
+                }
+                <div class="tcard-tags">
+                    @if (!card.IsApproved)
+                    {
+                        <span class="tag needs">Needs approval</span>
+                    }
+                    @if (card.Priority is { } p && p >= TaskPriority.High)
+                    {
+                        <span class="tag prio-@PriorityClass(p)">@p</span>
+                    }
+                    @if (card.DueDate is { } due)
+                    {
+                        <span class="tag due @(due < _today && column != TaskColumn.Review ? "late" : "")">
+                            <MudIcon Icon="@Icons.Material.Rounded.Event" Size="Size.Small" /> @DueText(due)
+                        </span>
+                    }
+                </div>
+        
+                <div class="tcard-title">@card.Title</div>
+                @if (TaskService.StoryText(card) is { Length: > 0 } story)
+                {
+                    bool open = _expanded.Contains(card.Id);
+                    <div class="tcard-story @(open ? "open" : "")">@story</div>
+                    @if (story.Length > 120)
+                    {
+                        <button class="read-more" @onclick="() => ToggleStory(card.Id)" @onclick:stopPropagation>
+                            @(open ? "Show less" : "Read more")
+                        </button>
+                    }
+                }
+        
+                @if (card.SentBackNote != null && column == TaskColumn.InProgress)
+                {
+                    <div class="tcard-sentback">
+                        <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
+                        <span><b>Sent back:</b> @card.SentBackNote</span>
+                    </div>
+                }
+        
+                <div class="tcard-foot">
+                    @if (people.Count == 0)
+                    {
+                        <span class="nobody">Nobody yet</span>
+                    }
+                    @if (card.Weight is int weight)
+                    {
+                        <span class="effort" title="Weight: @weight of 5 (@Schedule.BlazorWebApp.Components.Dialogs.TaskCardDialog.EffortName(weight))">
+                            @for (int n = 1; n <= 5; n++)
+                            {
+                                <i class="@(n <= weight ? "on" : "")"></i>
+                            }
+                        </span>
+                    }
+                    @if (card.Attachments.Count > 0)
+                    {
+                        <span class="meta" title="Pictures and links">
+                            <MudIcon Icon="@Icons.Material.Rounded.AttachFile" Size="Size.Small" /> @card.Attachments.Count
+                        </span>
+                    }
+                    @if (card.Checklist.Count > 0)
+                    {
+                        int ticked = card.Checklist.Count(i => i.IsDone);
+                        <span class="meta @(ticked == card.Checklist.Count ? "all" : "")" title="Checklist">
+                            <MudIcon Icon="@Icons.Material.Rounded.CheckBox" Size="Size.Small" /> @ticked/@card.Checklist.Count
+                        </span>
+                    }
+                    @if (card.Comments.Count(c => !c.IsFromSupervisor) is > 0 and var teamComments)
+                    {
+                        <span class="meta" title="Comments">
+                            <MudIcon Icon="@Icons.Material.Rounded.ChatBubbleOutline" Size="Size.Small" /> @teamComments
+                        </span>
+                    }
+                    @if (card.Comments.Count(c => c.IsFromSupervisor) is > 0 and var supervisorComments)
+                    {
+                        <span class="meta sup" title="Supervisor comments">
+                            <MudIcon Icon="@Icons.Material.Rounded.SupervisorAccount" Size="Size.Small" /> @supervisorComments
+                        </span>
+                    }
+        
+                    <span class="tcard-actions" @onclick:stopPropagation>
+                        @if (!mine && _me != null)
+                        {
+                            <button class="mini" @onclick="() => PickUpAsync(card)"
+                                    title="Add yourself as one of the people working on this card. You can take yourself off inside the card.">
+                                <MudIcon Icon="@Icons.Material.Rounded.PersonAdd" Size="Size.Small" /> Assign me
+                            </button>
+                        }
+                        @if (_isBoss && !card.IsApproved)
+                        {
+                            <button class="mini ok" @onclick="() => ApproveStoryAsync(card)" title="Approve the story">
+                                <MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approve
+                            </button>
+                        }
+                        @if (_isBoss && column == TaskColumn.Review)
+                        {
+                            <button class="mini warn" @onclick="() => SendBackAsync(card)" title="Send back to Work in progress">
+                                <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
+                            </button>
+                            <button class="mini ok" @onclick="() => ApproveWorkAsync(card)" title="Approve as finished">
+                                <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Size="Size.Small" /> Done
+                            </button>
+                        }
+        
+                        @* Moving without dragging (phones, keyboards) *@
+                        <MudMenu Icon="@Icons.Material.Rounded.MoreHoriz" Size="Size.Small" Dense="true"
+                                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="Move card">
+                            @foreach (TaskColumn to in TaskService.BoardColumns.Where(c => c != column))
+                            {
+                                <MudMenuItem Icon="@Icons.Material.Rounded.ArrowForward" OnClick="() => MoveAsync(card, to)"
+                                             Disabled="@(to != TaskColumn.Backlog && !CanLeaveBacklog(card))">
+                                    Move to @ColumnName(to)
+                                </MudMenuItem>
+                            }
+                        </MudMenu>
+                    </span>
+                </div>
+            </article>
+;
+    }
+
     private static List<Schedule.BlazorWebApp.Components.Calendar.CalendarPerson> PeopleOn(TaskCard card) =>
         card.People.Select(p => p.Employee).Where(e => e != null)
             .OrderBy(e => e.Name)
