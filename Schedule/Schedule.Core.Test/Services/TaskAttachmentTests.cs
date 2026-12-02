@@ -239,6 +239,40 @@ namespace Schedule.Core.Test.Services
         // ---------- removing ----------
 
         [Fact]
+        public async Task People_on_the_card_can_remove_its_files_but_others_cant()
+        {
+            int id = await AddCardAsync();
+            await _tasks.AddLinkAsync(_test.Group.Id, id, "https://example.com/a", "A");
+            int link = (await _tasks.GetAsync(_test.Group.Id, id)).Attachments.Single().Id;
+            Employee onCard = await _test.AddEmployeeAsync("Priya Patel");
+            Employee notOnCard = await _test.AddEmployeeAsync("Sam Rivera");
+            await _tasks.PickUpAsync(_test.Group.Id, id, onCard.Id);
+
+            Assert.False((await _tasks.DeleteAttachmentAsync(_test.Group.Id, link, new TaskActor(notOnCard.UserId, "Sam", false, Now))).Success);
+            Assert.True((await _tasks.DeleteAttachmentAsync(_test.Group.Id, link, new TaskActor(onCard.UserId, "Priya", false, Now))).Success);
+            Assert.Empty((await _tasks.GetAsync(_test.Group.Id, id)).Attachments);
+        }
+
+        // ---------- supervisor comments ----------
+
+        [Fact]
+        public async Task Supervisor_comments_are_kept_apart_and_only_supervisors_can_write_them()
+        {
+            int id = await AddCardAsync();
+
+            Assert.False((await _tasks.AddCommentAsync(_test.Group.Id, id, "Not yet", supervisorNote: true, bySupervisor: false)).Success);
+            Assert.True((await _tasks.AddCommentAsync(_test.Group.Id, id, "Add who it's for", supervisorNote: true, bySupervisor: true)).Success);
+            Assert.True((await _tasks.AddCommentAsync(_test.Group.Id, id, "On it")).Success);
+
+            TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
+            TaskComment note = card.Comments.Single(c => c.Text == "Add who it's for");
+            Assert.True(note.IsSupervisorNote);
+            Assert.True(note.IsFromSupervisor);
+            Assert.False(card.Comments.Single(c => c.Text == "On it").IsFromSupervisor);
+        }
+
+
+        [Fact]
         public async Task Deleting_a_card_removes_its_pictures_and_links()
         {
             int id = await AddCardAsync();

@@ -19,8 +19,8 @@
                 </button>
                 @if (CanRemove(doc))
                 {
-                    <button type="button" class="tf-x" aria-label="Remove @doc.Name" title="Remove" @onclick="() => OnRemove.InvokeAsync(doc)">
-                        <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
+                    <button type="button" class="tf-del" aria-label="Remove @doc.Name" title="Remove @doc.Name" @onclick="() => OnRemove.InvokeAsync(doc)">
+                        <MudIcon Icon="@Icons.Material.Rounded.DeleteOutline" Size="Size.Small" />
                     </button>
                 }
             </div>
@@ -37,15 +37,16 @@
                 <a href="@Url(pic)" target="_blank" rel="noopener" title="Open full size">
                     <img src="@Url(pic)" alt="@pic.Name" loading="lazy" />
                 </a>
-                @if (!Compact || CanRemove(pic))
+                @if (CanRemove(pic))
                 {
-                    <figcaption>
-                        <span>@(Compact ? "" : pic.Name)</span>
-                        @if (CanRemove(pic))
-                        {
-                            <button type="button" class="tf-remove" @onclick="() => OnRemove.InvokeAsync(pic)">Remove</button>
-                        }
-                    </figcaption>
+                    <button type="button" class="tf-del on-picture" aria-label="Remove @pic.Name" title="Remove @pic.Name"
+                            @onclick="() => OnRemove.InvokeAsync(pic)">
+                        <MudIcon Icon="@Icons.Material.Rounded.DeleteOutline" Size="Size.Small" />
+                    </button>
+                }
+                @if (!Compact)
+                {
+                    <figcaption><span>@pic.Name</span></figcaption>
                 }
             </figure>
         }
@@ -64,9 +65,9 @@
                 </a>
                 @if (CanRemove(file))
                 {
-                    <button type="button" class="tf-x" aria-label="Remove @file.Name" title="Remove"
+                    <button type="button" class="tf-del" aria-label="Remove @file.Name" title="Remove @file.Name"
                             @onclick="() => OnRemove.InvokeAsync(file)">
-                        <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
+                        <MudIcon Icon="@Icons.Material.Rounded.DeleteOutline" Size="Size.Small" />
                     </button>
                 }
             </span>
@@ -86,14 +87,12 @@
     .tf-doc-view { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; color: var(--app-primary); font-size: .8rem; font-weight: 700; }
     .tf-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .tf-pictures.compact { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); margin-top: 6px; }
-    .tf-picture { margin: 0; overflow: hidden; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-sunken); }
+    .tf-picture { position: relative; margin: 0; overflow: hidden; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-sunken); }
     .tf-picture a { display: block; }
     .tf-picture img { display: block; width: 100%; height: 110px; object-fit: cover; }
     .tf-pictures.compact .tf-picture img { height: 72px; }
     .tf-picture figcaption { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: .74rem; color: var(--app-muted); }
     .tf-picture figcaption span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tf-remove { border: none; background: none; padding: 0; font: inherit; font-size: .74rem; color: var(--app-faint); cursor: pointer; }
-    .tf-remove:hover { color: color-mix(in srgb, #dc2626 85%, var(--app-ink-mix)); text-decoration: underline; }
     .tf-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .tf-file {
         display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--app-line); border-radius: 999px;
@@ -103,9 +102,15 @@
     .tf-file a:hover { color: var(--app-primary); }
     .tf-file a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tf-file .mud-icon-root { flex-shrink: 0; font-size: 1rem; color: var(--app-primary); }
-    .tf-x { display: inline-flex; margin-right: 4px; padding: 2px; border: none; border-radius: 50%; background: none; cursor: pointer; }
-    .tf-x .mud-icon-root { color: var(--app-faint); font-size: .9rem; }
-    .tf-x:hover { background: var(--app-sunken); }
+    /* Remove: a clear bin button (red on hover); on pictures it sits in the corner */
+    .tf-del {
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; margin-right: 4px;
+        border: 1px solid var(--app-line); border-radius: 50%; background: var(--app-surface); color: var(--app-muted); cursor: pointer;
+        transition: background-color .15s, color .15s, border-color .15s;
+    }
+    .tf-del .mud-icon-root { font-size: 1.05rem; color: inherit !important; }
+    .tf-del:hover { border-color: #dc2626; background: #dc2626; color: #fff; }
+    .tf-del.on-picture { position: absolute; top: 6px; right: 6px; margin: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 </style>
 
 @code {

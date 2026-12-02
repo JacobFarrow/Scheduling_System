@@ -37,6 +37,15 @@ namespace Schedule.Core.Entities
         /// <summary>A supervisor's note when they sent the card back from Review (shown highlighted).</summary>
         public bool IsSendBack { get; set; }
 
+        /// <summary>
+        /// A supervisor's comment, kept in the card's own "Supervisor comments" section so it's easy to find (for example
+        /// why the story isn't approved yet). Only supervisors can write these.
+        /// </summary>
+        public bool IsSupervisorNote { get; set; }
+
+        /// <summary>Shown under "Supervisor comments": a supervisor's comment, or their note when sending work back.</summary>
+        public bool IsFromSupervisor => IsSupervisorNote || IsSendBack;
+
         /// <summary>Pictures and files added with the comment.</summary>
         public List<TaskAttachment> Attachments { get; set; } = new();
     }

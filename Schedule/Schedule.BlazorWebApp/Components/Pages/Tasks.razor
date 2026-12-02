@@ -217,10 +217,16 @@
                                             <MudIcon Icon="@Icons.Material.Rounded.CheckBox" Size="Size.Small" /> @ticked/@card.Checklist.Count
                                         </span>
                                     }
-                                    @if (card.Comments.Count > 0)
+                                    @if (card.Comments.Count(c => !c.IsFromSupervisor) is > 0 and var teamComments)
                                     {
                                         <span class="meta" title="Comments">
-                                            <MudIcon Icon="@Icons.Material.Rounded.ChatBubbleOutline" Size="Size.Small" /> @card.Comments.Count
+                                            <MudIcon Icon="@Icons.Material.Rounded.ChatBubbleOutline" Size="Size.Small" /> @teamComments
+                                        </span>
+                                    }
+                                    @if (card.Comments.Count(c => c.IsFromSupervisor) is > 0 and var supervisorComments)
+                                    {
+                                        <span class="meta sup" title="Supervisor comments">
+                                            <MudIcon Icon="@Icons.Material.Rounded.SupervisorAccount" Size="Size.Small" /> @supervisorComments
                                         </span>
                                     }
 

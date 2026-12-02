@@ -68,6 +68,7 @@ namespace Schedule.Infrastructure.Persistence.Configurations
         public void Configure(EntityTypeBuilder<TaskComment> builder)
         {
             builder.Property(c => c.Text).HasMaxLength(TaskService.MaxComment).IsRequired();
+            builder.Ignore(c => c.IsFromSupervisor);
 
             builder.HasOne(c => c.TaskCard)
                 .WithMany(t => t.Comments)

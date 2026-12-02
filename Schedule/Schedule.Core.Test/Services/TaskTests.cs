@@ -62,15 +62,6 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
-        public async Task Moving_doesnt_approve_a_story_that_isnt_written_yet()
-        {
-            int id = await AddAsync("No story", story: "");
-
-            Assert.False((await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.ThisSprint, 0, Supervisor)).Success);
-            Assert.False((await GetAsync(id)).IsApproved);
-        }
-
-        [Fact]
         public async Task A_supervisor_can_undo_an_approval_before_work_starts()
         {
             int id = await AddAsync("Stock room");
@@ -144,15 +135,20 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
-        public async Task A_story_must_be_written_before_it_is_approved()
+        public async Task Every_card_needs_its_story()
         {
-            int id = await AddAsync("Just a title", story: "");
-            Assert.False((await _tasks.ApproveStoryAsync(_test.Group.Id, id, Supervisor)).Success);
+            var (noStory, _) = await _tasks.CreateAsync(_test.Group.Id, Card("Just a title", ""));
+            Assert.False(noStory.Success);
 
             // The who/what/why template needs all three parts
-            var (_, templated) = await _tasks.CreateAsync(_test.Group.Id,
+            var (partTemplate, _) = await _tasks.CreateAsync(_test.Group.Id,
                 new TaskInput("Templated", StoryStyle.WhoWhatWhy, null, "supervisor", "a tidy stock room", null, null, null, []));
-            Assert.False((await _tasks.ApproveStoryAsync(_test.Group.Id, templated, Supervisor)).Success);
+            Assert.False(partTemplate.Success);
+
+            // ...and the story can't be taken away later
+            int id = await AddAsync("Stock room");
+            Assert.False((await _tasks.UpdateAsync(_test.Group.Id, id, Card("Stock room", "  "))).Success);
+            Assert.Equal("Tidy the stock room", (await GetAsync(id)).Story);
         }
 
         [Fact]

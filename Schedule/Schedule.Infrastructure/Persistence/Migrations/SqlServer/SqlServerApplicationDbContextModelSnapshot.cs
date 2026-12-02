@@ -983,6 +983,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<bool>("IsSendBack")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsSupervisorNote")
+                        .HasColumnType("bit");
+
                     b.Property<string>("LastUpdatedById")
                         .HasColumnType("nvarchar(max)");
 

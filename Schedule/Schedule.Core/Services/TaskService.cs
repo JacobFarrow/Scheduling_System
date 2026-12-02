@@ -520,7 +520,7 @@ namespace Schedule.Core.Services
             card.SentBackOn = actor.Now;
             Log(db, card, "Sent it back to Work in progress");
             await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.SentBack,
-                $"sent {Quote(card)} back to Work in progress", CardLink(card.Id, "comments"), note);
+                $"sent {Quote(card)} back to Work in progress", CardLink(card.Id), note);
             // The note also goes in the comments, so the conversation about the card stays in one place
             db.TaskComments.Add(new TaskComment { TaskCard = card, Text = note, IsSendBack = true });
             await db.SaveChangesAsync();
@@ -884,9 +884,16 @@ namespace Schedule.Core.Services
         /// <summary>
         /// Adds a comment (anyone in the group, on any card, finished ones too), with up to
         /// <see cref="MaxFilesPerComment"/> pictures or files. A comment can be just files, with no text.
+        /// A <paramref name="supervisorNote"/> goes in the card's "Supervisor comments" section; only supervisors
+        /// (<paramref name="bySupervisor"/>) can write those.
         /// </summary>
-        public async Task<Result> AddCommentAsync(int groupId, int cardId, string text, IReadOnlyList<NewFile> files = null)
+        public async Task<Result> AddCommentAsync(int groupId, int cardId, string text, IReadOnlyList<NewFile> files = null,
+            bool supervisorNote = false, bool bySupervisor = false)
         {
+            if (supervisorNote && !bySupervisor)
+            {
+                return Result.Fail("Only supervisors can add supervisor comments.");
+            }
             text = text?.Trim() ?? "";
             files ??= [];
             if (text.Length == 0 && files.Count == 0)
@@ -919,16 +926,19 @@ namespace Schedule.Core.Services
 
             // @mentioned people hear about it as a mention; everyone else on the card (and whoever wrote it) as a comment
             string said = text.Length > 0 ? text : string.Join(", ", files.Select(f => f.Name));
+            // Supervisor comments show at the top of the card; ordinary ones on its Comments tab
+            string link = supervisorNote ? CardLink(cardId) : CardLink(cardId, "comments");
+            string commented = supervisorNote ? $"left a supervisor comment on {Quote(card)}" : $"commented on {Quote(card)}";
             List<int> mentioned = await Notify.MentionedAsync(db, groupId, text);
-            await Notify.PeopleAsync(db, groupId, mentioned, NotificationKind.Mention, $"mentioned you on {Quote(card)}", CardLink(cardId, "comments"), said);
+            await Notify.PeopleAsync(db, groupId, mentioned, NotificationKind.Mention, $"mentioned you on {Quote(card)}", link, said);
             List<int> following = await PeopleOnAsync(db, cardId);
             if (await Notify.EmployeeForUserAsync(db, groupId, card.CreatedById) is int writer)
             {
                 following.Add(writer);
             }
-            await Notify.PeopleAsync(db, groupId, following.Except(mentioned), NotificationKind.Comment, $"commented on {Quote(card)}", CardLink(cardId, "comments"), said);
+            await Notify.PeopleAsync(db, groupId, following.Except(mentioned), NotificationKind.Comment, commented, link, said);
 
-            var comment = new TaskComment { TaskCardId = cardId, Text = text };
+            var comment = new TaskComment { TaskCardId = cardId, Text = text, IsSupervisorNote = supervisorNote };
             foreach (NewFile file in files)
             {
                 comment.Attachments.Add(ToAttachment(cardId, file));
@@ -1114,7 +1124,7 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
-        /// <summary>Removes a picture or link. Supervisors can remove any; everyone else only what they added.</summary>
+        /// <summary>Removes a picture, file or link: whoever added it, anyone on the card, or a supervisor can.</summary>
         public async Task<Result> DeleteAttachmentAsync(int groupId, int attachmentId, TaskActor actor)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
@@ -1130,9 +1140,11 @@ namespace Schedule.Core.Services
             {
                 return Finished;
             }
-            if (!actor.IsSupervisor && found.CreatedById != actor.UserId)
+            // Whoever added it, anyone on the card, or a supervisor
+            bool onCard = await db.TaskCardPeople.AnyAsync(p => p.TaskCardId == found.TaskCardId && p.Employee.UserId == actor.UserId);
+            if (!actor.IsSupervisor && found.CreatedById != actor.UserId && !onCard)
             {
-                return Result.Fail("You can only remove things you added.");
+                return Result.Fail("Only whoever added it, the people on the card, or a supervisor can remove it.");
             }
 
             await db.TaskAttachments.Where(a => a.Id == found.Id).ExecuteDeleteAsync();
@@ -1223,6 +1235,16 @@ namespace Schedule.Core.Services
             if (new[] { input.Who, input.What, input.Why }.Any(s => (s?.Length ?? 0) > MaxPart))
             {
                 return Result.Fail($"Keep each part of the story under {MaxPart} characters.");
+            }
+            // Every card needs its story (supervisors approve the story, so there has to be one)
+            bool written = input.Style == StoryStyle.WhoWhatWhy
+                ? !string.IsNullOrWhiteSpace(input.Who) && !string.IsNullOrWhiteSpace(input.What) && !string.IsNullOrWhiteSpace(input.Why)
+                : !string.IsNullOrWhiteSpace(input.Story);
+            if (!written)
+            {
+                return Result.Fail(input.Style == StoryStyle.WhoWhatWhy
+                    ? "Fill in the who, what and why of the story."
+                    : "Write the story: who it's for, what needs doing, and why it matters.");
             }
             if (input.Weight is { } w && (w < 1 || w > MaxWeight))
             {
