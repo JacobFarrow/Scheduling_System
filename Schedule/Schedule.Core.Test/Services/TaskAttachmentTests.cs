@@ -45,7 +45,7 @@ namespace Schedule.Core.Test.Services
         // ---------- effort ----------
 
         [Fact]
-        public async Task Effort_is_saved_and_shows_in_the_history_when_changed()
+        public async Task Weight_is_saved_and_shows_in_the_history_when_changed()
         {
             var (_, id) = await _tasks.CreateAsync(_test.Group.Id, Input(3));
             Assert.Equal(3, (await _tasks.GetAsync(_test.Group.Id, id)).Weight);
@@ -54,13 +54,13 @@ namespace Schedule.Core.Test.Services
 
             TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
             Assert.Equal(5, card.Weight);
-            Assert.Contains(card.History, e => e.Text.Contains("effort"));
+            Assert.Contains(card.History, e => e.Text.Contains("weight"));
         }
 
         [Theory]
         [InlineData(0)]
         [InlineData(6)]
-        public async Task Effort_must_be_from_1_to_5(int weight)
+        public async Task Weight_must_be_from_1_to_5(int weight)
         {
             var (result, _) = await _tasks.CreateAsync(_test.Group.Id, Input(weight));
             Assert.False(result.Success);

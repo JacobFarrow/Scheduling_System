@@ -185,10 +185,29 @@
                                DateFormat="ddd, MMM d" FirstDayOfWeek="DayOfWeek.Monday" ReadOnly="ReadOnly" Clearable="true" />
             </div>
 
-            @* ---------- effort: 1 (small) to 5 (big), like story points ---------- *@
+            @* ---------- project: related cards fold into one stack in each column ---------- *@
+            <MudSelect T="int?" Value="_projectId" ValueChanged="ProjectChosenAsync" Label="Project (optional)" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Dense="true" ReadOnly="ReadOnly"
+                       HelperText="Related cards in a project fold into one stack in each column of the board.">
+                <MudSelectItem T="int?" Value="@((int?)null)">No project</MudSelectItem>
+                @foreach (ProjectSummary p in _projects)
+                {
+                    <MudSelectItem T="int?" Value="@p.Project.Id">
+                        <span class="tcd-proj"><span class="tcd-proj-dot" style="background:@p.Project.Color"></span>@p.Project.Name</span>
+                    </MudSelectItem>
+                }
+                @if (!ReadOnly)
+                {
+                    <MudSelectItem T="int?" Value="@NewProject">
+                        <span class="tcd-proj new"><MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" /> New project…</span>
+                    </MudSelectItem>
+                }
+            </MudSelect>
+
+            @* ---------- weight: 1 (small) to 5 (big), like story points ---------- *@
             <div class="tcd-effort">
-                <MudText Typo="Typo.subtitle2">Effort <span class="mud-text-secondary">(optional)</span></MudText>
-                <div class="tcd-effort-picks" role="radiogroup" aria-label="Effort from 1 to 5">
+                <MudText Typo="Typo.subtitle2">Weight <span class="mud-text-secondary">(optional)</span></MudText>
+                <div class="tcd-effort-picks" role="radiogroup" aria-label="Weight from 1 to 5">
                     @for (int n = 1; n <= TaskService.MaxWeight; n++)
                     {
                         int value = n;
@@ -502,6 +521,9 @@
     .tcd-sup-count { padding: 0 7px; border-radius: 999px; background: #7c3aed; color: #fff; font-size: .7rem; font-weight: 800; }
     .tcd-sup-note { padding: 8px 10px; border-radius: 10px; background: var(--app-surface); }
     .tcd-sup .tcd-add .mud-input-control { margin: 0; }
+    .tcd-proj { display: inline-flex; align-items: center; gap: 8px; }
+    .tcd-proj.new { color: var(--app-primary); font-weight: 700; }
+    .tcd-proj-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
     .tcd-required { color: var(--app-muted); font-weight: 600; font-size: .78rem; }
     .tcd-undo { margin-left: auto; padding: 2px 10px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
     .tcd-undo:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
@@ -634,6 +656,9 @@
     /// <summary>Everyone in the group who can be put on a card.</summary>
     [Parameter] public List<Employee> People { get; set; } = [];
 
+    /// <summary>The group's projects, for the Project picker.</summary>
+    [Parameter] public List<ProjectSummary> Projects { get; set; } = [];
+
     [Parameter] public bool IsBoss { get; set; }
     [Parameter] public int? MyEmployeeId { get; set; }
     [Parameter] public string MyUserId { get; set; } = "";
@@ -744,9 +769,9 @@
     private async Task DeleteCommentAsync(TaskComment comment) =>
         await AfterAsync(await Tasks.DeleteCommentAsync(GroupId, comment.Id, Actor));
 
-    // ---------- effort ----------
+    // ---------- weight ----------
 
-    /// <summary>What each effort number means, shown when you hover over it.</summary>
+    /// <summary>What each weight means, shown when you hover over it.</summary>
     public static string EffortName(int weight) => weight switch
     {
         1 => "Tiny",
@@ -978,6 +1003,36 @@
     private TaskPriority? _priority;
     private DateTime? _due;
     private int? _weight;
+    private int? _projectId;
+    private List<ProjectSummary> _projects = [];
+
+    // "New project…" in the picker
+    private const int NewProject = -1;
+
+    private async Task ProjectChosenAsync(int? value)
+    {
+        if (value != NewProject)
+        {
+            _projectId = value;
+            return;
+        }
+
+        IDialogReference dialog = await DialogService.ShowAsync<ProjectDialog>(null, new DialogParameters<ProjectDialog>(),
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        if (await dialog.Result is not { Canceled: false, Data: ProjectDialog.ProjectDialogResult made })
+        {
+            return; // keep whatever was picked before
+        }
+        var (result, id) = await Tasks.CreateProjectAsync(GroupId, made.Name, made.Color);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+            return;
+        }
+        _projects = await Tasks.GetProjectsAsync(GroupId);
+        _projectId = id;
+        Notifier.NotifyChanged(GroupId); // the board's project filter shows it
+    }
     private readonly HashSet<int> _people = [];
     private string? _error;
 
@@ -985,6 +1040,7 @@
 
     protected override void OnInitialized()
     {
+        _projects = Projects;
         if (Card != null)
         {
             _title = Card.Title;
@@ -996,6 +1052,7 @@
             _priority = Card.Priority;
             _due = Card.DueDate?.ToDateTime(TimeOnly.MinValue);
             _weight = Card.Weight;
+            _projectId = Card.ProjectId;
             _people.UnionWith(Card.People.Select(p => p.EmployeeId));
         }
         else if (MyEmployeeId is int me)
@@ -1037,7 +1094,7 @@
             return;
         }
         var input = new TaskInput(_title, _style, _story, _who, _what, _why, _priority,
-            _due is DateTime d ? DateOnly.FromDateTime(d) : null, _people.ToList(), _weight);
+            _due is DateTime d ? DateOnly.FromDateTime(d) : null, _people.ToList(), _weight, _projectId);
         MudDialog.Close(DialogResult.Ok(new TaskDialogResult(action, input)));
     }
 

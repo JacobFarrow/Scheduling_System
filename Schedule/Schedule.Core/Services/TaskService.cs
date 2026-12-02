@@ -21,7 +21,11 @@ namespace Schedule.Core.Services
         TaskPriority? Priority,
         DateOnly? DueDate,
         IReadOnlyCollection<int> PeopleIds,
-        int? Weight = null);
+        int? Weight = null,
+        int? ProjectId = null);
+
+    /// <summary>A project, with how many cards it has and how many of those are completed.</summary>
+    public record ProjectSummary(TaskProject Project, int Cards, int Done);
 
     /// <summary>What a supervisor is asked to do with a card on their Home page.</summary>
     public enum ReviewKind
@@ -107,6 +111,7 @@ namespace Schedule.Core.Services
             await using IApplicationDbContext db = _dbFactory.Create();
             List<TaskCard> done = await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Project)
                 .Where(t => t.GroupId == groupId && t.Column == TaskColumn.Done)
                 .ToListAsync();
 
@@ -129,6 +134,7 @@ namespace Schedule.Core.Services
                 .Include(t => t.Checklist)
                 .Include(t => t.Comments)
                 .Include(t => t.History)
+                .Include(t => t.Project)
                 .FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
             if (card != null)
             {
@@ -188,6 +194,7 @@ namespace Schedule.Core.Services
 
             var card = new TaskCard { GroupId = groupId, Column = TaskColumn.Backlog, Position = bottom + 1 };
             Apply(card, input);
+            card.ProjectId = await ProjectInGroupAsync(db, groupId, input.ProjectId);
             card.People = people.Select(id => new TaskCardPerson { EmployeeId = id }).ToList();
             card.History.Add(new TaskEvent { Text = "Wrote the card" });
 
@@ -222,9 +229,11 @@ namespace Schedule.Core.Services
             TaskPriority? oldPriority = card.Priority;
             DateOnly? oldDue = card.DueDate;
             int? oldWeight = card.Weight;
+            int? oldProject = card.ProjectId;
             HashSet<int> before = card.People.Select(p => p.EmployeeId).ToHashSet();
 
             Apply(card, input);
+            card.ProjectId = await ProjectInGroupAsync(db, groupId, input.ProjectId);
             HashSet<int> wanted = await InGroupAsync(db, groupId, input.PeopleIds);
             card.People.RemoveAll(p => !wanted.Contains(p.EmployeeId));
             foreach (int id in wanted.Where(id => card.People.All(p => p.EmployeeId != id)))
@@ -249,9 +258,13 @@ namespace Schedule.Core.Services
             {
                 changes.Add("the due date");
             }
+            if (card.ProjectId != oldProject)
+            {
+                changes.Add("the project");
+            }
             if (card.Weight != oldWeight)
             {
-                changes.Add("the effort");
+                changes.Add("the weight");
             }
             if (!before.SetEquals(wanted))
             {
@@ -276,7 +289,7 @@ namespace Schedule.Core.Services
         {
             if (to == TaskColumn.Done)
             {
-                return Result.Fail("A supervisor approves finished work from Review, and it then goes to the archive.");
+                return Result.Fail("A supervisor approves finished work from Review, and it then goes to Completed.");
             }
 
             await using IApplicationDbContext db = _dbFactory.Create();
@@ -287,7 +300,7 @@ namespace Schedule.Core.Services
             }
             if (card.Column == TaskColumn.Done)
             {
-                return Result.Fail("That card is finished. A supervisor can put it back on the board from the archive.");
+                return Result.Fail("That card is finished. A supervisor can put it back on the board from Completed.");
             }
             bool approving = false;
             if (to != TaskColumn.Backlog && !card.IsApproved)
@@ -828,6 +841,129 @@ namespace Schedule.Core.Services
             string.Equals(System.IO.Path.GetFileNameWithoutExtension(a), System.IO.Path.GetFileNameWithoutExtension(b),
                 StringComparison.OrdinalIgnoreCase);
 
+        // ---------- projects (related cards, folded into one stack in each column) ----------
+
+        public const int MaxProjectName = 60;
+
+        /// <summary>The colours a project can have (the first is the default).</summary>
+        public static readonly IReadOnlyList<string> ProjectColors =
+            ["#7c3aed", "#006eb6", "#0d9488", "#16a34a", "#d97706", "#ea580c", "#dc2626", "#db2777"];
+
+        /// <summary>The group's projects, by name, with how many cards each has and how many of those are completed.</summary>
+        public async Task<List<ProjectSummary>> GetProjectsAsync(int groupId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            List<TaskProject> projects = await db.TaskProjects.AsNoTracking()
+                .Where(p => p.GroupId == groupId)
+                .OrderBy(p => p.Name)
+                .ToListAsync();
+            var counts = await db.TaskCards
+                .Where(t => t.GroupId == groupId && t.ProjectId != null)
+                .GroupBy(t => t.ProjectId)
+                .Select(g => new { Id = g.Key!.Value, Cards = g.Count(), Done = g.Count(t => t.Column == TaskColumn.Done) })
+                .ToListAsync();
+            return projects
+                .Select(p => counts.FirstOrDefault(c => c.Id == p.Id) is { } c
+                    ? new ProjectSummary(p, c.Cards, c.Done)
+                    : new ProjectSummary(p, 0, 0))
+                .ToList();
+        }
+
+        /// <summary>Makes a project (anyone can). Returns its number, to put a card in it straight away.</summary>
+        public async Task<(Result Result, int ProjectId)> CreateProjectAsync(int groupId, string name, string color)
+        {
+            Result check = CheckProject(ref name);
+            if (!check.Success)
+            {
+                return (check, 0);
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            if (await db.TaskProjects.AnyAsync(p => p.GroupId == groupId && p.Name == name))
+            {
+                return (Result.Fail("There's already a project with that name."), 0);
+            }
+            var project = new TaskProject { GroupId = groupId, Name = name, Color = ColorOrDefault(color) };
+            db.TaskProjects.Add(project);
+            await db.SaveChangesAsync();
+            return (Result.Ok(), project.Id);
+        }
+
+        /// <summary>Renames a project or changes its colour: whoever made it, or a supervisor.</summary>
+        public async Task<Result> UpdateProjectAsync(int groupId, int projectId, string name, string color, TaskActor actor)
+        {
+            Result check = CheckProject(ref name);
+            if (!check.Success)
+            {
+                return check;
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskProject project = await db.TaskProjects.FirstOrDefaultAsync(p => p.Id == projectId && p.GroupId == groupId);
+            if (project == null)
+            {
+                return Result.Fail("That project could not be found. It may have been deleted.");
+            }
+            if (!actor.IsSupervisor && project.CreatedById != actor.UserId)
+            {
+                return Result.Fail("Only whoever made the project, or a supervisor, can change it.");
+            }
+            if (await db.TaskProjects.AnyAsync(p => p.GroupId == groupId && p.Id != projectId && p.Name == name))
+            {
+                return Result.Fail("There's already a project with that name.");
+            }
+
+            project.Name = name;
+            project.Color = ColorOrDefault(color);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Deletes a project (whoever made it, or a supervisor). Its cards stay, just without a project.</summary>
+        public async Task<Result> DeleteProjectAsync(int groupId, int projectId, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskProject project = await db.TaskProjects.FirstOrDefaultAsync(p => p.Id == projectId && p.GroupId == groupId);
+            if (project == null)
+            {
+                return Result.Ok(); // already gone
+            }
+            if (!actor.IsSupervisor && project.CreatedById != actor.UserId)
+            {
+                return Result.Fail("Only whoever made the project, or a supervisor, can delete it.");
+            }
+
+            foreach (TaskCard card in await db.TaskCards.Where(t => t.ProjectId == projectId).ToListAsync())
+            {
+                card.ProjectId = null;
+                Log(db, card, $"Came out of the project “{project.Name}” (it was deleted)");
+            }
+            db.TaskProjects.Remove(project);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        private static Result CheckProject(ref string name)
+        {
+            name = name?.Trim() ?? "";
+            if (name.Length == 0)
+            {
+                return Result.Fail("Give the project a name.");
+            }
+            if (name.Length > MaxProjectName)
+            {
+                return Result.Fail($"Keep the project name under {MaxProjectName} characters.");
+            }
+            return Result.Ok();
+        }
+
+        private static string ColorOrDefault(string color) =>
+            color != null && System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$") ? color.ToLowerInvariant() : ProjectColors[0];
+
+        /// <summary>The project a card should be in: the one asked for if it's in the group, otherwise none.</summary>
+        private static async Task<int?> ProjectInGroupAsync(IApplicationDbContext db, int groupId, int? projectId) =>
+            projectId is int id && await db.TaskProjects.AnyAsync(p => p.Id == id && p.GroupId == groupId) ? id : null;
+
         // ---------- what supervisors need to look at ----------
 
         /// <summary>
@@ -1248,7 +1384,7 @@ namespace Schedule.Core.Services
             }
             if (input.Weight is { } w && (w < 1 || w > MaxWeight))
             {
-                return Result.Fail($"Effort goes from 1 to {MaxWeight}.");
+                return Result.Fail($"Weight goes from 1 to {MaxWeight}.");
             }
             return Result.Ok();
         }

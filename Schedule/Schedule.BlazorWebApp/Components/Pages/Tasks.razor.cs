@@ -1,3 +1,4 @@
+using Microsoft.JSInterop;
 using System.Security.Claims;
 using Schedule.BlazorWebApp.Common;
 using Schedule.BlazorWebApp.Components.Dialogs;
@@ -30,6 +31,7 @@ public partial class Tasks : ComponentBase, IDisposable
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
+    [Inject] private Microsoft.JSInterop.IJSRuntime JS { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -71,6 +73,10 @@ public partial class Tasks : ComponentBase, IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            await LoadOpenProjectsAsync();
+        }
         if (_openCard is int id && !_loading && _groupId != 0)
         {
             _openCard = null;
@@ -114,6 +120,7 @@ public partial class Tasks : ComponentBase, IDisposable
     private async Task LoadAsync()
     {
         _cards = await TaskService.GetBoardAsync(_groupId);
+        _projects = await TaskService.GetProjectsAsync(_groupId);
         if (_showArchive)
         {
             _archive = await TaskService.GetArchiveAsync(_groupId, _search);
@@ -136,9 +143,120 @@ public partial class Tasks : ComponentBase, IDisposable
 
     private TaskActor Actor => new(_myUserId, _myName, _isBoss, Clock.Now);
 
+    // ---------- projects: related cards folded into one stack in each column ----------
+
+    private List<ProjectSummary> _projects = [];
+
+    /// <summary>Project stacks this person has open (remembered on their device; folded by default).</summary>
+    private HashSet<int> _openProjects = [];
+
+    /// <summary>The project filter: null for every card, 0 for cards with no project, or a project's number.</summary>
+    private int? _projectFilter;
+
+    /// <summary>Cards next to each other on the board: one card on its own, or a project's cards in this column.</summary>
+    private record CardGroup(ProjectSummary? Project, List<TaskCard> Cards);
+
+    /// <summary>
+    /// A column's cards with each project's cards gathered into one group, placed where the project's first card is.
+    /// </summary>
+    private List<CardGroup> GroupByProject(List<TaskCard> cards)
+    {
+        var groups = new List<CardGroup>();
+        var byProject = new Dictionary<int, CardGroup>();
+        foreach (TaskCard card in cards)
+        {
+            ProjectSummary? project = card.ProjectId is int id ? _projects.FirstOrDefault(p => p.Project.Id == id) : null;
+            if (project == null)
+            {
+                groups.Add(new CardGroup(null, [card]));
+            }
+            else if (byProject.TryGetValue(project.Project.Id, out CardGroup? group))
+            {
+                group.Cards.Add(card);
+            }
+            else
+            {
+                group = new CardGroup(project, [card]);
+                byProject[project.Project.Id] = group;
+                groups.Add(group);
+            }
+        }
+        return groups;
+    }
+
+    private async Task LoadOpenProjectsAsync()
+    {
+        try
+        {
+            _openProjects = (await JS.InvokeAsync<int[]>("taskBoardPrefs.getOpenProjects")).ToHashSet();
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+            // Nothing remembered: every stack starts folded
+        }
+    }
+
+    private async Task ToggleProjectAsync(int projectId)
+    {
+        if (!_openProjects.Remove(projectId))
+        {
+            _openProjects.Add(projectId);
+        }
+        try
+        {
+            await JS.InvokeVoidAsync("taskBoardPrefs.setOpenProjects", _openProjects.ToArray());
+        }
+        catch (JSException)
+        {
+            // Not remembered this time; the board still works
+        }
+    }
+
+    /// <summary>Whoever made a project, or a supervisor, can rename or delete it.</summary>
+    private bool CanManage(TaskProject project) => _isBoss || project.CreatedById == _myUserId;
+
+    private async Task EditProjectAsync(TaskProject project)
+    {
+        var parameters = new DialogParameters<ProjectDialog>
+        {
+            { d => d.Name, project.Name },
+            { d => d.ProjectColor, project.Color },
+            { d => d.IsNew, false }
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<ProjectDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        if (await dialog.Result is { Canceled: false, Data: ProjectDialog.ProjectDialogResult changed })
+        {
+            await AfterProjectChangeAsync(await TaskService.UpdateProjectAsync(_groupId, project.Id, changed.Name, changed.Color, Actor), "Project saved");
+        }
+    }
+
+    private async Task DeleteProjectAsync(TaskProject project)
+    {
+        bool? sure = await DialogService.ShowMessageBoxAsync("Delete this project?",
+            $"\"{project.Name}\" will be deleted. Its cards stay on the board, just without a project.",
+            yesText: "Delete project", cancelText: "Cancel");
+        if (sure == true)
+        {
+            await AfterProjectChangeAsync(await TaskService.DeleteProjectAsync(_groupId, project.Id, Actor), "Project deleted");
+        }
+    }
+
+    private async Task AfterProjectChangeAsync(Result result, string done)
+    {
+        Snackbar.Add(result.Success ? done : result.Error, result.Success ? Severity.Success : Severity.Warning);
+        if (result.Success)
+        {
+            await LoadAsync();
+            Notifier.NotifyChanged(_groupId);
+        }
+    }
+
     private IEnumerable<TaskCard> CardsIn(TaskColumn column) => _cards
         .Where(c => c.Column == column)
         .Where(c => !_onlyMine || IsMine(c))
+        .Where(c => _projectFilter == null || (_projectFilter == 0 ? c.ProjectId == null : c.ProjectId == _projectFilter))
         .OrderBy(c => c.Position);
 
     private bool IsMine(TaskCard c) => _me != null && c.People.Any(p => p.EmployeeId == _me.Id);
