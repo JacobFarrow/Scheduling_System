@@ -1,19 +1,44 @@
+/* A white card that tucks over the bottom of the navy band, like the other pages */
 .docs-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 20px;
+    gap: 12px 16px;
+    margin-bottom: 24px;
+    padding: 12px 16px;
+    border: 1px solid var(--app-line);
+    border-radius: 16px;
+    background: var(--app-surface);
+    box-shadow: 0 4px 14px rgba(11, 37, 71, 0.08);
 }
 
 .docs-bar ::deep .docs-search {
-    flex: 0 1 420px;
+    flex: 1 1 320px;
+    max-width: 520px;
     margin: 0;
 }
 
-.docs-count {
+.docs-bar ::deep .docs-search input {
+    color: var(--app-text);
+}
+
+.docs-bar ::deep .docs-search input::placeholder {
     color: var(--app-muted);
-    font-size: 0.85rem;
+    opacity: 1;
+}
+
+.docs-bar ::deep .docs-search .mud-input-adornment .mud-icon-root {
+    color: var(--app-muted);
+}
+
+.docs-count {
+    margin-left: auto;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--app-sunken);
+    color: var(--app-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
 }
 
 .docs-empty {
