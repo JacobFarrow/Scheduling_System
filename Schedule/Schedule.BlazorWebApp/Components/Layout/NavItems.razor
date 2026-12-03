@@ -17,8 +17,15 @@
 </AuthorizeView>
 
 <AuthorizeView Policy="@Security.Policies.Staff">
-    <NavLink class="nav-link" href="tasks">
-        <MudIcon Icon="@Icons.Material.Rounded.ViewKanban" Size="Size.Small" /> Tasks
+    <NavLink class="nav-link" href="board">
+        <MudIcon Icon="@Icons.Material.Rounded.ViewKanban" Size="Size.Small" /> Board
+    </NavLink>
+</AuthorizeView>
+
+@* Supervisors: their own list of cards to approve and review *@
+<AuthorizeView Policy="@Security.Policies.Boss">
+    <NavLink class="nav-link" href="supervisor-tasks">
+        <MudIcon Icon="@Icons.Material.Rounded.FactCheck" Size="Size.Small" /> Tasks
     </NavLink>
 </AuthorizeView>
 

@@ -1,0 +1,277 @@
+@page "/supervisor-tasks"
+@attribute [Authorize(Policy = Security.Policies.Boss)]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Schedule.BlazorWebApp.Components.Calendar
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Entities.Enums
+@using Schedule.Core.Services
+@inject TaskService Tasks
+@inject EmployeeService Employees
+@inject GroupContext Groups
+@inject TaskBoardNotifier Notifier
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IClock Clock
+@implements IDisposable
+
+<PageTitle>Tasks</PageTitle>
+
+<div class="st-page">
+    <PageHeader Title="Tasks" Icon="@Icons.Material.Rounded.FactCheck" Color="#7c3aed">
+        <ChildContent>
+            Cards waiting on you: finished work to review and stories to approve. You can do it all from here.
+        </ChildContent>
+        <Actions>
+            <MudToggleGroup T="bool" Value="_everyone" ValueChanged="ShowEveryoneAsync" Color="Color.Primary" Size="Size.Small" Outlined="true">
+                <MudToggleItem Value="false">Mine and unclaimed</MudToggleItem>
+                <MudToggleItem Value="true">Everyone's</MudToggleItem>
+            </MudToggleGroup>
+        </Actions>
+    </PageHeader>
+
+    @if (!_loaded)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else
+    {
+        <p class="st-scope">
+            @if (_everyone)
+            {
+                <text>Showing every supervisor's cards.</text>
+            }
+            else
+            {
+                <text>Showing cards you supervise, and cards nobody supervises yet. Press <b>Supervise</b> on a card to make it yours.</text>
+            }
+        </p>
+
+        @* ---------- finished work in Review ---------- *@
+        <section class="st-section work">
+            <h2><MudIcon Icon="@Icons.Material.Rounded.RateReview" Size="Size.Small" /> Review the work <span class="st-count">@Work.Count</span></h2>
+            @if (Work.Count == 0)
+            {
+                <div class="st-empty">Nothing in Review right now.</div>
+            }
+            @foreach (ReviewItem item in Work)
+            {
+                <article class="st-card">
+                    @Header(item)
+                    @if (item.Card.SentBackNote != null)
+                    {
+                        <div class="st-note">Sent back before: @item.Card.SentBackNote</div>
+                    }
+                    <div class="st-actions">
+                        @if (item.Documents > 0)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Size="Size.Small"
+                                       StartIcon="@Icons.Material.Rounded.Visibility" OnClick="() => ViewDocumentsAsync(item.Card)">
+                                @(item.Documents == 1 ? "View the document" : $"View {item.Documents} documents")
+                            </MudButton>
+                        }
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => OpenAsync(item.Card)">Open card</MudButton>
+                        @SuperviseButton(item.Card)
+                        <span class="st-spacer"></span>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Undo"
+                                   OnClick="() => DoAsync(_actions.SendBackAsync(item.Card))">Send back</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false" Size="Size.Small" StartIcon="@Icons.Material.Rounded.TaskAlt"
+                                   OnClick="() => DoAsync(_actions.ApproveWorkAsync(item.Card))">Approve as finished</MudButton>
+                    </div>
+                </article>
+            }
+        </section>
+
+        @* ---------- stories to approve ---------- *@
+        <section class="st-section story">
+            <h2><MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approve the story <span class="st-count">@Stories.Count</span></h2>
+            @if (Stories.Count == 0)
+            {
+                <div class="st-empty">No stories waiting for approval.</div>
+            }
+            @foreach (ReviewItem item in Stories)
+            {
+                <article class="st-card">
+                    @Header(item)
+                    <blockquote class="st-story">@TaskService.StoryText(item.Card)</blockquote>
+                    <div class="st-actions">
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => OpenAsync(item.Card)">Open card</MudButton>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Rounded.SupervisorAccount"
+                                   OnClick="() => OpenAsync(item.Card)">Add a supervisor comment</MudButton>
+                        @SuperviseButton(item.Card)
+                        <span class="st-spacer"></span>
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Verified"
+                                   OnClick="() => DoAsync(_actions.ApproveStoryAsync(item.Card))">Approve, move to This sprint</MudButton>
+                    </div>
+                </article>
+            }
+        </section>
+
+        @* ---------- cards still waiting for someone to write their story ---------- *@
+        @if (NeedsStory.Count > 0)
+        {
+            <section class="st-section waiting">
+                <h2><MudIcon Icon="@Icons.Material.Rounded.HourglassEmpty" Size="Size.Small" /> Waiting for a story <span class="st-count">@NeedsStory.Count</span></h2>
+                <p class="st-hint">Nothing to do yet: someone needs to pick these up and write the story. They'll move up to <b>Approve the story</b> when it's written.</p>
+                @foreach (ReviewItem item in NeedsStory)
+                {
+                    <article class="st-card compact">
+                        @Header(item)
+                        <div class="st-actions">
+                            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => OpenAsync(item.Card)">Open card</MudButton>
+                            @SuperviseButton(item.Card)
+                        </div>
+                    </article>
+                }
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private bool _loaded;
+    private bool _everyone;
+    private int _groupId;
+    private Employee? _me;
+    private List<ReviewItem> _items = [];
+    private TaskCardActions _actions = default!;
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private List<ReviewItem> Work => _items.Where(i => i.Kind == ReviewKind.Work).ToList();
+    private List<ReviewItem> Stories => _items.Where(i => i.Kind == ReviewKind.Story).ToList();
+    private List<ReviewItem> NeedsStory => _items.Where(i => i.Kind == ReviewKind.NeedsStory).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        ClaimsPrincipal user = (await AuthState).User;
+        CurrentGroup? current = await Groups.GetAsync();
+        if (current != null)
+        {
+            _groupId = current.Group.Id;
+            _me = current.Me;
+            _actions = new TaskCardActions(DialogService, Tasks, Snackbar, Notifier, Clock)
+            {
+                GroupId = _groupId,
+                People = (await Employees.GetTeamAsync(_groupId)).OrderBy(p => p.Name).ToList(),
+                IsBoss = true,
+                Me = _me,
+                MyUserId = ClaimsHelper.UserId(user),
+                MyName = ClaimsHelper.DisplayName(user)
+            };
+            Notifier.Changed += OnBoardChanged;
+            await LoadAsync();
+        }
+        _loaded = true;
+    }
+
+    private async Task LoadAsync() =>
+        _items = await Tasks.GetReviewQueueAsync(_groupId, _everyone ? null : _me?.Id, includeNeedsStory: true);
+
+    private async Task ShowEveryoneAsync(bool everyone)
+    {
+        _everyone = everyone;
+        await LoadAsync();
+    }
+
+    // Anyone changed the board (here or elsewhere): show the latest
+    private void OnBoardChanged(int groupId)
+    {
+        if (groupId == _groupId)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+        }
+    }
+
+    private async Task DoAsync(Task<bool> action)
+    {
+        if (await action)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenAsync(TaskCard card) => await DoAsync(_actions.OpenAsync(card.Id));
+
+    /// <summary>Opens the card's documents in the viewer, where it can be approved or sent back.</summary>
+    private async Task ViewDocumentsAsync(TaskCard card)
+    {
+        TaskCard? full = await Tasks.GetAsync(_groupId, card.Id);
+        List<TaskAttachment> docs = full?.Attachments.Where(a => a.IsDocument).OrderByDescending(a => a.Id).ToList() ?? [];
+        if (full == null || docs.Count == 0)
+        {
+            return;
+        }
+        var parameters = new DialogParameters<DocumentViewerDialog>
+        {
+            { d => d.Document, docs[0] },
+            { d => d.Documents, docs },
+            { d => d.CardTitle, full.Title },
+            { d => d.CanReview, full.Column == TaskColumn.Review },
+            { d => d.GroupId, _groupId }
+        };
+        IDialogReference viewer = await DialogService.ShowAsync<DocumentViewerDialog>(null, parameters,
+            new DialogOptions { FullScreen = true, CloseButton = false, CloseOnEscapeKey = true });
+        if (await viewer.Result is { Canceled: false, Data: DocumentViewerDialog.ReviewChoice choice })
+        {
+            await DoAsync(choice == DocumentViewerDialog.ReviewChoice.Approve ? _actions.ApproveWorkAsync(full) : _actions.SendBackAsync(full));
+        }
+    }
+
+    // ---------- pieces of a card row ----------
+
+    private RenderFragment Header(ReviewItem item)
+    {
+        TaskCard card = item.Card;
+        List<CalendarPerson> people = card.People.Select(p => p.Employee).Where(e => e != null).Select(CalendarPerson.From).ToList();
+        return @<div class="st-head">
+            <span class="st-title-line">
+                <b class="st-title">@card.Title</b>
+                @if (card.Supervisor != null)
+                {
+                    <span class="st-sup" title="Supervisor">
+                        <MudIcon Icon="@Icons.Material.Rounded.Shield" Size="Size.Small" /> @(card.SupervisorId == _me?.Id ? "You" : card.Supervisor.Name)
+                    </span>
+                }
+                else
+                {
+                    <span class="st-sup none">No supervisor</span>
+                }
+            </span>
+            <span class="st-meta">
+                @if (people.Count > 0)
+                {
+                    <AttendeeDots People="people" Small="true" Max="4" />
+                    <span>@string.Join(", ", people.Select(p => p.Name.Split(' ')[0]))</span>
+                }
+                else
+                {
+                    <span>Written by @(card.CreatedByName ?? "someone")</span>
+                }
+                <span>· waiting @Waiting(item.WaitingSince)</span>
+            </span>
+        </div>;
+    }
+
+    private RenderFragment SuperviseButton(TaskCard card) => card.SupervisorId == _me?.Id
+        ? @<span></span>
+        : @<MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Shield"
+                      OnClick="() => DoAsync(_actions.SuperviseAsync(card, true))">
+              @(card.Supervisor == null ? "Supervise" : "Take over")
+          </MudButton>;
+
+    private string Waiting(DateTimeOffset since)
+    {
+        TimeSpan waited = Clock.Now - since;
+        return waited.TotalMinutes < 60 ? $"{Math.Max(1, (int)waited.TotalMinutes)} min"
+            : waited.TotalHours < 24 ? $"{(int)waited.TotalHours} h"
+            : (int)waited.TotalDays == 1 ? "1 day" : $"{(int)waited.TotalDays} days";
+    }
+
+    public void Dispose() => Notifier.Changed -= OnBoardChanged;
+}

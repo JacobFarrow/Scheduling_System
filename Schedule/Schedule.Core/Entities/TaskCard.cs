@@ -44,6 +44,13 @@ namespace Schedule.Core.Entities
         /// <summary>How much work it is, from 1 (small) to 5 (big), like story points. Optional.</summary>
         public int? Weight { get; set; }
 
+        /// <summary>
+        /// The supervisor looking after the card (they set themselves): it shows on their Tasks page and they hear when
+        /// it's ready for review. Every supervisor still sees the card. Null until a supervisor takes it on.
+        /// </summary>
+        public int? SupervisorId { get; set; }
+        public Employee Supervisor { get; set; }
+
         /// <summary>The project it belongs to, if any (its cards fold into one stack in each column).</summary>
         public int? ProjectId { get; set; }
         public TaskProject Project { get; set; }

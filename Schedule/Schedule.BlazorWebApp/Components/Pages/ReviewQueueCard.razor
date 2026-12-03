@@ -17,7 +17,7 @@
                 <span class="rq-count">@_items.Count</span>
             }
         </h2>
-        <a href="tasks" class="see-all">Open the board <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
+        <a href="supervisor-tasks" class="see-all">Open your Tasks <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
     </div>
 
     @if (!_loaded)
@@ -78,6 +78,9 @@
 @code {
     [Parameter] public int GroupId { get; set; }
 
+    /// <summary>The supervisor looking: their cards and cards nobody supervises yet are listed (null: everyone's).</summary>
+    [Parameter] public int? SupervisorId { get; set; }
+
     /// <summary>Opens a card (here on the Home page).</summary>
     [Parameter] public EventCallback<int> OnOpen { get; set; }
 
@@ -92,7 +95,7 @@
 
     private async Task LoadAsync()
     {
-        _items = await Tasks.GetReviewQueueAsync(GroupId);
+        _items = await Tasks.GetReviewQueueAsync(GroupId, SupervisorId);
         _loaded = true;
     }
 

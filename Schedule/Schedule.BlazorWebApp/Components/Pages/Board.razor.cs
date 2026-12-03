@@ -17,11 +17,11 @@ using TaskDialogResult = Schedule.BlazorWebApp.Components.Dialogs.TaskCardDialog
 namespace Schedule.BlazorWebApp.Components.Pages;
 
 /// <summary>
-/// The group's Tasks board: Backlog, This sprint, Work in progress and Review. Drag cards between columns;
+/// The group's Board: Backlog, This sprint, Work in progress and Review. Drag cards between columns;
 /// a supervisor approves each card's story before it leaves the Backlog, and approves finished work out of Review
 /// (it then goes to the archive). Everyone looking at the board sees changes straight away.
 /// </summary>
-public partial class Tasks : ComponentBase, IDisposable
+public partial class Board : ComponentBase, IDisposable
 {
     [Inject] private TaskService TaskService { get; set; } = default!;
     [Inject] private EmployeeService EmployeeService { get; set; } = default!;
@@ -61,10 +61,10 @@ public partial class Tasks : ComponentBase, IDisposable
 
     private DateOnly _today;
 
-    /// <summary>A card to open straight away (from a notification: tasks?card=12).</summary>
+    /// <summary>A card to open straight away (from a notification: board?card=12).</summary>
     [SupplyParameterFromQuery(Name = "card")] public int? CardId { get; set; }
 
-    /// <summary>Which part of the card to show first (tasks?card=12&amp;tab=comments).</summary>
+    /// <summary>Which part of the card to show first (board?card=12&amp;tab=comments).</summary>
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
 
     private int? _openCard;
@@ -308,6 +308,8 @@ public partial class Tasks : ComponentBase, IDisposable
     // ---------- quick actions on a card (the same as on the Home page: see TaskCardActions) ----------
 
     private async Task PickUpAsync(TaskCard card) => await AfterActionAsync(_actions.PickUpAsync(card));
+
+    private async Task SuperviseAsync(TaskCard card) => await AfterActionAsync(_actions.SuperviseAsync(card, true));
 
     private async Task ApproveStoryAsync(TaskCard card) => await AfterActionAsync(_actions.ApproveStoryAsync(card));
 
