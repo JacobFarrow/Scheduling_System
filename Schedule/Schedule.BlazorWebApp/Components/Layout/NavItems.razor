@@ -22,6 +22,12 @@
     </NavLink>
 </AuthorizeView>
 
+<AuthorizeView Policy="@Security.Policies.Staff">
+    <NavLink class="nav-link" href="docs">
+        <MudIcon Icon="@Icons.Material.Rounded.LibraryBooks" Size="Size.Small" /> Docs
+    </NavLink>
+</AuthorizeView>
+
 @* Supervisors: their own list of cards to approve and review *@
 <AuthorizeView Policy="@Security.Policies.Boss">
     <NavLink class="nav-link" href="supervisor-tasks">

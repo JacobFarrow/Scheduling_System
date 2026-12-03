@@ -1,0 +1,162 @@
+@* Pop-up for Docs: add a document, upload a new version of one, or rename it / file it under another project.
+   The HTML file and any pictures it uses can be chosen together; pictures are put into the page by file name. *@
+@using Schedule.Core.Services
+@inject IJSRuntime JS
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            @(Mode switch { DocDialogMode.Add => "Add a document", DocDialogMode.NewVersion => "Upload a new version", _ => "Change document" })
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="width: min(460px, 84vw)">
+            @if (Mode != DocDialogMode.NewVersion)
+            {
+                <MudTextField @bind-Value="_title" Label="Title" Placeholder="@(Mode == DocDialogMode.Add ? "Taken from the file name if left empty" : "")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" MaxLength="DocService.MaxTitle" />
+                <MudSelect T="int?" @bind-Value="_projectId" Label="Project" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="int?" Value="@((int?)null)">Other (no project)</MudSelectItem>
+                    @foreach (ProjectSummary p in Projects)
+                    {
+                        <MudSelectItem T="int?" Value="@p.Project.Id">
+                            <span class="dd-proj"><span class="dd-dot" style="background:@p.Project.Color"></span>@p.Project.Name</span>
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            @if (Mode != DocDialogMode.Edit)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Choose the HTML document, and any pictures it uses (for example everything in its <code>documentation-assets</code> folder).
+                    Pictures are put into the page, so it always shows them.
+                </MudText>
+                <label class="dd-upload @(_reading ? "busy" : "")">
+                    <MudIcon Icon="@Icons.Material.Rounded.UploadFile" Size="Size.Small" />
+                    @(_reading ? "Reading…" : _page == null ? "Choose files" : "Choose different files")
+                    <input type="file" accept=".html,.htm,.png,.jpg,.jpeg,.gif,.webp" multiple @ref="_input" @onchange="FilesChosenAsync" disabled="@_reading" />
+                </label>
+                @if (_page != null)
+                {
+                    <div class="dd-chosen">
+                        <MudIcon Icon="@Icons.Material.Rounded.Article" Size="Size.Small" /> <b>@_page.Name</b>
+                        @if (_pictures.Count > 0)
+                        {
+                            <span>+ @(_pictures.Count == 1 ? "1 picture" : $"{_pictures.Count} pictures")</span>
+                        }
+                    </div>
+                }
+            }
+
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Done"
+                   Disabled="@(_reading || (Mode != DocDialogMode.Edit && _page == null))">
+            @(Mode switch { DocDialogMode.Add => "Add to Docs", DocDialogMode.NewVersion => "Upload", _ => "Save" })
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .dd-upload {
+        display: flex; align-items: center; justify-content: center; gap: 6px; padding: 12px; border: 1.5px dashed var(--app-line-strong);
+        border-radius: 12px; color: var(--app-primary); font-weight: 700; cursor: pointer;
+    }
+    .dd-upload:hover { border-color: var(--app-primary); background: var(--app-primary-soft); }
+    .dd-upload.busy { opacity: .6; cursor: progress; }
+    .dd-upload input { display: none; }
+    .dd-chosen { display: flex; align-items: center; gap: 6px; font-size: .88rem; }
+    .dd-chosen span { color: var(--app-muted); }
+    .dd-proj { display: inline-flex; align-items: center; gap: 8px; }
+    .dd-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+</style>
+
+@code {
+    public enum DocDialogMode { Add, NewVersion, Edit }
+
+    /// <summary>What was chosen: the details, and (when adding or uploading) the page and its pictures.</summary>
+    public record DocDialogResult(string Title, int? ProjectId, NewFile? Page, List<NewFile> Pictures);
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public DocDialogMode Mode { get; set; }
+    [Parameter] public List<ProjectSummary> Projects { get; set; } = [];
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public int? ProjectId { get; set; }
+
+    private string _title = "";
+    private int? _projectId;
+    private ElementReference _input;
+    private bool _reading;
+    private NewFile? _page;
+    private List<NewFile> _pictures = [];
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _title = Title;
+        _projectId = ProjectId;
+    }
+
+    private async Task FilesChosenAsync()
+    {
+        _reading = true;
+        _error = null;
+        try
+        {
+            List<TaskCardDialog.PickedFile> picked = await JS.InvokeAsync<List<TaskCardDialog.PickedFile>>("cardFiles.fromInput", _input);
+            NewFile? page = null;
+            var pictures = new List<NewFile>();
+            foreach (TaskCardDialog.PickedFile file in picked)
+            {
+                string? type = TaskService.FileType(file.Name);
+                if (type == null || file.Size > TaskService.MaxFileBytes)
+                {
+                    await file.Data.DisposeAsync();
+                    continue;
+                }
+                using var memory = new MemoryStream();
+                await using (file.Data)
+                await using (Stream stream = await file.Data.OpenReadStreamAsync(TaskService.MaxFileBytes))
+                {
+                    await stream.CopyToAsync(memory);
+                }
+                if (type == "text/html")
+                {
+                    page ??= new NewFile(file.Name, memory.ToArray());
+                }
+                else if (type.StartsWith("image/"))
+                {
+                    pictures.Add(new NewFile(file.Name, memory.ToArray()));
+                }
+            }
+            _page = page;
+            _pictures = pictures;
+            if (page == null)
+            {
+                _error = "Choose an HTML document (.html), with its pictures if it has any.";
+            }
+        }
+        finally
+        {
+            _reading = false;
+        }
+    }
+
+    private void Done()
+    {
+        if (Mode == DocDialogMode.Edit && string.IsNullOrWhiteSpace(_title))
+        {
+            _error = "Give the document a title.";
+            return;
+        }
+        MudDialog.Close(DialogResult.Ok(new DocDialogResult(_title, _projectId, _page, _pictures)));
+    }
+}

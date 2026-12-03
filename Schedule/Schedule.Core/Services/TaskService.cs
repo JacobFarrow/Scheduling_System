@@ -586,6 +586,8 @@ namespace Schedule.Core.Services
             card.SentBackByName = null;
             card.SentBackOn = null;
             Log(db, card, "Approved it as finished");
+            // Its HTML documents go into Docs (or get a new version there)
+            await DocService.PublishCardAsync(db, card);
             await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.Finished,
                 $"approved {Quote(card)} as finished", CardLink(card.Id));
             await db.SaveChangesAsync();
@@ -683,6 +685,11 @@ namespace Schedule.Core.Services
         /// <summary>Removes a card and everything on it (its people need to be loaded). Saved by the caller.</summary>
         private static async Task RemoveCardAsync(IApplicationDbContext db, TaskCard card)
         {
+            // Its documents in Docs are copies, so they stay; they just no longer point at the card
+            foreach (Doc doc in await db.Docs.Where(d => d.TaskCardId == card.Id).ToListAsync())
+            {
+                doc.TaskCardId = null;
+            }
             db.TaskCardPeople.RemoveRange(card.People);
             db.DayReportCards.RemoveRange(await db.DayReportCards.Where(c => c.TaskCardId == card.Id).ToListAsync());
             db.TaskChecklistItems.RemoveRange(await db.TaskChecklistItems.Where(i => i.TaskCardId == card.Id).ToListAsync());
@@ -796,11 +803,6 @@ namespace Schedule.Core.Services
             return doc == null ? null : (doc.Data, doc.Name);
         }
 
-        // <img src="documentation-assets/step-1.png"> and the like: a picture next to the document (not a web address or data)
-        private static readonly System.Text.RegularExpressions.Regex LocalPicture = new(
-            @"(\bsrc\s*=\s*)([""'])([^""'#?:]+\.(?:png|jpe?g|gif|webp))\2",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
-
         /// <summary>
         /// An HTML document ready for the viewer: pictures it points at next to itself (like
         /// "documentation-assets/step-1.png") are put straight into the page from the files on its card, so it shows them
@@ -815,39 +817,7 @@ namespace Schedule.Core.Services
                 return null;
             }
 
-            // Only pages saved as UTF-8 (nearly all of them) are changed, so nothing else gets garbled
-            string html;
-            try
-            {
-                html = new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetString(doc.Value.Data);
-            }
-            catch (System.Text.DecoderFallbackException)
-            {
-                return doc;
-            }
-
-            List<System.Text.RegularExpressions.Match> found = LocalPicture.Matches(html).ToList();
-            if (found.Count == 0)
-            {
-                return doc;
-            }
-
-            var pictures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string path in found.Select(m => m.Groups[3].Value).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                if (await GetDocumentFileAsync(attachmentId, path) is { } file && file.ContentType.StartsWith("image/"))
-                {
-                    pictures[path] = $"data:{file.ContentType};base64,{Convert.ToBase64String(file.Data)}";
-                }
-            }
-            if (pictures.Count == 0)
-            {
-                return doc;
-            }
-
-            string changed = LocalPicture.Replace(html, m =>
-                pictures.TryGetValue(m.Groups[3].Value, out string data) ? m.Groups[1].Value + m.Groups[2].Value + data + m.Groups[2].Value : m.Value);
-            return (System.Text.Encoding.UTF8.GetBytes(changed), doc.Value.Name);
+            return (await DocumentPictures.InlineAsync(doc.Value.Data, path => GetDocumentFileAsync(attachmentId, path)), doc.Value.Name);
         }
 
         /// <summary>
@@ -1056,6 +1026,11 @@ namespace Schedule.Core.Services
                     card.ProjectId = null;
                     Log(db, card, $"Came out of the project “{project.Name}” (it was deleted)");
                 }
+            }
+            // Documents in Docs filed under it stay, just without a project
+            foreach (Doc doc in await db.Docs.Where(d => d.ProjectId == projectId).ToListAsync())
+            {
+                doc.ProjectId = null;
             }
             db.TaskProjects.Remove(project);
             await db.SaveChangesAsync();

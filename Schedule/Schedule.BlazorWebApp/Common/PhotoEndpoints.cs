@@ -121,6 +121,31 @@ public static class PhotoEndpoints
             http.Response.Headers.CacheControl = "private, max-age=3600";
             return Results.File(file.Value.Data, file.Value.ContentType);
         });
+
+        // A version of a document in Docs, at /docs/view/{private code}/{file name} (pictures are already in the page).
+        // ?download=1 saves it instead.
+        app.MapGet("/docs/view/{code}/{**path}", async (
+            string code,
+            HttpContext http,
+            DocumentLinks links,
+            Schedule.Core.Services.DocService docs) =>
+        {
+            if (links.ReadDocVersion(code) is not int versionId)
+            {
+                return Results.Text("This link has expired. Open the document again from Docs.", statusCode: 404);
+            }
+            var page = await docs.GetVersionPageAsync(versionId);
+            if (page == null)
+            {
+                return Results.NotFound();
+            }
+            if (http.Request.Query.ContainsKey("download"))
+            {
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.File(page.Value.Data, "text/html", fileDownloadName: page.Value.FileName);
+            }
+            return WalledOffPage(http, page.Value.Data);
+        });
     }
 
     /// <summary>
