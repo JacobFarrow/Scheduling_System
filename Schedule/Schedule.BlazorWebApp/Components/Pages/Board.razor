@@ -1,3 +1,4 @@
+@page "/board"
 @page "/tasks"
 @attribute [Authorize(Policy = Security.Policies.Staff)]
 @using Microsoft.AspNetCore.Authorization
@@ -5,10 +6,10 @@
 @using Schedule.Core.Entities.Enums
 @using Schedule.Core.Services
 
-<PageTitle>Tasks</PageTitle>
+<PageTitle>Board</PageTitle>
 
 <div class="tasks-page">
-    <PageHeader Title="Tasks" Icon="@Icons.Material.Rounded.ViewKanban" Color="#0d9488">
+    <PageHeader Title="Board" Icon="@Icons.Material.Rounded.ViewKanban" Color="#0d9488">
         <ChildContent>
             @if (_showArchive)
             {
@@ -257,7 +258,20 @@
                 <div class="tcard-tags">
                     @if (!card.IsApproved)
                     {
-                        <span class="tag needs">Needs approval</span>
+                        @if (TaskService.HasStory(card))
+                        {
+                            <span class="tag needs">Needs approval</span>
+                        }
+                        else
+                        {
+                            <span class="tag no-story" title="Someone needs to write its story before a supervisor can approve it">Needs a story</span>
+                        }
+                    }
+                    @if (card.Supervisor != null)
+                    {
+                        <span class="tag sup" title="Supervisor: @card.Supervisor.Name">
+                            <MudIcon Icon="@Icons.Material.Rounded.Shield" Size="Size.Small" /> @card.Supervisor.Name.Split(' ')[0]
+                        </span>
                     }
                     @if (card.Priority is { } p && p >= TaskPriority.High)
                     {
@@ -333,16 +347,24 @@
                     }
         
                     <span class="tcard-actions" @onclick:stopPropagation>
-                        @if (!mine && _me != null)
+                        @if (!mine && _me != null && !_isBoss)
                         {
                             <button class="mini" @onclick="() => PickUpAsync(card)"
                                     title="Add yourself as one of the people working on this card. You can take yourself off inside the card.">
                                 <MudIcon Icon="@Icons.Material.Rounded.PersonAdd" Size="Size.Small" /> Assign me
                             </button>
                         }
-                        @if (_isBoss && !card.IsApproved)
+                        @if (_isBoss && _me != null && card.SupervisorId != _me.Id)
                         {
-                            <button class="mini ok" @onclick="() => ApproveStoryAsync(card)" title="Approve the story">
+                            @* Supervisors don't go on cards; they supervise them *@
+                            <button class="mini sup" @onclick="() => SuperviseAsync(card)"
+                                    title="@(card.Supervisor == null ? "Be this card's supervisor: it shows on your Tasks page" : $"Take over from {card.Supervisor.Name} as supervisor")">
+                                <MudIcon Icon="@Icons.Material.Rounded.Shield" Size="Size.Small" /> @(card.Supervisor == null ? "Supervise" : "Take over")
+                            </button>
+                        }
+                        @if (_isBoss && !card.IsApproved && TaskService.HasStory(card))
+                        {
+                            <button class="mini ok" @onclick="() => ApproveStoryAsync(card)" title="Approve the story and move it to This sprint">
                                 <MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approve
                             </button>
                         }

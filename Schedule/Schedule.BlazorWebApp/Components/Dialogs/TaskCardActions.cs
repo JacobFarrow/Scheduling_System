@@ -66,7 +66,7 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
 
         if (card == null)
         {
-            var (created, _) = await tasks.CreateAsync(GroupId, choice.Input!);
+            var (created, _) = await tasks.CreateAsync(GroupId, choice.Input!, bySupervisor: IsBoss);
             return Done(created, "Card added to the Backlog" + (IsBoss ? "" : ". A supervisor will approve its story."));
         }
 
@@ -83,7 +83,7 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
         }
 
         // Save any changes first, then do what was asked
-        Result saved = await tasks.UpdateAsync(GroupId, card.Id, choice.Input!);
+        Result saved = await tasks.UpdateAsync(GroupId, card.Id, choice.Input!, bySupervisor: IsBoss);
         if (!saved.Success || choice.Action == TaskDialogAction.Save)
         {
             return Done(saved, "Card saved");
@@ -102,7 +102,13 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
     // ---------- quick actions ----------
 
     public async Task<bool> ApproveStoryAsync(TaskCard card) =>
-        Done(await tasks.ApproveStoryAsync(GroupId, card.Id, Actor), "Story approved");
+        Done(await tasks.ApproveStoryAsync(GroupId, card.Id, Actor),
+            card.Column == TaskColumn.Backlog ? $"Story approved, and \"{card.Title}\" moved to This sprint" : "Story approved");
+
+    /// <summary>A supervisor sets themselves as the card's supervisor, or stops.</summary>
+    public async Task<bool> SuperviseAsync(TaskCard card, bool me) =>
+        Done(await tasks.SetSupervisorAsync(GroupId, card.Id, me ? Me?.Id : null, Actor),
+            me ? $"You're the supervisor of \"{card.Title}\"" : "You're no longer its supervisor");
 
     public async Task<bool> UnapproveStoryAsync(TaskCard card) =>
         Done(await tasks.UnapproveStoryAsync(GroupId, card.Id, Actor),

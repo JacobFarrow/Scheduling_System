@@ -34,7 +34,10 @@ namespace Schedule.Core.Services
         Work,
 
         /// <summary>A new card's story, to approve before it can go into the sprint.</summary>
-        Story
+        Story,
+
+        /// <summary>A card a supervisor wrote without a story, waiting for someone to write one (nothing to do yet).</summary>
+        NeedsStory
     }
 
     /// <summary>A card waiting on a supervisor, how long it has waited, and how many documents it has to look at.</summary>
@@ -88,6 +91,7 @@ namespace Schedule.Core.Services
             await using IApplicationDbContext db = _dbFactory.Create();
             List<TaskCard> cards = await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Supervisor)
                 .Include(t => t.Checklist)
                 .Include(t => t.Comments)
                 .Where(t => t.GroupId == groupId && t.Column != TaskColumn.Done)
@@ -111,6 +115,7 @@ namespace Schedule.Core.Services
             await using IApplicationDbContext db = _dbFactory.Create();
             List<TaskCard> done = await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Supervisor)
                 .Include(t => t.Project)
                 .Where(t => t.GroupId == groupId && t.Column == TaskColumn.Done)
                 .ToListAsync();
@@ -131,6 +136,7 @@ namespace Schedule.Core.Services
             await using IApplicationDbContext db = _dbFactory.Create();
             TaskCard card = await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Supervisor)
                 .Include(t => t.Checklist)
                 .Include(t => t.Comments)
                 .Include(t => t.History)
@@ -160,6 +166,7 @@ namespace Schedule.Core.Services
             await using IApplicationDbContext db = _dbFactory.Create();
             List<TaskCard> cards = await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Supervisor)
                 .Include(t => t.Checklist)
                 .Where(t => t.GroupId == groupId && t.Column != TaskColumn.Done && t.People.Any(p => p.EmployeeId == employeeId))
                 .ToListAsync();
@@ -178,17 +185,20 @@ namespace Schedule.Core.Services
 
         // ---------- writing ----------
 
-        /// <summary>A new card, at the bottom of the Backlog. Its story needs a supervisor's approval before the sprint.</summary>
-        public async Task<(Result Result, int CardId)> CreateAsync(int groupId, TaskInput input)
+        /// <summary>
+        /// A new card, at the bottom of the Backlog. Its story needs a supervisor's approval before the sprint. A supervisor
+        /// (<paramref name="bySupervisor"/>) can leave the story out for someone else to pick up and write.
+        /// </summary>
+        public async Task<(Result Result, int CardId)> CreateAsync(int groupId, TaskInput input, bool bySupervisor = false)
         {
-            Result check = Check(input);
+            Result check = Check(input, storyOptional: bySupervisor);
             if (!check.Success)
             {
                 return (check, 0);
             }
 
             await using IApplicationDbContext db = _dbFactory.Create();
-            HashSet<int> people = await InGroupAsync(db, groupId, input.PeopleIds);
+            HashSet<int> people = await InGroupAsync(db, groupId, input.PeopleIds, workersOnly: true);
             int bottom = await db.TaskCards.Where(t => t.GroupId == groupId && t.Column == TaskColumn.Backlog)
                 .Select(t => (int?)t.Position).MaxAsync() ?? -1;
 
@@ -202,16 +212,22 @@ namespace Schedule.Core.Services
             await db.SaveChangesAsync();
 
             await Notify.PeopleAsync(db, groupId, people, NotificationKind.Assigned, $"put you on {Quote(card)}", CardLink(card.Id));
-            await Notify.SupervisorsAsync(db, groupId, NotificationKind.NeedsApproval,
-                $"wrote {Quote(card)}, which needs its story approved", CardLink(card.Id));
+            if (HasStory(card))
+            {
+                await Notify.SupervisorsAsync(db, groupId, NotificationKind.NeedsApproval,
+                    $"wrote {Quote(card)}, which needs its story approved", CardLink(card.Id));
+            }
             await db.SaveChangesAsync();
             return (Result.Ok(), card.Id);
         }
 
-        /// <summary>Changes a card. An approved story stays approved (the approval isn't lost by fixing a typo).</summary>
-        public async Task<Result> UpdateAsync(int groupId, int cardId, TaskInput input)
+        /// <summary>
+        /// Changes a card. An approved story stays approved (the approval isn't lost by fixing a typo). Only supervisors
+        /// (<paramref name="bySupervisor"/>) can save a card without a story.
+        /// </summary>
+        public async Task<Result> UpdateAsync(int groupId, int cardId, TaskInput input, bool bySupervisor = false)
         {
-            Result check = Check(input);
+            Result check = Check(input, storyOptional: bySupervisor);
             if (!check.Success)
             {
                 return check;
@@ -230,11 +246,12 @@ namespace Schedule.Core.Services
             DateOnly? oldDue = card.DueDate;
             int? oldWeight = card.Weight;
             int? oldProject = card.ProjectId;
+            bool hadStory = HasStory(card);
             HashSet<int> before = card.People.Select(p => p.EmployeeId).ToHashSet();
 
             Apply(card, input);
             card.ProjectId = await ProjectInGroupAsync(db, groupId, input.ProjectId);
-            HashSet<int> wanted = await InGroupAsync(db, groupId, input.PeopleIds);
+            HashSet<int> wanted = await InGroupAsync(db, groupId, input.PeopleIds, workersOnly: true);
             card.People.RemoveAll(p => !wanted.Contains(p.EmployeeId));
             foreach (int id in wanted.Where(id => card.People.All(p => p.EmployeeId != id)))
             {
@@ -276,8 +293,29 @@ namespace Schedule.Core.Services
             }
             await Notify.PeopleAsync(db, groupId, wanted.Except(before), NotificationKind.Assigned, $"put you on {Quote(card)}", CardLink(card.Id));
 
+            // A card a supervisor wrote without a story now has one: it's ready to approve
+            if (!hadStory && HasStory(card) && !card.IsApproved)
+            {
+                await NotifyCardSupervisorsAsync(db, groupId, card, NotificationKind.NeedsApproval,
+                    $"wrote the story for {Quote(card)}, so it's ready to approve");
+            }
+
             await db.SaveChangesAsync();
             return Result.Ok();
+        }
+
+        /// <summary>Tells the card's supervisor, or every supervisor if it doesn't have one yet.</summary>
+        private static async Task NotifyCardSupervisorsAsync(IApplicationDbContext db, int groupId, TaskCard card,
+            NotificationKind kind, string text, string detail = null)
+        {
+            if (card.SupervisorId is int supervisor)
+            {
+                await Notify.PeopleAsync(db, groupId, [supervisor], kind, text, CardLink(card.Id), detail);
+            }
+            else
+            {
+                await Notify.SupervisorsAsync(db, groupId, kind, text, CardLink(card.Id), detail);
+            }
         }
 
         /// <summary>
@@ -332,7 +370,7 @@ namespace Schedule.Core.Services
                 List<string> documents = await db.TaskAttachments
                     .Where(a => a.TaskCardId == card.Id && a.ContentType == "text/html")
                     .OrderByDescending(a => a.Id).Select(a => a.Name).ToListAsync();
-                await Notify.SupervisorsAsync(db, groupId, NotificationKind.ReadyForReview, $"moved {Quote(card)} to Review", CardLink(card.Id),
+                await NotifyCardSupervisorsAsync(db, groupId, card, NotificationKind.ReadyForReview, $"moved {Quote(card)} to Review",
                     documents.Count == 0 ? null : (documents.Count == 1 ? "Document: " : "Documents: ") + string.Join(", ", documents));
             }
             await db.SaveChangesAsync();
@@ -351,6 +389,10 @@ namespace Schedule.Core.Services
             if ((await InGroupAsync(db, groupId, [employeeId])).Count == 0)
             {
                 return Result.Fail("You're not in this group.");
+            }
+            if (await db.Employees.AnyAsync(e => e.Id == employeeId && e.IsBoss))
+            {
+                return Result.Fail("Supervisors aren't put on cards. Set yourself as the card's supervisor instead.");
             }
             if (card.People.All(p => p.EmployeeId != employeeId))
             {
@@ -397,7 +439,16 @@ namespace Schedule.Core.Services
                 return NoStoryYet(card);
             }
 
-            await ApproveAsync(db, groupId, card, actor, "Approved the story");
+            // Approved from the Backlog: it's ready for the sprint, so it moves straight into This sprint
+            if (card.Column == TaskColumn.Backlog)
+            {
+                await PlaceAsync(db, card, TaskColumn.ThisSprint, int.MaxValue);
+                await ApproveAsync(db, groupId, card, actor, "Approved the story and moved it to This sprint");
+            }
+            else
+            {
+                await ApproveAsync(db, groupId, card, actor, "Approved the story");
+            }
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -441,6 +492,48 @@ namespace Schedule.Core.Services
             {
                 Log(db, card, "Undid the story's approval");
             }
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>
+        /// A supervisor sets themselves as the card's supervisor (<paramref name="supervisorId"/>), or stops being it (null).
+        /// The card then shows on their Tasks page, and they're the one told when it's ready to approve or review. Every
+        /// supervisor still sees it. Taking over from another supervisor is allowed.
+        /// </summary>
+        public async Task<Result> SetSupervisorAsync(int groupId, int cardId, int? supervisorId, TaskActor actor)
+        {
+            if (!actor.IsSupervisor)
+            {
+                return Result.Fail("Only supervisors can supervise cards.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.Supervisor).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+
+            Employee supervisor = null;
+            if (supervisorId is int id)
+            {
+                supervisor = await db.Employees.FirstOrDefaultAsync(e => e.Id == id && e.GroupId == groupId && e.IsActive && e.IsBoss);
+                if (supervisor == null)
+                {
+                    return Result.Fail("Only a supervisor in this group can supervise a card.");
+                }
+            }
+            if (card.SupervisorId == supervisorId)
+            {
+                return Result.Ok();
+            }
+
+            string before = card.Supervisor?.Name;
+            card.SupervisorId = supervisor?.Id;
+            Log(db, card, supervisor == null
+                ? "Stopped supervising the card"
+                : before == null ? "Became the card's supervisor" : $"Became the card's supervisor, taking over from {before}");
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -994,15 +1087,19 @@ namespace Schedule.Core.Services
 
         /// <summary>
         /// Everything waiting on a supervisor, oldest first: finished work in Review, and stories that need approving
-        /// before they can go into the sprint.
+        /// before they can go into the sprint. With <paramref name="forSupervisorId"/>, only that supervisor's cards and
+        /// cards nobody supervises yet. With <paramref name="includeNeedsStory"/>, also cards still waiting for someone to
+        /// write their story (nothing to approve yet).
         /// </summary>
-        public async Task<List<ReviewItem>> GetReviewQueueAsync(int groupId)
+        public async Task<List<ReviewItem>> GetReviewQueueAsync(int groupId, int? forSupervisorId = null, bool includeNeedsStory = false)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
             List<TaskCard> cards = await db.TaskCards.AsNoTracking()
                 .Include(t => t.People).ThenInclude(p => p.Employee)
+                .Include(t => t.Supervisor)
                 .Where(t => t.GroupId == groupId &&
-                            (t.Column == TaskColumn.Review || (t.Column == TaskColumn.Backlog && !t.IsApproved)))
+                            (t.Column == TaskColumn.Review || (t.Column == TaskColumn.Backlog && !t.IsApproved)) &&
+                            (forSupervisorId == null || t.SupervisorId == null || t.SupervisorId == forSupervisorId))
                 .ToListAsync();
             if (cards.Count == 0)
             {
@@ -1028,12 +1125,12 @@ namespace Schedule.Core.Services
                 .ToDictionary(g => g.Key, g => g.Count());
 
             // A story can only be approved once it's written
-            cards = cards.Where(c => c.Column == TaskColumn.Review || HasStory(c)).ToList();
+            cards = cards.Where(c => c.Column == TaskColumn.Review || HasStory(c) || includeNeedsStory).ToList();
 
             return cards
                 .Select(c => new ReviewItem(
                     c,
-                    c.Column == TaskColumn.Review ? ReviewKind.Work : ReviewKind.Story,
+                    c.Column == TaskColumn.Review ? ReviewKind.Work : HasStory(c) ? ReviewKind.Story : ReviewKind.NeedsStory,
                     c.Column == TaskColumn.Review && movedIn.TryGetValue(c.Id, out DateTimeOffset when) ? when : c.LastUpdatedOn ?? c.CreatedOn,
                     documents.GetValueOrDefault(c.Id)))
                 .OrderBy(r => r.Kind)       // finished work first
@@ -1334,7 +1431,7 @@ namespace Schedule.Core.Services
         }
 
         /// <summary>Where a notification about a card takes you: the board, with the card open.</summary>
-        public static string CardLink(int cardId, string tab = null) => tab == null ? $"tasks?card={cardId}" : $"tasks?card={cardId}&tab={tab}";
+        public static string CardLink(int cardId, string tab = null) => tab == null ? $"board?card={cardId}" : $"board?card={cardId}&tab={tab}";
 
         private static string Quote(TaskCard card) => $"“{card.Title}”";
 
@@ -1379,7 +1476,7 @@ namespace Schedule.Core.Services
 
         private static readonly Result NotFound = Result.Fail("That card could not be found. It may have been deleted.");
 
-        private static Result Check(TaskInput input)
+        private static Result Check(TaskInput input, bool storyOptional = false)
         {
             string title = input.Title?.Trim() ?? "";
             if (title.Length == 0)
@@ -1402,7 +1499,7 @@ namespace Schedule.Core.Services
             bool written = input.Style == StoryStyle.WhoWhatWhy
                 ? !string.IsNullOrWhiteSpace(input.Who) && !string.IsNullOrWhiteSpace(input.What) && !string.IsNullOrWhiteSpace(input.Why)
                 : !string.IsNullOrWhiteSpace(input.Story);
-            if (!written)
+            if (!written && !storyOptional)
             {
                 return Result.Fail(input.Style == StoryStyle.WhoWhatWhy
                     ? "Fill in the who, what and why of the story."
@@ -1430,15 +1527,18 @@ namespace Schedule.Core.Services
 
         private static string Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-        /// <summary>The people from the list who are active in the group (anyone else is ignored).</summary>
-        private static async Task<HashSet<int>> InGroupAsync(IApplicationDbContext db, int groupId, IReadOnlyCollection<int> ids)
+        /// <summary>
+        /// The people from the list who are active in the group (anyone else is ignored). With workersOnly, supervisors are
+        /// left out too: they supervise cards rather than being put on them.
+        /// </summary>
+        private static async Task<HashSet<int>> InGroupAsync(IApplicationDbContext db, int groupId, IReadOnlyCollection<int> ids, bool workersOnly = false)
         {
             if (ids == null || ids.Count == 0)
             {
                 return [];
             }
             List<int> found = await db.Employees
-                .Where(e => e.GroupId == groupId && e.IsActive && ids.Contains(e.Id))
+                .Where(e => e.GroupId == groupId && e.IsActive && ids.Contains(e.Id) && !(workersOnly && e.IsBoss))
                 .Select(e => e.Id)
                 .ToListAsync();
             return found.ToHashSet();

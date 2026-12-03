@@ -834,6 +834,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("SupervisorId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -857,6 +860,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
+
+                    b.HasIndex("SupervisorId");
 
                     b.HasIndex("GroupId", "Column");
 
@@ -1424,9 +1429,15 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .WithMany("Cards")
                         .HasForeignKey("ProjectId");
 
+                    b.HasOne("Schedule.Core.Entities.Employee", "Supervisor")
+                        .WithMany()
+                        .HasForeignKey("SupervisorId");
+
                     b.Navigation("Group");
 
                     b.Navigation("Project");
+
+                    b.Navigation("Supervisor");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCardPerson", b =>

@@ -870,6 +870,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<int?>("SupervisorId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -893,6 +896,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
+
+                    b.HasIndex("SupervisorId");
 
                     b.HasIndex("GroupId", "Column");
 
@@ -1471,9 +1476,15 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                         .WithMany("Cards")
                         .HasForeignKey("ProjectId");
 
+                    b.HasOne("Schedule.Core.Entities.Employee", "Supervisor")
+                        .WithMany()
+                        .HasForeignKey("SupervisorId");
+
                     b.Navigation("Group");
 
                     b.Navigation("Project");
+
+                    b.Navigation("Supervisor");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.TaskCardPerson", b =>

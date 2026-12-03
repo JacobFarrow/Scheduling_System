@@ -157,8 +157,7 @@ namespace Schedule.Core.Test.Services
             Assert.Equal(new[]
             {
                 "Wrote the card",
-                "Approved the story",
-                "Moved it from Backlog to This sprint",
+                "Approved the story and moved it to This sprint",
                 "Picked it up",
                 "Moved it from This sprint to Review",
                 "Approved it as finished"

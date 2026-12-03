@@ -63,7 +63,7 @@ namespace Schedule.Core.Test.Services
             Notification assigned = Assert.Single(await ForAsync(alex));
             Assert.Equal(NotificationKind.Assigned, assigned.Kind);
             Assert.Equal("put you on “Fix the login page”", assigned.Text);
-            Assert.Equal($"tasks?card={id}", assigned.Link);
+            Assert.Equal($"board?card={id}", assigned.Link);
             Assert.Equal(NotificationKind.NeedsApproval, Assert.Single(await ForAsync(boss)).Kind);
             Assert.Empty(await ForAsync(me)); // never about what you did yourself
         }

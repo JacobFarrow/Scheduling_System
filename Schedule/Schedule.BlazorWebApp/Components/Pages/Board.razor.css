@@ -713,3 +713,25 @@
     font-size: 0.72rem;
     font-weight: 700;
 }
+
+/* ---------- supervisors ---------- */
+.tag.no-story {
+    background: color-mix(in srgb, #64748b 16%, var(--app-surface));
+    color: var(--app-muted);
+}
+
+.tag.sup {
+    background: color-mix(in srgb, #7c3aed 14%, var(--app-surface));
+    color: color-mix(in srgb, #7c3aed 80%, var(--app-ink-mix));
+}
+
+.mini.sup {
+    border-color: color-mix(in srgb, #7c3aed 30%, var(--app-surface));
+    background: color-mix(in srgb, #7c3aed 8%, var(--app-surface));
+    color: color-mix(in srgb, #7c3aed 80%, var(--app-ink-mix));
+}
+
+.mini.sup:hover {
+    border-color: color-mix(in srgb, #7c3aed 45%, var(--app-surface));
+    background: color-mix(in srgb, #7c3aed 16%, var(--app-surface));
+}

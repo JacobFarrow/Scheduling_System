@@ -1,0 +1,153 @@
+.st-scope {
+    margin: 0 0 16px;
+    color: var(--app-muted);
+    font-size: 0.88rem;
+}
+
+.st-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 28px;
+    --sc: #7c3aed;
+}
+
+.st-section.story {
+    --sc: #16a34a;
+}
+
+.st-section.waiting {
+    --sc: #64748b;
+}
+
+.st-section h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+}
+
+.st-section h2 ::deep .mud-icon-root {
+    color: var(--sc);
+}
+
+.st-count {
+    min-width: 24px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--sc);
+    color: #fff;
+    font-size: 0.75rem;
+    text-align: center;
+}
+
+.st-hint {
+    margin: 0;
+    color: var(--app-muted);
+    font-size: 0.85rem;
+}
+
+.st-empty {
+    padding: 14px 16px;
+    border: 2px dashed var(--app-line);
+    border-radius: 14px;
+    color: var(--app-muted);
+    font-size: 0.9rem;
+}
+
+.st-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--app-line);
+    border-left: 4px solid var(--sc);
+    border-radius: 0 16px 16px 0;
+    background: var(--app-surface);
+    box-shadow: 0 1px 2px rgba(11, 37, 71, 0.06);
+}
+
+.st-card.compact {
+    gap: 6px;
+    padding: 10px 14px;
+}
+
+.st-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.st-title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.st-title {
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.st-sup {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, #7c3aed 14%, var(--app-surface));
+    color: color-mix(in srgb, #7c3aed 80%, var(--app-ink-mix));
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.st-sup ::deep .mud-icon-root {
+    font-size: 0.9rem;
+}
+
+.st-sup.none {
+    background: var(--app-sunken);
+    color: var(--app-muted);
+}
+
+.st-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--app-muted);
+    font-size: 0.8rem;
+}
+
+.st-story {
+    margin: 0;
+    padding: 8px 12px;
+    border-left: 3px solid var(--sc);
+    background: color-mix(in srgb, var(--sc) 7%, var(--app-surface));
+    font-size: 0.92rem;
+    line-height: 1.5;
+    white-space: pre-line;
+}
+
+.st-note {
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: color-mix(in srgb, #f97316 9%, var(--app-surface));
+    color: color-mix(in srgb, #ea580c 80%, var(--app-ink-mix));
+    font-size: 0.82rem;
+}
+
+.st-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.st-spacer {
+    flex: 1;
+}

@@ -179,7 +179,8 @@ namespace Schedule.Core.Test.Services
             await _tasks.MoveAsync(_test.Group.Id, c, TaskColumn.InProgress, 0); // on top of A
 
             var board = await _tasks.GetBoardAsync(_test.Group.Id);
-            Assert.Equal(new[] { "B" }, board.Where(t => t.Column == TaskColumn.Backlog).Select(t => t.Title));
+            // Approving moved all three into This sprint; B is the one left there
+            Assert.Equal(new[] { "B" }, board.Where(t => t.Column == TaskColumn.ThisSprint).Select(t => t.Title));
             Assert.Equal(0, board.Single(t => t.Title == "B").Position);
             Assert.Equal(new[] { "C", "A" }, board.Where(t => t.Column == TaskColumn.InProgress).OrderBy(t => t.Position).Select(t => t.Title));
         }

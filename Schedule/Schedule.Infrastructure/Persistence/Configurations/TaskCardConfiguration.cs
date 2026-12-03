@@ -26,6 +26,10 @@ namespace Schedule.Infrastructure.Persistence.Configurations
                 .WithMany()
                 .HasForeignKey(t => t.GroupId);
 
+            builder.HasOne(t => t.Supervisor)
+                .WithMany()
+                .HasForeignKey(t => t.SupervisorId);
+
             builder.HasIndex(t => new { t.GroupId, t.Column });
         }
     }

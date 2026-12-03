@@ -73,7 +73,37 @@
                     }
                     else
                     {
-                        <span>Waiting for a supervisor to approve the story. It can go into the sprint once it's approved.</span>
+                        <span>
+                            @(Card.Column == TaskColumn.Backlog && !TaskService.HasStory(Card)
+                                ? "Waiting for someone to write the story. A supervisor can approve it once it's written."
+                                : "Waiting for a supervisor to approve the story. It can go into the sprint once it's approved.")
+                        </span>
+                    }
+                </div>
+
+                @* ---------- the card's supervisor (supervisors set themselves; everyone sees who it is) ---------- *@
+                <div class="tcd-supervisor">
+                    <MudIcon Icon="@Icons.Material.Rounded.Shield" Size="Size.Small" />
+                    @if (CardSupervisor is { } supervisor)
+                    {
+                        <span>Supervisor: <b>@supervisor.Name@(supervisor.Id == MyEmployeeId ? " (you)" : "")</b></span>
+                    }
+                    else
+                    {
+                        <span class="none">No supervisor yet</span>
+                    }
+                    @if (IsBoss && !ReadOnly && MyEmployeeId is int me)
+                    {
+                        @if (CardSupervisor?.Id == me)
+                        {
+                            <button type="button" class="tcd-undo" @onclick="() => SuperviseAsync(false)">Stop supervising</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="tcd-undo" @onclick="() => SuperviseAsync(true)">
+                                @(CardSupervisor == null ? "Be the supervisor" : "Take over")
+                            </button>
+                        }
                     }
                 </div>
 
@@ -136,7 +166,7 @@
             @* ---------- the story ---------- *@
             <div>
                 <div class="tcd-story-head">
-                    <MudText Typo="Typo.subtitle2">Story <span class="tcd-required">(required)</span></MudText>
+                    <MudText Typo="Typo.subtitle2">Story <span class="tcd-required">@(IsBoss ? "(supervisors can leave it for someone else to write)" : "(required)")</span></MudText>
                     @if (!ReadOnly)
                     {
                         <MudToggleGroup T="StoryStyle" @bind-Value="_style" Size="Size.Small" Color="Color.Primary" Outlined="true">
@@ -225,7 +255,7 @@
             <div>
                 <MudText Typo="Typo.subtitle2" Class="mb-2">Who's on it</MudText>
                 <div class="tcd-people">
-                    @foreach (Employee p in People)
+                    @foreach (Employee p in People.Where(p => !p.IsBoss))
                     {
                         bool on = _people.Contains(p.Id);
                         <button type="button" class="tcd-person @(on ? "on" : "")" style="--c:@PersonStyle.ColorFor(p)"
@@ -465,7 +495,7 @@
                     <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Rounded.Delete"
                                OnClick="() => Close(TaskDialogAction.Delete)">Delete</MudButton>
                 }
-                @if (Card != null && IsBoss && !Card.IsApproved && Card.Column != TaskColumn.Done)
+                @if (Card != null && IsBoss && !Card.IsApproved && Card.Column != TaskColumn.Done && StoryWritten)
                 {
                     <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Rounded.Verified"
                                OnClick="() => Close(TaskDialogAction.ApproveStory)">Approve story</MudButton>
@@ -524,6 +554,13 @@
     .tcd-proj { display: inline-flex; align-items: center; gap: 8px; }
     .tcd-proj.new { color: var(--app-primary); font-weight: 700; }
     .tcd-proj-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .tcd-supervisor {
+        display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: var(--app-sunken);
+        color: var(--app-text); font-size: .85rem;
+    }
+    .tcd-supervisor > .mud-icon-root { color: #7c3aed; }
+    .tcd-supervisor .none { color: var(--app-muted); }
+    .tcd-supervisor .tcd-undo { color: var(--app-primary); }
     .tcd-required { color: var(--app-muted); font-weight: 600; font-size: .78rem; }
     .tcd-undo { margin-left: auto; padding: 2px 10px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
     .tcd-undo:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
@@ -1055,9 +1092,9 @@
             _projectId = Card.ProjectId;
             _people.UnionWith(Card.People.Select(p => p.EmployeeId));
         }
-        else if (MyEmployeeId is int me)
+        else if (MyEmployeeId is int me && !IsBoss)
         {
-            _people.Add(me); // you're on cards you write, unless you take yourself off
+            _people.Add(me); // you're on cards you write, unless you take yourself off (supervisors supervise instead)
         }
     }
 
@@ -1068,6 +1105,13 @@
             _people.Add(id);
         }
     }
+
+    /// <summary>The card's supervisor, as it is now (it can change while the pop-up is open).</summary>
+    private Employee? CardSupervisor => _detail != null ? _detail.Supervisor : Card?.Supervisor;
+
+    /// <summary>A supervisor sets themselves as the card's supervisor, or stops (saved straight away).</summary>
+    private async Task SuperviseAsync(bool me) =>
+        await AfterAsync(await Tasks.SetSupervisorAsync(GroupId, Card!.Id, me ? MyEmployeeId : null, Actor));
 
     private bool StoryWritten => _style == StoryStyle.WhoWhatWhy
         ? !string.IsNullOrWhiteSpace(_who) && !string.IsNullOrWhiteSpace(_what) && !string.IsNullOrWhiteSpace(_why)
@@ -1086,7 +1130,7 @@
     private void Close(TaskDialogAction action)
     {
         // Every card needs its story; check here so nothing typed is lost (deleting or restoring doesn't save the card)
-        if (action is not (TaskDialogAction.Delete or TaskDialogAction.Restore) && !ReadOnly && !StoryWritten)
+        if (action is not (TaskDialogAction.Delete or TaskDialogAction.Restore) && !ReadOnly && !StoryWritten && !IsBoss)
         {
             _error = _style == StoryStyle.WhoWhatWhy
                 ? "Fill in the who, what and why of the story."

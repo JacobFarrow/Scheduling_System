@@ -112,7 +112,7 @@
         @* ---------- supervisors: work and stories waiting on them ---------- *@
         <AuthorizeView Policy="@Security.Policies.Boss">
             <Authorized>
-                <ReviewQueueCard GroupId="_group.Id" OnOpen="OpenCardAsync" />
+                <ReviewQueueCard GroupId="_group.Id" SupervisorId="_me?.Id" OnOpen="OpenCardAsync" />
             </Authorized>
         </AuthorizeView>
 
@@ -219,11 +219,11 @@
         <section class="my-cards">
             <div class="section-head">
                 <h2>Your cards</h2>
-                <a href="tasks" class="see-all">Open the board <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
+                <a href="board" class="see-all">Open the board <MudIcon Icon="@Icons.Material.Rounded.ArrowForward" Size="Size.Small" /></a>
             </div>
             @if (_myCards.Count == 0)
             {
-                <div class="who-empty">You're not on any cards. Pick one up on the <a href="tasks">Tasks board</a>.</div>
+                <div class="who-empty">You're not on any cards. Pick one up on the <a href="board">Board</a>.</div>
             }
             else
             {
@@ -252,7 +252,7 @@
                 </div>
                 @if (_myCards.Count > 6)
                 {
-                    <a href="tasks" class="see-all more-cards">and @(_myCards.Count - 6) more on the board</a>
+                    <a href="board" class="see-all more-cards">and @(_myCards.Count - 6) more on the board</a>
                 }
             }
         </section>
@@ -285,10 +285,10 @@
             </AuthorizeView>
 
             <AuthorizeView Policy="@Security.Policies.Staff">
-                <a class="card" href="tasks" style="--c:#0d9488">
+                <a class="card" href="board" style="--c:#0d9488">
                     <span class="card-icon"><MudIcon Icon="@Icons.Material.Rounded.ViewKanban" /></span>
                     <div>
-                        <div class="card-title">Tasks</div>
+                        <div class="card-title">Board</div>
                         <div class="card-text">The team's board: what's planned, in progress and in review.</div>
                     </div>
                     <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Class="chevron" />
