@@ -43,6 +43,8 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<TaskEvent> TaskEvents { get; set; }
         public DbSet<TaskAttachment> TaskAttachments { get; set; }
         public DbSet<TaskProject> TaskProjects { get; set; }
+        public DbSet<Doc> Docs { get; set; }
+        public DbSet<DocVersion> DocVersions { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
             : this((DbContextOptions)options, clock, currentUserService)

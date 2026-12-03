@@ -1,0 +1,123 @@
+@* Full-screen viewer for a document in Docs, with its earlier versions. The page runs walled off from the app, the same
+   as documents on cards (see the /docs/view address). *@
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject DocumentLinks Links
+@inject DocService Docs
+
+<MudDialog Class="dv-dialog" ContentClass="dv-content">
+    <TitleContent>
+        <div class="dv-bar">
+            <span class="dv-icon"><MudIcon Icon="@Icons.Material.Rounded.Article" Size="Size.Small" /></span>
+            <div class="dv-title">
+                <b>@Doc.Title</b>
+                <span>
+                    @if (Doc.IsApproved)
+                    {
+                        <text>Approved · </text>
+                    }
+                    @if (_current != null)
+                    {
+                        <text>version @_current.Number · @(_current.CreatedByName ?? "someone"), @_current.CreatedOn.ToString("MMM d, yyyy")</text>
+                    }
+                </span>
+            </div>
+
+            @if (_versions.Count > 1)
+            {
+                <MudSelect T="int" Value="_current?.Id ?? 0" ValueChanged="Show" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                           Class="dv-pick" Label="Version">
+                    @foreach (DocVersion v in _versions)
+                    {
+                        <MudSelectItem T="int" Value="@v.Id">Version @v.Number@(v.Id == _versions[0].Id ? " (latest)" : "") · @v.CreatedOn.ToString("MMM d")</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            <div class="dv-sizes" role="group" aria-label="Preview width">
+                @foreach (var (key, label, icon) in Sizes)
+                {
+                    <button type="button" class="@(_size == key ? "on" : "")" title="@label" aria-label="@label" @onclick="() => _size = key">
+                        <MudIcon Icon="@icon" Size="Size.Small" />
+                    </button>
+                }
+            </div>
+
+            <div class="dv-actions">
+                <MudIconButton Href="@_url" Target="_blank" Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small" title="Open in a new tab" aria-label="Open in a new tab" />
+                <MudIconButton Href="@($"{_url}?download=1")" Icon="@Icons.Material.Rounded.Download" Size="Size.Small" title="Download" aria-label="Download" />
+                <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="() => MudDialog.Cancel()" aria-label="Close" />
+            </div>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div class="dv-stage">
+            @if (_url.Length > 0)
+            {
+                <iframe class="dv-frame @_size" src="@_url" title="@Doc.Title" @key="_current?.Id" referrerpolicy="no-referrer"></iframe>
+            }
+        </div>
+    </DialogContent>
+</MudDialog>
+
+<style>
+    .dv-dialog { display: flex; flex-direction: column; }
+    .dv-dialog .mud-dialog-title { padding: 10px 14px; border-bottom: 1px solid var(--app-line); }
+    .dv-content { flex: 1; display: flex; flex-direction: column; padding: 0 !important; margin: 0 !important; overflow: hidden; }
+    .dv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .dv-icon {
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px;
+        background: color-mix(in srgb, #7c3aed 14%, var(--app-surface)); color: color-mix(in srgb, #7c3aed 80%, var(--app-ink-mix));
+    }
+    .dv-title { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+    .dv-title b { font-size: .98rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dv-title > span { color: var(--app-muted); font-size: .76rem; }
+    .dv-pick { max-width: 260px; }
+    .dv-pick .mud-input-control { margin: 0; }
+    .dv-sizes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--app-sunken); }
+    .dv-sizes button { display: inline-flex; padding: 5px 9px; border: 0; border-radius: 999px; background: none; color: var(--app-muted); cursor: pointer; }
+    .dv-sizes button.on { background: var(--app-surface); color: var(--app-primary); box-shadow: 0 1px 3px rgba(15, 23, 41, .14); }
+    .dv-actions { display: flex; align-items: center; gap: 6px; }
+    .dv-stage { flex: 1; display: flex; justify-content: center; overflow: auto; background: var(--app-sunken); }
+    .dv-frame { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: #fff; transition: width .2s; }
+    .dv-frame.tablet { width: 820px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
+    .dv-frame.phone { width: 390px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
+    @@media (max-width: 700px) { .dv-sizes { display: none; } }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public Doc Doc { get; set; } = default!;
+    [Parameter] public int GroupId { get; set; }
+
+    private List<DocVersion> _versions = [];
+    private DocVersion? _current;
+    private string _url = "";
+    private string _size = "full";
+
+    private static readonly (string Key, string Label, string Icon)[] Sizes =
+    [
+        ("full", "Full width", Icons.Material.Rounded.DesktopWindows),
+        ("tablet", "Tablet width", Icons.Material.Rounded.TabletMac),
+        ("phone", "Phone width", Icons.Material.Rounded.PhoneIphone)
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _versions = await Docs.GetVersionsAsync(GroupId, Doc.Id);
+        if (_versions.Count > 0)
+        {
+            Show(_versions[0].Id);
+        }
+    }
+
+    private void Show(int versionId)
+    {
+        _current = _versions.FirstOrDefault(v => v.Id == versionId) ?? _current;
+        if (_current != null)
+        {
+            _url = Links.UrlForDocVersion(_current.Id, _current.FileName);
+        }
+    }
+}

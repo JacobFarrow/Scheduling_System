@@ -128,6 +128,8 @@ namespace Schedule.Core.Services
                 await db.DayReportCards.Where(c => c.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskCardPeople.Where(p => p.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskChecklistItems.Where(i => i.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
+                await db.DocVersions.Where(v => v.Doc.GroupId == groupId).ExecuteDeleteAsync();
+                await db.Docs.Where(d => d.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskAttachments.Where(a => a.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskComments.Where(c => c.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskEvents.Where(e => e.TaskCard.GroupId == groupId).ExecuteDeleteAsync();

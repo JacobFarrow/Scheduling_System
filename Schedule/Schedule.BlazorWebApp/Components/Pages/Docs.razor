@@ -1,0 +1,245 @@
+@page "/docs"
+@attribute [Authorize(Policy = Security.Policies.Staff)]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@using DocDialogMode = Schedule.BlazorWebApp.Components.Dialogs.DocDialog.DocDialogMode
+@using DocDialogResult = Schedule.BlazorWebApp.Components.Dialogs.DocDialog.DocDialogResult
+@inject DocService DocService
+@inject TaskService TaskService
+@inject GroupContext Groups
+@inject IAuthorizationService Authorization
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject TaskBoardNotifier Notifier
+@implements IDisposable
+
+<PageTitle>Docs</PageTitle>
+
+<div class="docs-page">
+    <PageHeader Title="Docs" Icon="@Icons.Material.Rounded.LibraryBooks" Color="#0d9488">
+        <ChildContent>
+            The team's documents. Documents arrive here when their card is approved as finished, and anyone can add one.
+        </ChildContent>
+        <Actions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Rounded.Add"
+                       OnClick="AddAsync" Disabled="@(_groupId == 0)">Add a document</MudButton>
+        </Actions>
+    </PageHeader>
+
+    <div class="docs-bar">
+        <MudTextField T="string" Value="_search" ValueChanged="SearchAsync" Placeholder="Search documents" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Immediate="true" DebounceInterval="300" Clearable="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Class="docs-search" />
+        <span class="docs-count">@(_docs.Count == 1 ? "1 document" : $"{_docs.Count} documents")</span>
+    </div>
+
+    @if (!_loaded)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_docs.Count == 0)
+    {
+        <div class="docs-empty">
+            <MudIcon Icon="@Icons.Material.Rounded.LibraryBooks" />
+            @if (string.IsNullOrWhiteSpace(_search))
+            {
+                <span>No documents yet. They'll appear here when a card with a document is approved as finished, or press <b>Add a document</b>.</span>
+            }
+            else
+            {
+                <span>No documents match that.</span>
+            }
+        </div>
+    }
+    else
+    {
+        @foreach (var group in Grouped)
+        {
+            <section class="docs-group" style="--pc:@(group.Project?.Color ?? "#64748b")">
+                <h2><span class="docs-dot"></span>@(group.Project?.Name ?? "Other") <span class="docs-n">@group.Docs.Count</span></h2>
+                <div class="docs-grid">
+                    @foreach (DocSummary d in group.Docs)
+                    {
+                        bool canManage = DocService.CanManage(d.Doc, _isBoss);
+                        <article class="doc">
+                            <button type="button" class="doc-open" @onclick="() => ViewAsync(d)" title="Open @d.Doc.Title">
+                                <span class="doc-icon"><MudIcon Icon="@Icons.Material.Rounded.Article" /></span>
+                                <span class="doc-text">
+                                    <b>@d.Doc.Title</b>
+                                    <span class="doc-meta">
+                                        @if (d.Doc.IsApproved)
+                                        {
+                                            <span class="doc-badge ok"><MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approved</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="doc-badge">Not reviewed</span>
+                                        }
+                                        <span>Updated @d.UpdatedOn.ToString("MMM d, yyyy")@(d.UpdatedBy != null ? $" by {d.UpdatedBy}" : "")</span>
+                                        @if (d.Versions > 1)
+                                        {
+                                            <span>· @d.Versions versions</span>
+                                        }
+                                    </span>
+                                    @if (d.Doc.TaskCard != null)
+                                    {
+                                        <span class="doc-card">From the card “@d.Doc.TaskCard.Title”</span>
+                                    }
+                                </span>
+                            </button>
+                            <span class="doc-menu">
+                                <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" Dense="true" aria-label="Document options"
+                                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Visibility" OnClick="() => ViewAsync(d)">Open</MudMenuItem>
+                                    @if (d.Doc.TaskCardId is int cardId)
+                                    {
+                                        <MudMenuItem Icon="@Icons.Material.Rounded.ViewKanban" Href="@TaskService.CardLink(cardId)">Go to its card</MudMenuItem>
+                                    }
+                                    @if (canManage)
+                                    {
+                                        <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => EditAsync(d)">Rename or move</MudMenuItem>
+                                        <MudMenuItem Icon="@Icons.Material.Rounded.UploadFile" OnClick="() => NewVersionAsync(d)">Upload a new version</MudMenuItem>
+                                        <MudMenuItem Icon="@Icons.Material.Rounded.Delete" OnClick="() => DeleteAsync(d)">Remove from Docs</MudMenuItem>
+                                    }
+                                    else
+                                    {
+                                        <MudMenuItem Disabled="true" Icon="@Icons.Material.Rounded.Lock">Approved: supervisors can change it</MudMenuItem>
+                                    }
+                                </MudMenu>
+                            </span>
+                        </article>
+                    }
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private bool _loaded;
+    private bool _isBoss;
+    private int _groupId;
+    private string _search = "";
+    private List<DocSummary> _docs = [];
+    private List<ProjectSummary> _projects = [];
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private record DocGroup(TaskProject? Project, List<DocSummary> Docs);
+
+    /// <summary>Documents filed under their project (projects by name), with "Other" last.</summary>
+    private List<DocGroup> Grouped => _docs
+        .GroupBy(d => d.Doc.ProjectId)
+        .Select(g => new DocGroup(g.First().Doc.Project, g.OrderBy(d => d.Doc.Title).ToList()))
+        .OrderBy(g => g.Project == null ? 1 : 0)
+        .ThenBy(g => g.Project?.Name)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        ClaimsPrincipal user = (await AuthState).User;
+        _isBoss = (await Authorization.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded;
+        CurrentGroup? current = await Groups.GetAsync();
+        if (current != null)
+        {
+            _groupId = current.Group.Id;
+            Notifier.Changed += OnBoardChanged; // a card approved elsewhere can add documents
+            await LoadAsync();
+        }
+        _loaded = true;
+    }
+
+    private async Task LoadAsync()
+    {
+        _docs = await DocService.GetAsync(_groupId, _search);
+        _projects = await TaskService.GetProjectsAsync(_groupId);
+    }
+
+    private async Task SearchAsync(string search)
+    {
+        _search = search ?? "";
+        await LoadAsync();
+    }
+
+    private void OnBoardChanged(int groupId)
+    {
+        if (groupId == _groupId)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+        }
+    }
+
+    private async Task ViewAsync(DocSummary d) =>
+        await DialogService.ShowAsync<DocsViewerDialog>(null,
+            new DialogParameters<DocsViewerDialog> { { x => x.Doc, d.Doc }, { x => x.GroupId, _groupId } },
+            new DialogOptions { FullScreen = true, CloseButton = false, CloseOnEscapeKey = true });
+
+    private async Task<DocDialogResult?> AskAsync(DocDialogMode mode, DocSummary? d = null)
+    {
+        var parameters = new DialogParameters<DocDialog>
+        {
+            { x => x.Mode, mode },
+            { x => x.Projects, _projects },
+            { x => x.Title, d?.Doc.Title ?? "" },
+            { x => x.ProjectId, d?.Doc.ProjectId }
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<DocDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        return await dialog.Result is { Canceled: false, Data: DocDialogResult result } ? result : null;
+    }
+
+    private async Task AddAsync()
+    {
+        if (await AskAsync(DocDialogMode.Add) is { Page: { } page } r)
+        {
+            var (result, _) = await DocService.AddAsync(_groupId, r.Title, r.ProjectId, page, r.Pictures);
+            await AfterAsync(result, "Document added to Docs");
+        }
+    }
+
+    private async Task NewVersionAsync(DocSummary d)
+    {
+        if (await AskAsync(DocDialogMode.NewVersion, d) is { Page: { } page } r)
+        {
+            await AfterAsync(await DocService.AddVersionAsync(_groupId, d.Doc.Id, page, r.Pictures, _isBoss), "New version uploaded");
+        }
+    }
+
+    private async Task EditAsync(DocSummary d)
+    {
+        if (await AskAsync(DocDialogMode.Edit, d) is { } r)
+        {
+            await AfterAsync(await DocService.UpdateAsync(_groupId, d.Doc.Id, r.Title, r.ProjectId, _isBoss), "Document saved");
+        }
+    }
+
+    private async Task DeleteAsync(DocSummary d)
+    {
+        bool? sure = await DialogService.ShowMessageBoxAsync("Remove from Docs?",
+            $"\"{d.Doc.Title}\" and all its versions will be removed from Docs." +
+            (d.Doc.TaskCardId != null ? " The card it came from keeps its own copy." : ""),
+            yesText: "Remove", cancelText: "Cancel");
+        if (sure == true)
+        {
+            await AfterAsync(await DocService.DeleteAsync(_groupId, d.Doc.Id, _isBoss), "Removed from Docs");
+        }
+    }
+
+    private async Task AfterAsync(Result result, string done)
+    {
+        Snackbar.Add(result.Success ? done : result.Error, result.Success ? Severity.Success : Severity.Warning);
+        if (result.Success)
+        {
+            await LoadAsync();
+        }
+    }
+
+    public void Dispose() => Notifier.Changed -= OnBoardChanged;
+}
