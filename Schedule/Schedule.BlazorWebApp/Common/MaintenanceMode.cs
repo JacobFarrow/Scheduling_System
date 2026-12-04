@@ -17,6 +17,9 @@ public static class MaintenanceMode
 {
     private static volatile bool _databaseDown;
 
+    // Just started: still updating the database (a different message from "can't reach it")
+    private static volatile bool _startingUp;
+
     /// <summary>
     /// Adds the page at the very front of the app, ahead of sign-in checks and anything that needs the database.
     /// (A startup filter, because ASP.NET adds its own sign-in steps in front of anything added the normal way.)
@@ -68,6 +71,48 @@ public static class MaintenanceMode
     }
 
     /// <summary>
+    /// Gets the database ready (updates its tables, plus any one-time jobs that come with an update) without holding up
+    /// the site: it answers straight away with the "Back soon" page until the database is ready, instead of Azure showing
+    /// a bare error page while it waits for the app (and stopping it if that takes too long). Then
+    /// <paramref name="afterReady"/> runs, if given. If the database can't be reached, it keeps trying (see
+    /// <see cref="WaitForDatabase"/>).
+    /// </summary>
+    public static void PrepareDatabaseInBackground(IServiceProvider services, ILogger logger, Func<IServiceProvider, Task>? afterReady = null)
+    {
+        _databaseDown = true;
+        _startingUp = true;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using IServiceScope scope = services.CreateScope();
+                if (await StartupRetry.TryRunAsync(() => DatabaseStartup.PrepareAsync(scope.ServiceProvider), logger))
+                {
+                    if (afterReady != null)
+                    {
+                        await afterReady(scope.ServiceProvider);
+                    }
+                    _databaseDown = false;
+                    logger.LogInformation("The database is ready, so the site is up");
+                }
+                else
+                {
+                    WaitForDatabase(services, logger);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Getting the database ready failed; showing the maintenance page and trying again");
+                WaitForDatabase(services, logger);
+            }
+            finally
+            {
+                _startingUp = false;
+            }
+        });
+    }
+
+    /// <summary>
     /// The database couldn't be reached at startup: show the maintenance page, and keep trying every 30 seconds.
     /// As soon as it works, the site comes back (and the page sends people back to it).
     /// </summary>
@@ -113,7 +158,12 @@ public static class MaintenanceMode
         string? until = config["Maintenance:Until"];
 
         string heading, body;
-        if (!preview && _databaseDown && !config.GetValue<bool>("Maintenance:Enabled"))
+        if (!preview && _startingUp && !config.GetValue<bool>("Maintenance:Enabled"))
+        {
+            heading = "Almost ready";
+            body = $"{app} is starting up after an update. This page will take you back in a moment.";
+        }
+        else if (!preview && _databaseDown && !config.GetValue<bool>("Maintenance:Enabled"))
         {
             heading = "We'll be right back";
             body = "We can't reach our database right now, so we've paused the site while we sort it out. " +

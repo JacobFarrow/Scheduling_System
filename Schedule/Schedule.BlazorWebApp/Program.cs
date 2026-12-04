@@ -22,15 +22,9 @@ builder.Services.ConfigureWeb(builder.Configuration, builder.Environment);
 
 WebApplication app = builder.Build();
 
-// Create or update the database and make sure the Boss/Employee roles exist
-using (IServiceScope scope = app.Services.CreateScope())
-{
-    if (!await StartupRetry.TryRunAsync(() => DatabaseStartup.PrepareAsync(scope.ServiceProvider), app.Logger))
-    {
-        // Show the maintenance page instead of crashing, and keep trying in the background
-        MaintenanceMode.WaitForDatabase(app.Services, app.Logger);
-    }
-}
+// Create or update the database and make sure the Boss/Employee roles exist. This happens in the background, so the
+// site answers straight away with the "Back soon" page until it's done.
+MaintenanceMode.PrepareDatabaseInBackground(app.Services, app.Logger);
 
 if (!app.Environment.IsDevelopment())
 {
