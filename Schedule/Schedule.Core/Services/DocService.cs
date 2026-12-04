@@ -524,11 +524,86 @@ namespace Schedule.Core.Services
                 await CardFilesAddedAsync(db, card, missing);
                 await db.SaveChangesAsync();
             }
+            await MarkApprovedAsync(db, card.Id);
+        }
 
-            await db.Docs.Where(d => d.TaskCardId == card.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.IsApproved, true));
+        /// <summary>A card's files in Docs become approved, their newest versions marked as the approved ones.</summary>
+        private static async Task MarkApprovedAsync(IApplicationDbContext db, int cardId)
+        {
+            await db.Docs.Where(d => d.TaskCardId == cardId).ExecuteUpdateAsync(s => s.SetProperty(d => d.IsApproved, true));
             await db.DocVersions
-                .Where(v => v.Doc.TaskCardId == card.Id && !db.DocVersions.Any(o => o.DocId == v.DocId && o.Id > v.Id))
+                .Where(v => v.Doc.TaskCardId == cardId && !db.DocVersions.Any(o => o.DocId == v.DocId && o.Id > v.Id))
                 .ExecuteUpdateAsync(s => s.SetProperty(v => v.FromApprovedCard, true));
+        }
+
+        /// <summary>
+        /// Run once, when Docs got folders: copies the files that were already on cards into Docs, in their card's folder
+        /// (approved if the card is finished), and moves card documents from before folders into their card's folder.
+        /// A document already copied when its card was approved is matched up with its card file, not copied again.
+        /// Returns how many files were copied.
+        /// </summary>
+        public async Task<int> CopyExistingCardFilesAsync()
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            List<int> cardIds = await db.TaskCards
+                .Where(t => db.TaskAttachments.Any(a => a.TaskCardId == t.Id && a.Data != null) || db.Docs.Any(d => d.TaskCardId == t.Id))
+                .OrderBy(t => t.Id)
+                .Select(t => t.Id)
+                .ToListAsync();
+
+            int copied = 0;
+            foreach (int cardId in cardIds)
+            {
+                TaskCard card = await db.TaskCards.FirstAsync(t => t.Id == cardId);
+
+                // Card documents from before folders: into the card's folder
+                foreach (Doc doc in await db.Docs.Where(d => d.TaskCardId == cardId && d.FolderId == null).ToListAsync())
+                {
+                    DocFolder folder = await CardFolderAsync(db, card);
+                    doc.Folder = IsPicture(doc.SourceFileName) ? await PicturesFolderAsync(db, card, folder) : folder;
+                }
+
+                List<TaskAttachment> missing = await db.TaskAttachments
+                    .Where(a => a.TaskCardId == cardId && a.Data != null && a.Url == null && !db.DocVersions.Any(v => v.TaskAttachmentId == a.Id))
+                    .OrderBy(a => a.Id)
+                    .ToListAsync();
+                var toCopy = new List<TaskAttachment>();
+                foreach (TaskAttachment file in missing)
+                {
+                    // Already copied when the card was approved before (that copy doesn't know its card file yet)
+                    DocVersion earlier = (await db.DocVersions
+                            .Where(v => v.Doc.TaskCardId == cardId && v.Doc.SourceFileName == file.Name && v.TaskAttachmentId == null)
+                            .OrderByDescending(v => v.Id)
+                            .ToListAsync())
+                        .FirstOrDefault(v => v.TaskAttachmentId == null);
+                    if (earlier != null)
+                    {
+                        earlier.TaskAttachmentId = file.Id;
+                    }
+                    else
+                    {
+                        toCopy.Add(file);
+                    }
+                }
+                await CardFilesAddedAsync(db, card, toCopy);
+                await db.SaveChangesAsync();
+                copied += toCopy.Count;
+
+                // The copies show who added each file to the card, and when (not the moment they were copied)
+                List<int?> copiedIds = toCopy.Select(f => (int?)f.Id).ToList();
+                await db.DocVersions
+                    .Where(v => copiedIds.Contains(v.TaskAttachmentId))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(v => v.CreatedOn, v => db.TaskAttachments.Where(a => a.Id == v.TaskAttachmentId).Select(a => a.CreatedOn).First())
+                        .SetProperty(v => v.CreatedById, v => db.TaskAttachments.Where(a => a.Id == v.TaskAttachmentId).Select(a => a.CreatedById).First())
+                        .SetProperty(v => v.CreatedByName, v => db.TaskAttachments.Where(a => a.Id == v.TaskAttachmentId).Select(a => a.CreatedByName).First()));
+
+                if (card.Column == Schedule.Core.Entities.Enums.TaskColumn.Done)
+                {
+                    await MarkApprovedAsync(db, cardId);
+                }
+            }
+            return copied;
         }
 
         /// <summary>
