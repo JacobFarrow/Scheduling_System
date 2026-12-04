@@ -22,29 +22,19 @@ builder.Services.ConfigureWeb(builder.Configuration, builder.Environment);
 
 WebApplication app = builder.Build();
 
-// Create or update the database, make sure the Boss/Employee roles exist,
-// and (on your own PC only) add sample data to an empty database.
-using (IServiceScope scope = app.Services.CreateScope())
+// Development only ("first-run" launch profile): wipe the database on every start,
+// so you can try the brand-new-install experience (Setup page) again and again
+if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("DevSeed:ResetDatabase"))
 {
-    ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-
-    // Development only ("first-run" launch profile): wipe the database on every start,
-    // so you can try the brand-new-install experience (Setup page) again and again
-    if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("DevSeed:ResetDatabase"))
-    {
-        await db.Database.EnsureDeletedAsync();
-    }
-
-    if (!await StartupRetry.TryRunAsync(() => DatabaseStartup.PrepareAsync(scope.ServiceProvider), app.Logger))
-    {
-        // Show the maintenance page instead of crashing, and keep trying in the background
-        MaintenanceMode.WaitForDatabase(app.Services, app.Logger);
-    }
-    else if (app.Environment.IsDevelopment())
-    {
-        await scope.ServiceProvider.GetRequiredService<DevDataSeeder>().SeedAsync();
-    }
+    using IServiceScope scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync();
 }
+
+// Create or update the database, make sure the Boss/Employee roles exist, and (on your own PC only) add sample data
+// to an empty database. This happens in the background, so the site answers straight away with the "Back soon" page
+// until it's done.
+MaintenanceMode.PrepareDatabaseInBackground(app.Services, app.Logger,
+    afterReady: app.Environment.IsDevelopment() ? services => services.GetRequiredService<DevDataSeeder>().SeedAsync() : null);
 
 if (!app.Environment.IsDevelopment())
 {
