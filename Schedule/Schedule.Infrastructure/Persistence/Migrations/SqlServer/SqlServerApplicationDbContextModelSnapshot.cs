@@ -287,6 +287,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<DateTimeOffset>("CreatedOn")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int?>("FolderId")
+                        .HasColumnType("int");
+
                     b.Property<int>("GroupId")
                         .HasColumnType("int");
 
@@ -302,9 +305,6 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<DateTimeOffset?>("LastUpdatedOn")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<int?>("ProjectId")
-                        .HasColumnType("int");
-
                     b.Property<string>("SourceFileName")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -319,13 +319,72 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId");
+                    b.HasIndex("FolderId");
 
                     b.HasIndex("TaskCardId");
 
                     b.HasIndex("GroupId", "TaskCardId");
 
                     b.ToTable("Docs");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.DocFolder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsPictures")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TaskCardId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("TaskCardId");
+
+                    b.HasIndex("GroupId", "ParentId");
+
+                    b.ToTable("DocFolders");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.DocVersion", b =>
@@ -372,9 +431,14 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<int>("Number")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TaskAttachmentId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DocId");
+
+                    b.HasIndex("TaskAttachmentId");
 
                     b.ToTable("DocVersions");
                 });
@@ -1445,21 +1509,54 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
 
             modelBuilder.Entity("Schedule.Core.Entities.Doc", b =>
                 {
+                    b.HasOne("Schedule.Core.Entities.DocFolder", "Folder")
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Schedule.Core.Entities.Group", "Group")
                         .WithMany()
                         .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Schedule.Core.Entities.TaskProject", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId");
-
                     b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
                         .WithMany()
                         .HasForeignKey("TaskCardId");
 
+                    b.Navigation("Folder");
+
                     b.Navigation("Group");
+
+                    b.Navigation("TaskCard");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.DocFolder", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Schedule.Core.Entities.DocFolder", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Schedule.Core.Entities.TaskProject", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
+                        .WithMany()
+                        .HasForeignKey("TaskCardId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Parent");
 
                     b.Navigation("Project");
 

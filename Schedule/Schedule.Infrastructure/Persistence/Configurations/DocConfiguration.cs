@@ -16,9 +16,11 @@ namespace Schedule.Infrastructure.Persistence.Configurations
                 .WithMany()
                 .HasForeignKey(d => d.GroupId);
 
-            builder.HasOne(d => d.Project)
+            // Folders are emptied before they're deleted, so nothing cascades
+            builder.HasOne(d => d.Folder)
                 .WithMany()
-                .HasForeignKey(d => d.ProjectId);
+                .HasForeignKey(d => d.FolderId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             builder.HasOne(d => d.TaskCard)
                 .WithMany()
@@ -38,6 +40,39 @@ namespace Schedule.Infrastructure.Persistence.Configurations
             builder.HasOne(v => v.Doc)
                 .WithMany(d => d.Versions)
                 .HasForeignKey(v => v.DocId);
+
+            builder.HasIndex(v => v.TaskAttachmentId);
+        }
+    }
+
+    public class DocFolderConfiguration : IEntityTypeConfiguration<DocFolder>
+    {
+        public void Configure(EntityTypeBuilder<DocFolder> builder)
+        {
+            builder.Property(f => f.Name).HasMaxLength(DocService.MaxFolderName).IsRequired();
+
+            builder.HasOne(f => f.Group)
+                .WithMany()
+                .HasForeignKey(f => f.GroupId);
+
+            // Folders are emptied before they're deleted, and project and card folders let go of theirs first,
+            // so nothing cascades
+            builder.HasOne(f => f.Parent)
+                .WithMany()
+                .HasForeignKey(f => f.ParentId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasOne(f => f.Project)
+                .WithMany()
+                .HasForeignKey(f => f.ProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasOne(f => f.TaskCard)
+                .WithMany()
+                .HasForeignKey(f => f.TaskCardId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasIndex(f => new { f.GroupId, f.ParentId });
         }
     }
 }

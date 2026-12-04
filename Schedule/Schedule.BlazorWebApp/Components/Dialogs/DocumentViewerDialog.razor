@@ -38,7 +38,7 @@
 
             <div class="dv-actions">
                 <MudIconButton Href="@Url" Target="_blank" Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small" title="Open in a new tab" aria-label="Open in a new tab" />
-                <MudIconButton Href="@($"tasks/files/{_current.Id}?download=1")" Icon="@Icons.Material.Rounded.Download" Size="Size.Small" title="Download" aria-label="Download" />
+                <MudIconButton Href="@($"tasks/files/{_current.Id}?download=1&v={(_current.LastUpdatedOn ?? _current.CreatedOn).UtcTicks}")" Icon="@Icons.Material.Rounded.Download" Size="Size.Small" title="Download" aria-label="Download" />
                 @if (CanReview)
                 {
                     <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Rounded.Undo" Size="Size.Small"

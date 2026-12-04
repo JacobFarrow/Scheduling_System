@@ -1,0 +1,36 @@
+@* Picks a folder in Docs (or the top of Docs), each shown with where it is, e.g. "MudBlazor docs › Install guide". *@
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+
+<MudSelect T="int?" Value="FolderId" ValueChanged="FolderIdChanged" Label="@Label" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+           ToStringFunc="@(id => Library.PathText(id))">
+    <MudSelectItem T="int?" Value="@((int?)null)">
+        <span class="dfp-item"><MudIcon Icon="@Icons.Material.Rounded.Home" Size="Size.Small" /> Docs (the top)</span>
+    </MudSelectItem>
+    @foreach (var (folder, path) in Choices)
+    {
+        <MudSelectItem T="int?" Value="@((int?)folder.Id)">
+            <span class="dfp-item"><MudIcon Icon="@Icons.Material.Rounded.Folder" Size="Size.Small" /> @path</span>
+        </MudSelectItem>
+    }
+</MudSelect>
+
+<style>
+    .dfp-item { display: inline-flex; align-items: center; gap: 8px; }
+    .dfp-item .mud-icon-root { color: var(--app-muted); }
+</style>
+
+@code {
+    [Parameter] public DocLibrary Library { get; set; } = new([], []);
+    [Parameter] public int? FolderId { get; set; }
+    [Parameter] public EventCallback<int?> FolderIdChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "Folder";
+
+    /// <summary>A folder that can't be chosen, nor anything inside it (when moving a folder: not into itself).</summary>
+    [Parameter] public int? Exclude { get; set; }
+
+    private IEnumerable<(DocFolder Folder, string Path)> Choices => Library.Folders
+        .Where(f => Exclude is not int ex || !Library.IsWithin(f.Id, ex))
+        .Select(f => (f, Library.PathText(f.Id)))
+        .OrderBy(c => c.Item2, StringComparer.OrdinalIgnoreCase);
+}

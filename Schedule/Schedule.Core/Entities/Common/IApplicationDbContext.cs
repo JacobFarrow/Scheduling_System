@@ -34,6 +34,7 @@ namespace Schedule.Core.Entities.Common
         DbSet<TaskProject> TaskProjects { get; }
         DbSet<Doc> Docs { get; }
         DbSet<DocVersion> DocVersions { get; }
+        DbSet<DocFolder> DocFolders { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = new CancellationToken());
 

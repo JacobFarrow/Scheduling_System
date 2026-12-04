@@ -301,6 +301,11 @@ namespace Schedule.Core.Services
             }
 
             await db.SaveChangesAsync();
+            if (card.ProjectId != oldProject)
+            {
+                // Its folder in Docs moves to the new project's folder
+                await DocService.CardProjectChangedAsync(db, card, oldProject);
+            }
             return Result.Ok();
         }
 
@@ -586,11 +591,11 @@ namespace Schedule.Core.Services
             card.SentBackByName = null;
             card.SentBackOn = null;
             Log(db, card, "Approved it as finished");
-            // Its HTML documents go into Docs (or get a new version there)
-            await DocService.PublishCardAsync(db, card);
             await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.Finished,
                 $"approved {Quote(card)} as finished", CardLink(card.Id));
             await db.SaveChangesAsync();
+            // Its files in Docs become approved
+            await DocService.CardApprovedAsync(db, card);
             return Result.Ok();
         }
 
@@ -685,11 +690,8 @@ namespace Schedule.Core.Services
         /// <summary>Removes a card and everything on it (its people need to be loaded). Saved by the caller.</summary>
         private static async Task RemoveCardAsync(IApplicationDbContext db, TaskCard card)
         {
-            // Its documents in Docs are copies, so they stay; they just no longer point at the card
-            foreach (Doc doc in await db.Docs.Where(d => d.TaskCardId == card.Id).ToListAsync())
-            {
-                doc.TaskCardId = null;
-            }
+            // Its files in Docs go too, unless approved (those stay, no longer pointing at the card)
+            await DocService.CardRemovedAsync(db, card);
             db.TaskCardPeople.RemoveRange(card.People);
             db.DayReportCards.RemoveRange(await db.DayReportCards.Where(c => c.TaskCardId == card.Id).ToListAsync());
             db.TaskChecklistItems.RemoveRange(await db.TaskChecklistItems.Where(i => i.TaskCardId == card.Id).ToListAsync());
@@ -1027,11 +1029,8 @@ namespace Schedule.Core.Services
                     Log(db, card, $"Came out of the project “{project.Name}” (it was deleted)");
                 }
             }
-            // Documents in Docs filed under it stay, just without a project
-            foreach (Doc doc in await db.Docs.Where(d => d.ProjectId == projectId).ToListAsync())
-            {
-                doc.ProjectId = null;
-            }
+            // Its folder in Docs stays, as an ordinary folder with the project's name
+            await DocService.ProjectRemovedAsync(db, project);
             db.TaskProjects.Remove(project);
             await db.SaveChangesAsync();
             return Result.Ok();
@@ -1179,6 +1178,12 @@ namespace Schedule.Core.Services
             }
             db.TaskComments.Add(comment);
             await db.SaveChangesAsync();
+            if (comment.Attachments.Count > 0)
+            {
+                // Its files go into Docs too, in the card's folder
+                await DocService.CardFilesAddedAsync(db, card, comment.Attachments);
+                await db.SaveChangesAsync();
+            }
             return Result.Ok();
         }
 
@@ -1199,7 +1204,9 @@ namespace Schedule.Core.Services
                 return Result.Fail("You can only delete your own comments.");
             }
 
-            db.TaskAttachments.RemoveRange(await FileStubsAsync(db, db.TaskAttachments.Where(a => a.TaskCommentId == commentId)));
+            List<TaskAttachment> files = await FileStubsAsync(db, db.TaskAttachments.Where(a => a.TaskCommentId == commentId));
+            db.TaskAttachments.RemoveRange(files);
+            await DocService.CardFilesRemovedAsync(db, files.Select(f => f.Id).ToList());
             db.TaskComments.Remove(comment);
             await db.SaveChangesAsync();
             return Result.Ok();
@@ -1251,7 +1258,8 @@ namespace Schedule.Core.Services
                 ContentType = a.ContentType,
                 CreatedById = a.CreatedById,
                 CreatedByName = a.CreatedByName,
-                CreatedOn = a.CreatedOn
+                CreatedOn = a.CreatedOn,
+                LastUpdatedOn = a.LastUpdatedOn
             });
 
         /// <summary>Just enough of each file to delete it (not its data).</summary>
@@ -1312,6 +1320,51 @@ namespace Schedule.Core.Services
             TaskAttachment added = ToAttachment(cardId, file);
             db.TaskAttachments.Add(added);
             Log(db, card, $"Added “{added.Name}”");
+            await db.SaveChangesAsync();
+            // A copy goes into Docs, in the card's folder
+            await DocService.CardFilesAddedAsync(db, card, [added]);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>
+        /// Puts a newer version of a file on a card in place of the old one (whoever added it, anyone on the card, or a
+        /// supervisor can). The old one stays in Docs as an earlier version.
+        /// </summary>
+        public async Task<Result> ReplaceFileAsync(int groupId, int attachmentId, NewFile file, TaskActor actor)
+        {
+            Result check = CheckFile(file);
+            if (!check.Success)
+            {
+                return check;
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskAttachment old = await db.TaskAttachments.Include(a => a.TaskCard)
+                .FirstOrDefaultAsync(a => a.Id == attachmentId && a.TaskCard.GroupId == groupId);
+            if (old == null || old.Url != null)
+            {
+                return Result.Fail("That file could not be found. It may have been removed.");
+            }
+            TaskCard card = old.TaskCard;
+            if (card.Column == TaskColumn.Done)
+            {
+                return Finished;
+            }
+            bool onCard = await db.TaskCardPeople.AnyAsync(p => p.TaskCardId == card.Id && p.Employee.UserId == actor.UserId);
+            if (!actor.IsSupervisor && old.CreatedById != actor.UserId && !onCard)
+            {
+                return Result.Fail("Only whoever added it, the people on the card, or a supervisor can replace it.");
+            }
+
+            string oldName = old.Name;
+            TaskAttachment newer = ToAttachment(card.Id, file);
+            old.Name = newer.Name;
+            old.Data = newer.Data;
+            old.ContentType = newer.ContentType;
+            Log(db, card, oldName == old.Name ? $"Put in a newer version of “{old.Name}”" : $"Replaced “{oldName}” with “{old.Name}”");
+            await db.SaveChangesAsync();
+            await DocService.CardFileReplacedAsync(db, card, old, oldName);
             await db.SaveChangesAsync();
             return Result.Ok();
         }
@@ -1382,6 +1435,8 @@ namespace Schedule.Core.Services
             }
 
             await db.TaskAttachments.Where(a => a.Id == found.Id).ExecuteDeleteAsync();
+            // Its copy in Docs goes too, unless approved
+            await DocService.CardFilesRemovedAsync(db, [found.Id]);
             db.TaskEvents.Add(new TaskEvent
             {
                 TaskCardId = found.TaskCardId,

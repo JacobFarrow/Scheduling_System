@@ -1,6 +1,7 @@
 @* Pictures and files on a Tasks card or one of its comments: pictures as small previews (click for full size),
    HTML documents as tiles that open in the viewer, other files as chips that download. Links are shown by the card pop-up itself. *@
 @using Schedule.Core.Entities
+@using Schedule.Core.Services
 
 @* HTML documents first: they're usually the work itself, and open right here in the viewer *@
 @if (WebPages.Count > 0)
@@ -17,6 +18,10 @@
                     </span>
                     <span class="tf-doc-view"><MudIcon Icon="@Icons.Material.Rounded.Visibility" Size="Size.Small" /> View</span>
                 </button>
+                @if (CanReplace(doc))
+                {
+                    @ReplaceButton(doc, "")
+                }
                 @if (CanRemove(doc))
                 {
                     <button type="button" class="tf-del" aria-label="Remove @doc.Name" title="Remove @doc.Name" @onclick="() => OnRemove.InvokeAsync(doc)">
@@ -37,6 +42,10 @@
                 <a href="@Url(pic)" target="_blank" rel="noopener" title="Open full size">
                     <img src="@Url(pic)" alt="@pic.Name" loading="lazy" />
                 </a>
+                @if (CanReplace(pic))
+                {
+                    @ReplaceButton(pic, "on-picture")
+                }
                 @if (CanRemove(pic))
                 {
                     <button type="button" class="tf-del on-picture" aria-label="Remove @pic.Name" title="Remove @pic.Name"
@@ -63,6 +72,10 @@
                     <MudIcon Icon="@Icon(file)" Size="Size.Small" />
                     <span>@file.Name</span>
                 </a>
+                @if (CanReplace(file))
+                {
+                    @ReplaceButton(file, "")
+                }
                 @if (CanRemove(file))
                 {
                     <button type="button" class="tf-del" aria-label="Remove @file.Name" title="Remove @file.Name"
@@ -111,6 +124,16 @@
     .tf-del .mud-icon-root { font-size: 1.05rem; color: inherit !important; }
     .tf-del:hover { border-color: #dc2626; background: #dc2626; color: #fff; }
     .tf-del.on-picture { position: absolute; top: 6px; right: 6px; margin: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+    /* Replace with a newer version: the same round button, blue on hover; on pictures it sits next to the bin */
+    .tf-rep {
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; margin-right: 4px;
+        border: 1px solid var(--app-line); border-radius: 50%; background: var(--app-surface); color: var(--app-muted); cursor: pointer;
+        transition: background-color .15s, color .15s, border-color .15s;
+    }
+    .tf-rep .mud-icon-root { font-size: 1.05rem; color: inherit !important; }
+    .tf-rep:hover { border-color: var(--app-primary); background: var(--app-primary); color: #fff; }
+    .tf-rep input { display: none; }
+    .tf-rep.on-picture { position: absolute; top: 6px; right: 40px; margin: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 </style>
 
 @code {
@@ -127,13 +150,31 @@
     /// <summary>Opens an HTML document in the viewer.</summary>
     [Parameter] public EventCallback<TaskAttachment> OnView { get; set; }
 
+    /// <summary>Replaces a file with a newer version: the file, and the file box the newer one was chosen in.</summary>
+    [Parameter] public EventCallback<(TaskAttachment File, ElementReference Input)> OnReplace { get; set; }
+
+    private readonly Dictionary<int, ElementReference> _replaceInputs = [];
+
+    /// <summary>Only where the card offers replacing (not on comments), for whoever could remove it.</summary>
+    private bool CanReplace(TaskAttachment f) => OnReplace.HasDelegate && CanRemove(f);
+
+    private RenderFragment ReplaceButton(TaskAttachment f, string where) => __builder =>
+    {
+        <label class="tf-rep @where" title="Replace @f.Name with a newer version" aria-label="Replace @f.Name with a newer version">
+            <MudIcon Icon="@Icons.Material.Rounded.Upgrade" Size="Size.Small" />
+            <input type="file" accept="@TaskService.AcceptedFiles" @ref="_replaceInputs[f.Id]"
+                   @onchange="() => OnReplace.InvokeAsync((f, _replaceInputs[f.Id]))" />
+        </label>
+    };
+
     private List<TaskAttachment> Pictures => Files.Where(f => f.IsImage).ToList();
     private List<TaskAttachment> Documents => Files.Where(f => !f.IsImage && !f.IsLink && !f.IsDocument).ToList();
     private List<TaskAttachment> WebPages => Files.Where(f => f.IsDocument).ToList();
 
     private bool CanRemove(TaskAttachment f) => CanRemoveFile?.Invoke(f) == true;
 
-    private static string Url(TaskAttachment f) => $"tasks/files/{f.Id}";
+    // The address changes when the file is replaced with a newer one, so the browser never shows an old copy
+    private static string Url(TaskAttachment f) => $"tasks/files/{f.Id}?v={(f.LastUpdatedOn ?? f.CreatedOn).UtcTicks}";
 
     private static string Icon(TaskAttachment f) => f.ContentType switch
     {

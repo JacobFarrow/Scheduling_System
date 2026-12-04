@@ -7,12 +7,15 @@
 @using Schedule.Core.Services
 @using DocDialogMode = Schedule.BlazorWebApp.Components.Dialogs.DocDialog.DocDialogMode
 @using DocDialogResult = Schedule.BlazorWebApp.Components.Dialogs.DocDialog.DocDialogResult
+@using FolderDialogMode = Schedule.BlazorWebApp.Components.Dialogs.DocFolderDialog.FolderDialogMode
+@using FolderDialogResult = Schedule.BlazorWebApp.Components.Dialogs.DocFolderDialog.FolderDialogResult
 @inject DocService DocService
-@inject TaskService TaskService
 @inject GroupContext Groups
 @inject IAuthorizationService Authorization
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject DocumentLinks Links
 @inject TaskBoardNotifier Notifier
 @implements IDisposable
 
@@ -21,99 +24,204 @@
 <div class="docs-page">
     <PageHeader Title="Docs" Icon="@Icons.Material.Rounded.LibraryBooks" Color="#0d9488">
         <ChildContent>
-            The team's documents. Documents arrive here when their card is approved as finished, and anyone can add one.
+            The team's files, in folders. Anything added to a card shows up here in a folder for the card, and anyone can add more.
         </ChildContent>
         <Actions>
+            <MudButton Variant="Variant.Outlined" DropShadow="false" StartIcon="@Icons.Material.Rounded.CreateNewFolder"
+                       OnClick="NewFolderAsync" Disabled="@(_groupId == 0)">New folder</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Rounded.Add"
-                       OnClick="AddAsync" Disabled="@(_groupId == 0)">Add a document</MudButton>
+                       OnClick="AddAsync" Disabled="@(_groupId == 0)">Add files</MudButton>
         </Actions>
     </PageHeader>
 
     <div class="docs-bar">
-        <MudTextField T="string" Value="_search" ValueChanged="SearchAsync" Placeholder="Search documents" Variant="Variant.Outlined"
-                      Margin="Margin.Dense" Immediate="true" DebounceInterval="300" Clearable="true"
+        <nav class="docs-path" aria-label="Where you are">
+            @if (Searching)
+            {
+                <span class="docs-crumb here"><MudIcon Icon="@Icons.Material.Rounded.Search" Size="Size.Small" /> Search results</span>
+            }
+            else
+            {
+                <a class="docs-crumb @(_current == null ? "here" : "")" href="docs">
+                    <MudIcon Icon="@Icons.Material.Rounded.LibraryBooks" Size="Size.Small" /> Docs
+                </a>
+                @foreach (DocFolder f in _library.PathTo(_current?.Id))
+                {
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Size="Size.Small" Class="docs-sep" />
+                    <a class="docs-crumb @(f.Id == _current?.Id ? "here" : "")" href="@FolderLink(f.Id)">@DocService.FolderName(f)</a>
+                }
+            }
+        </nav>
+        <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="Search all of Docs" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Immediate="true" DebounceInterval="250" Clearable="true"
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Class="docs-search" />
-        <span class="docs-count">@(_docs.Count == 1 ? "1 document" : $"{_docs.Count} documents")</span>
     </div>
 
     @if (!_loaded)
     {
         <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
     }
-    else if (_docs.Count == 0)
-    {
-        <div class="docs-empty">
-            <MudIcon Icon="@Icons.Material.Rounded.LibraryBooks" />
-            @if (string.IsNullOrWhiteSpace(_search))
-            {
-                <span>No documents yet. They'll appear here when a card with a document is approved as finished, or press <b>Add a document</b>.</span>
-            }
-            else
-            {
-                <span>No documents match that.</span>
-            }
-        </div>
-    }
     else
     {
-        @foreach (var group in Grouped)
+        List<DocFolder> folders;
+        List<DocSummary> docs;
+        if (Searching)
         {
-            <section class="docs-group" style="--pc:@(group.Project?.Color ?? "#64748b")">
-                <h2><span class="docs-dot"></span>@(group.Project?.Name ?? "Other") <span class="docs-n">@group.Docs.Count</span></h2>
-                <div class="docs-grid">
-                    @foreach (DocSummary d in group.Docs)
-                    {
-                        bool canManage = DocService.CanManage(d.Doc, _isBoss);
-                        <article class="doc">
-                            <button type="button" class="doc-open" @onclick="() => ViewAsync(d)" title="Open @d.Doc.Title">
-                                <span class="doc-icon"><MudIcon Icon="@Icons.Material.Rounded.Article" /></span>
-                                <span class="doc-text">
-                                    <b>@d.Doc.Title</b>
-                                    <span class="doc-meta">
-                                        @if (d.Doc.IsApproved)
-                                        {
-                                            <span class="doc-badge ok"><MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approved</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="doc-badge">Not reviewed</span>
-                                        }
-                                        <span>Updated @d.UpdatedOn.ToString("MMM d, yyyy")@(d.UpdatedBy != null ? $" by {d.UpdatedBy}" : "")</span>
-                                        @if (d.Versions > 1)
-                                        {
-                                            <span>· @d.Versions versions</span>
-                                        }
-                                    </span>
-                                    @if (d.Doc.TaskCard != null)
+            (folders, docs) = _library.Search(_search);
+        }
+        else
+        {
+            folders = _library.FoldersIn(_current?.Id);
+            docs = _library.DocsIn(_current?.Id);
+        }
+
+        @if (folders.Count == 0 && docs.Count == 0)
+        {
+            <div class="docs-empty">
+                <MudIcon Icon="@(Searching ? Icons.Material.Rounded.SearchOff : Icons.Material.Rounded.FolderOpen)" />
+                @if (Searching)
+                {
+                    <span>Nothing matches that.</span>
+                }
+                else if (_current == null)
+                {
+                    <span>No files yet. Files added to a card show up here by themselves, or press <b>Add files</b>.</span>
+                }
+                else
+                {
+                    <span>This folder is empty. Press <b>Add files</b> to put something in it.</span>
+                }
+            </div>
+        }
+
+        @if (folders.Count > 0)
+        {
+            <h2 class="docs-heading">Folders <span class="docs-n">@folders.Count</span></h2>
+            <div class="docs-grid folders">
+                @foreach (DocFolder f in folders)
+                {
+                    int inside = _library.CountIn(f.Id);
+                    <article class="docs-folder" style="--pc:@FolderColor(f)">
+                        <a class="docs-folder-open" href="@FolderLink(f.Id)" title="Open @DocService.FolderName(f)">
+                            <span class="docs-folder-icon"><MudIcon Icon="@FolderIcon(f)" /></span>
+                            <span class="doc-text">
+                                <b>@DocService.FolderName(f)</b>
+                                <span class="doc-meta">
+                                    @if (f.ProjectId != null)
                                     {
-                                        <span class="doc-card">From the card “@d.Doc.TaskCard.Title”</span>
+                                        <span class="doc-badge">Project</span>
                                     }
+                                    else if (f.TaskCardId != null && !f.IsPictures)
+                                    {
+                                        <span class="doc-badge">Card</span>
+                                    }
+                                    <span>@(inside == 1 ? "1 item" : $"{inside} items")</span>
                                 </span>
-                            </button>
-                            <span class="doc-menu">
-                                <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" Dense="true" aria-label="Document options"
-                                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
-                                    <MudMenuItem Icon="@Icons.Material.Rounded.Visibility" OnClick="() => ViewAsync(d)">Open</MudMenuItem>
-                                    @if (d.Doc.TaskCardId is int cardId)
+                                @if (Searching)
+                                {
+                                    <span class="doc-card">In @_library.PathText(f.ParentId)</span>
+                                }
+                            </span>
+                        </a>
+                        <span class="doc-menu">
+                            <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" Dense="true" aria-label="Folder options"
+                                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                <MudMenuItem Icon="@Icons.Material.Rounded.FolderOpen" Href="@FolderLink(f.Id)">Open</MudMenuItem>
+                                @if (f.TaskCardId is int cardId && !f.IsPictures)
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.ViewKanban" Href="@TaskService.CardLink(cardId)">Go to its card</MudMenuItem>
+                                }
+                                @if (DocService.CanRename(f))
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => RenameFolderAsync(f)">Rename</MudMenuItem>
+                                }
+                                @if (!f.IsPictures)
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileMove" OnClick="() => MoveFolderAsync(f)">Move</MudMenuItem>
+                                }
+                                @if (inside == 0)
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Delete" OnClick="() => DeleteFolderAsync(f)">Delete folder</MudMenuItem>
+                                }
+                                else
+                                {
+                                    <MudMenuItem Disabled="true" Icon="@Icons.Material.Rounded.Delete">Empty it to delete it</MudMenuItem>
+                                }
+                            </MudMenu>
+                        </span>
+                    </article>
+                }
+            </div>
+        }
+
+        @if (docs.Count > 0)
+        {
+            <h2 class="docs-heading">Files <span class="docs-n">@docs.Count</span></h2>
+            <div class="docs-grid">
+                @foreach (DocSummary d in docs)
+                {
+                    bool canManage = DocService.CanManage(d.Doc, _isBoss);
+                    <article class="doc" style="--pc:@FileColor(d)">
+                        <button type="button" class="doc-open" @onclick="() => ViewAsync(d)" title="Open @d.Doc.Title">
+                            @if (d.IsPicture)
+                            {
+                                <span class="doc-thumb"><img src="@Links.UrlForDocVersion(d.LatestVersionId, d.FileName)" alt="" loading="lazy" /></span>
+                            }
+                            else
+                            {
+                                <span class="doc-icon"><MudIcon Icon="@FileIcon(d)" /></span>
+                            }
+                            <span class="doc-text">
+                                <b>@d.Doc.Title</b>
+                                <span class="doc-meta">
+                                    @if (d.Doc.IsApproved)
                                     {
-                                        <MudMenuItem Icon="@Icons.Material.Rounded.ViewKanban" Href="@TaskService.CardLink(cardId)">Go to its card</MudMenuItem>
-                                    }
-                                    @if (canManage)
-                                    {
-                                        <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => EditAsync(d)">Rename or move</MudMenuItem>
-                                        <MudMenuItem Icon="@Icons.Material.Rounded.UploadFile" OnClick="() => NewVersionAsync(d)">Upload a new version</MudMenuItem>
-                                        <MudMenuItem Icon="@Icons.Material.Rounded.Delete" OnClick="() => DeleteAsync(d)">Remove from Docs</MudMenuItem>
+                                        <span class="doc-badge ok"><MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approved</span>
                                     }
                                     else
                                     {
-                                        <MudMenuItem Disabled="true" Icon="@Icons.Material.Rounded.Lock">Approved: supervisors can change it</MudMenuItem>
+                                        <span class="doc-badge">Not reviewed</span>
                                     }
-                                </MudMenu>
+                                    <span>@d.UpdatedOn.ToString("MMM d, yyyy")@(d.UpdatedBy != null ? $" by {d.UpdatedBy}" : "")</span>
+                                    @if (d.Versions > 1)
+                                    {
+                                        <span>· @d.Versions versions</span>
+                                    }
+                                </span>
+                                @if (Searching)
+                                {
+                                    <span class="doc-card">In @_library.PathText(d.Doc.FolderId)</span>
+                                }
+                                else if (d.Doc.TaskCard != null && _current?.TaskCardId != d.Doc.TaskCardId)
+                                {
+                                    <span class="doc-card">From the card “@d.Doc.TaskCard.Title”</span>
+                                }
                             </span>
-                        </article>
-                    }
-                </div>
-            </section>
+                        </button>
+                        <span class="doc-menu">
+                            <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" Dense="true" aria-label="File options"
+                                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                <MudMenuItem Icon="@Icons.Material.Rounded.Visibility" OnClick="() => ViewAsync(d)">Open</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Rounded.Download" Href="@($"{Links.UrlForDocVersion(d.LatestVersionId, d.FileName)}?download=1")">Download</MudMenuItem>
+                                @if (d.Doc.TaskCardId is int cardId)
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.ViewKanban" Href="@TaskService.CardLink(cardId)">Go to its card</MudMenuItem>
+                                }
+                                @if (canManage)
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => EditAsync(d)">Rename or move</MudMenuItem>
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.UploadFile" OnClick="() => NewVersionAsync(d)">Upload a new version</MudMenuItem>
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Delete" OnClick="() => DeleteAsync(d)">Remove from Docs</MudMenuItem>
+                                }
+                                else
+                                {
+                                    <MudMenuItem Disabled="true" Icon="@Icons.Material.Rounded.Lock">Approved: supervisors can change it</MudMenuItem>
+                                }
+                            </MudMenu>
+                        </span>
+                    </article>
+                }
+            </div>
         }
     }
 </div>
@@ -123,20 +231,15 @@
     private bool _isBoss;
     private int _groupId;
     private string _search = "";
-    private List<DocSummary> _docs = [];
-    private List<ProjectSummary> _projects = [];
+    private DocLibrary _library = new([], []);
+    private DocFolder? _current;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
-    private record DocGroup(TaskProject? Project, List<DocSummary> Docs);
+    /// <summary>The folder being looked at (docs?folder=12); none for the top of Docs.</summary>
+    [SupplyParameterFromQuery(Name = "folder")] public int? Folder { get; set; }
 
-    /// <summary>Documents filed under their project (projects by name), with "Other" last.</summary>
-    private List<DocGroup> Grouped => _docs
-        .GroupBy(d => d.Doc.ProjectId)
-        .Select(g => new DocGroup(g.First().Doc.Project, g.OrderBy(d => d.Doc.Title).ToList()))
-        .OrderBy(g => g.Project == null ? 1 : 0)
-        .ThenBy(g => g.Project?.Name)
-        .ToList();
+    private bool Searching => !string.IsNullOrWhiteSpace(_search);
 
     protected override async Task OnInitializedAsync()
     {
@@ -146,23 +249,26 @@
         if (current != null)
         {
             _groupId = current.Group.Id;
-            Notifier.Changed += OnBoardChanged; // a card approved elsewhere can add documents
+            Notifier.Changed += OnBoardChanged; // files added on a card show up here
             await LoadAsync();
         }
         _loaded = true;
     }
 
-    private async Task LoadAsync()
+    // Opening a folder changes the address (so Back works); this picks it up
+    protected override void OnParametersSet()
     {
-        _docs = await DocService.GetAsync(_groupId, _search);
-        _projects = await TaskService.GetProjectsAsync(_groupId);
+        _current = _library.Find(Folder);
+        _search = "";
     }
 
-    private async Task SearchAsync(string search)
+    private async Task LoadAsync()
     {
-        _search = search ?? "";
-        await LoadAsync();
+        _library = await DocService.GetLibraryAsync(_groupId);
+        _current = _library.Find(Folder);
     }
+
+    private void SearchChanged(string search) => _search = search ?? "";
 
     private void OnBoardChanged(int groupId)
     {
@@ -176,6 +282,37 @@
         }
     }
 
+    private static string FolderLink(int folderId) => $"docs?folder={folderId}";
+
+    private static string FolderIcon(DocFolder f) =>
+        f.IsPictures ? Icons.Material.Rounded.PhotoLibrary
+        : f.TaskCardId != null ? Icons.Material.Rounded.FolderSpecial
+        : Icons.Material.Rounded.Folder;
+
+    private static string FolderColor(DocFolder f) =>
+        f.Project?.Color ?? (f.IsPictures ? "#db2777" : f.TaskCardId != null ? "#2563eb" : "#0d9488");
+
+    private static string FileIcon(DocSummary d) => d.ContentType switch
+    {
+        "text/html" => Icons.Material.Rounded.Article,
+        "application/pdf" => Icons.Material.Rounded.PictureAsPdf,
+        "application/zip" => Icons.Material.Rounded.FolderZip,
+        string t when t.Contains("spreadsheet") || t == "application/vnd.ms-excel" => Icons.Material.Rounded.TableChart,
+        string t when t.Contains("presentation") || t == "application/vnd.ms-powerpoint" => Icons.Material.Rounded.Slideshow,
+        string t when t.StartsWith("text/") || t == "application/json" => Icons.Material.Rounded.Description,
+        _ => Icons.Material.Rounded.InsertDriveFile
+    };
+
+    private static string FileColor(DocSummary d) => d.ContentType switch
+    {
+        "text/html" => "#7c3aed",
+        "application/pdf" => "#dc2626",
+        string t when t.StartsWith("image/") => "#db2777",
+        _ => "#64748b"
+    };
+
+    // ---------- files ----------
+
     private async Task ViewAsync(DocSummary d) =>
         await DialogService.ShowAsync<DocsViewerDialog>(null,
             new DialogParameters<DocsViewerDialog> { { x => x.Doc, d.Doc }, { x => x.GroupId, _groupId } },
@@ -186,9 +323,9 @@
         var parameters = new DialogParameters<DocDialog>
         {
             { x => x.Mode, mode },
-            { x => x.Projects, _projects },
+            { x => x.Library, _library },
             { x => x.Title, d?.Doc.Title ?? "" },
-            { x => x.ProjectId, d?.Doc.ProjectId }
+            { x => x.FolderId, d == null ? _current?.Id : d.Doc.FolderId }
         };
         IDialogReference dialog = await DialogService.ShowAsync<DocDialog>(null, parameters,
             new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
@@ -197,18 +334,21 @@
 
     private async Task AddAsync()
     {
-        if (await AskAsync(DocDialogMode.Add) is { Page: { } page } r)
+        if (await AskAsync(DocDialogMode.Add) is { Files.Count: > 0 } r)
         {
-            var (result, _) = await DocService.AddAsync(_groupId, r.Title, r.ProjectId, page, r.Pictures);
-            await AfterAsync(result, "Document added to Docs");
+            var (result, added) = await DocService.AddFilesAsync(_groupId, _current?.Id, r.Files);
+            await AfterAsync(result, added == 1 ? "1 file added" : $"{added} files added");
         }
     }
 
     private async Task NewVersionAsync(DocSummary d)
     {
-        if (await AskAsync(DocDialogMode.NewVersion, d) is { Page: { } page } r)
+        if (await AskAsync(DocDialogMode.NewVersion, d) is { Files.Count: > 0 } r)
         {
-            await AfterAsync(await DocService.AddVersionAsync(_groupId, d.Doc.Id, page, r.Pictures, _isBoss), "New version uploaded");
+            // The file itself, and (for a page) the pictures that came with it
+            NewFile main = r.Files.FirstOrDefault(f => TaskService.FileType(f.Name)?.StartsWith("image/") != true) ?? r.Files[0];
+            List<NewFile> pictures = r.Files.Where(f => f != main).ToList();
+            await AfterAsync(await DocService.AddVersionAsync(_groupId, d.Doc.Id, main, pictures, _isBoss), "New version uploaded");
         }
     }
 
@@ -216,7 +356,7 @@
     {
         if (await AskAsync(DocDialogMode.Edit, d) is { } r)
         {
-            await AfterAsync(await DocService.UpdateAsync(_groupId, d.Doc.Id, r.Title, r.ProjectId, _isBoss), "Document saved");
+            await AfterAsync(await DocService.UpdateAsync(_groupId, d.Doc.Id, r.Title, r.FolderId, _isBoss), "Saved");
         }
     }
 
@@ -229,6 +369,58 @@
         if (sure == true)
         {
             await AfterAsync(await DocService.DeleteAsync(_groupId, d.Doc.Id, _isBoss), "Removed from Docs");
+        }
+    }
+
+    // ---------- folders ----------
+
+    private async Task<FolderDialogResult?> AskFolderAsync(FolderDialogMode mode, DocFolder? folder = null)
+    {
+        var parameters = new DialogParameters<DocFolderDialog>
+        {
+            { x => x.Mode, mode },
+            { x => x.Library, _library },
+            { x => x.Name, folder == null ? "" : DocService.FolderName(folder) },
+            { x => x.FolderId, folder?.Id },
+            { x => x.ParentId, folder == null ? _current?.Id : folder.ParentId }
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<DocFolderDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        return await dialog.Result is { Canceled: false, Data: FolderDialogResult result } ? result : null;
+    }
+
+    private async Task NewFolderAsync()
+    {
+        if (await AskFolderAsync(FolderDialogMode.New) is { } r)
+        {
+            var (result, _) = await DocService.CreateFolderAsync(_groupId, r.Name, _current?.Id);
+            await AfterAsync(result, "Folder made");
+        }
+    }
+
+    private async Task RenameFolderAsync(DocFolder f)
+    {
+        if (await AskFolderAsync(FolderDialogMode.Rename, f) is { } r)
+        {
+            await AfterAsync(await DocService.RenameFolderAsync(_groupId, f.Id, r.Name), "Folder renamed");
+        }
+    }
+
+    private async Task MoveFolderAsync(DocFolder f)
+    {
+        if (await AskFolderAsync(FolderDialogMode.Move, f) is { } r)
+        {
+            await AfterAsync(await DocService.MoveFolderAsync(_groupId, f.Id, r.ParentId), "Folder moved");
+        }
+    }
+
+    private async Task DeleteFolderAsync(DocFolder f)
+    {
+        bool? sure = await DialogService.ShowMessageBoxAsync("Delete this folder?",
+            $"The empty folder \"{DocService.FolderName(f)}\" will be deleted.", yesText: "Delete", cancelText: "Cancel");
+        if (sure == true)
+        {
+            await AfterAsync(await DocService.DeleteFolderAsync(_groupId, f.Id), "Folder deleted");
         }
     }
 

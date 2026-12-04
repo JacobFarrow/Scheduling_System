@@ -122,8 +122,9 @@ public static class PhotoEndpoints
             return Results.File(file.Value.Data, file.Value.ContentType);
         });
 
-        // A version of a document in Docs, at /docs/view/{private code}/{file name} (pictures are already in the page).
-        // ?download=1 saves it instead.
+        // A version of a file in Docs, at /docs/view/{private code}/{file name}. HTML pages (with the pictures next to them
+        // put in) and text run walled off from the app; pictures and PDFs show in the browser; anything else downloads.
+        // ?download=1 always saves it.
         app.MapGet("/docs/view/{code}/{**path}", async (
             string code,
             HttpContext http,
@@ -132,19 +133,33 @@ public static class PhotoEndpoints
         {
             if (links.ReadDocVersion(code) is not int versionId)
             {
-                return Results.Text("This link has expired. Open the document again from Docs.", statusCode: 404);
+                return Results.Text("This link has expired. Open the file again from Docs.", statusCode: 404);
             }
-            var page = await docs.GetVersionPageAsync(versionId);
-            if (page == null)
+            var file = await docs.GetVersionFileAsync(versionId);
+            if (file == null)
             {
                 return Results.NotFound();
             }
+            var (data, name, type) = file.Value;
+            http.Response.Headers.CacheControl = "no-store";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
             if (http.Request.Query.ContainsKey("download"))
             {
-                http.Response.Headers.CacheControl = "no-store";
-                return Results.File(page.Value.Data, "text/html", fileDownloadName: page.Value.FileName);
+                return Results.File(data, type, fileDownloadName: name);
             }
-            return WalledOffPage(http, page.Value.Data);
+            if (type == "text/html")
+            {
+                return WalledOffPage(http, data);
+            }
+            if (type.StartsWith("text/") || type == "application/json")
+            {
+                return WalledOffPage(http, data, "text/plain; charset=utf-8");
+            }
+            if (type.StartsWith("image/") || type == "application/pdf")
+            {
+                return Results.File(data, type);
+            }
+            return Results.File(data, type, fileDownloadName: name);
         });
     }
 
@@ -153,7 +168,7 @@ public static class PhotoEndpoints
     /// treat the page as coming from nowhere, so its script can't read the app, use the viewer's sign-in, or reach anything
     /// else on this site. Only the app itself may show it in a frame.
     /// </summary>
-    private static IResult WalledOffPage(HttpContext http, byte[] data)
+    private static IResult WalledOffPage(HttpContext http, byte[] data, string contentType = "text/html")
     {
         http.Response.Headers.ContentSecurityPolicy =
             "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads; " +
@@ -163,6 +178,6 @@ public static class PhotoEndpoints
         http.Response.Headers.XContentTypeOptions = "nosniff";
         // Always fetched fresh, so these safety rules can never come from an old saved copy
         http.Response.Headers.CacheControl = "no-store";
-        return Results.File(data, "text/html");
+        return Results.File(data, contentType);
     }
 }
