@@ -169,6 +169,55 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
+        public async Task Files_already_on_cards_are_copied_in_once_and_older_copies_are_matched_up_and_filed()
+        {
+            var (_, project) = await _tasks.CreateProjectAsync(_test.Group.Id, "MudBlazor docs", null);
+            int open = await CardAsync(project);
+            int finished = await CardAsync();
+            await _tasks.ApproveStoryAsync(_test.Group.Id, finished, Boss);
+            await _tasks.MoveAsync(_test.Group.Id, finished, TaskColumn.Review, 0);
+            await _tasks.ApproveWorkAsync(_test.Group.Id, finished, Boss);
+
+            // As things were before card files went to Docs: files on the cards only, and an approved copy of the
+            // finished card's page at the top of Docs (made when it was approved), not knowing its card file
+            await using (var db = _test.Factory.Create())
+            {
+                db.TaskAttachments.AddRange(
+                    new TaskAttachment { TaskCardId = open, Name = "guide.html", ContentType = "text/html", Data = Page("Guide") },
+                    new TaskAttachment { TaskCardId = open, Name = "shot.png", ContentType = "image/png", Data = Png },
+                    new TaskAttachment { TaskCardId = open, Name = "a link", Url = "https://example.com" },
+                    new TaskAttachment { TaskCardId = finished, Name = "final.html", ContentType = "text/html", Data = Page("Final") });
+                db.Docs.Add(new Doc
+                {
+                    GroupId = _test.Group.Id, Title = "final", TaskCardId = finished, SourceFileName = "final.html", IsApproved = true,
+                    Versions = [new DocVersion { Number = 1, FileName = "final.html", Data = Page("Final"), FromApprovedCard = true }]
+                });
+                await db.SaveChangesAsync();
+            }
+
+            Assert.Equal(2, await _docs.CopyExistingCardFilesAsync());
+
+            DocLibrary library = await LibraryAsync();
+            Assert.Equal(3, library.Docs.Count); // the link isn't a file, and the approved page wasn't copied twice
+            DocSummary final = library.Docs.Single(d => d.Doc.TaskCardId == finished);
+            Assert.Equal(1, final.Versions);
+            Assert.True(final.Doc.IsApproved);
+            Assert.Equal("Install guide", DocService.FolderName(library.Find(final.Doc.FolderId)!)); // filed in its card's folder
+
+            DocSummary guide = library.Docs.Single(d => d.Doc.Title == "guide");
+            Assert.False(guide.Doc.IsApproved);
+            TaskAttachment onCard = (await _tasks.GetAsync(_test.Group.Id, open)).Attachments.Single(a => a.Name == "guide.html");
+            Assert.Equal(onCard.CreatedOn, guide.UpdatedOn); // shows when it was added to the card, not when it was copied
+            Assert.Equal(onCard.CreatedByName, guide.UpdatedBy);
+            Assert.Equal("MudBlazor docs › Install guide", library.PathText(guide.Doc.FolderId));
+            Assert.True(library.Find(library.Docs.Single(d => d.IsPicture).Doc.FolderId)!.IsPictures);
+
+            // Running it again copies nothing more
+            Assert.Equal(0, await _docs.CopyExistingCardFilesAsync());
+            Assert.Equal(3, (await LibraryAsync()).Docs.Count);
+        }
+
+        [Fact]
         public async Task Anyone_can_make_folders_and_add_files_but_approved_files_take_a_supervisor()
         {
             var (made, folder) = await _docs.CreateFolderAsync(_test.Group.Id, "Guides", null);

@@ -182,7 +182,7 @@
                                     {
                                         <span class="doc-badge">Not reviewed</span>
                                     }
-                                    <span>@d.UpdatedOn.ToString("MMM d, yyyy")@(d.UpdatedBy != null ? $" by {d.UpdatedBy}" : "")</span>
+                                    <span>@d.UpdatedOn.ToString("MMM d, yyyy")@(string.IsNullOrWhiteSpace(d.UpdatedBy) ? "" : $" by {d.UpdatedBy}")</span>
                                     @if (d.Versions > 1)
                                     {
                                         <span>· @d.Versions versions</span>
