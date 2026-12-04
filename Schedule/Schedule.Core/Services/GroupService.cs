@@ -130,6 +130,10 @@ namespace Schedule.Core.Services
                 await db.TaskChecklistItems.Where(i => i.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.DocVersions.Where(v => v.Doc.GroupId == groupId).ExecuteDeleteAsync();
                 await db.Docs.Where(d => d.GroupId == groupId).ExecuteDeleteAsync();
+                // Folders inside folders first, then the rest (each pass takes the ones nothing is inside)
+                while (await db.DocFolders.Where(f => f.GroupId == groupId && !db.DocFolders.Any(c => c.ParentId == f.Id)).ExecuteDeleteAsync() > 0)
+                {
+                }
                 await db.TaskAttachments.Where(a => a.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskComments.Where(c => c.TaskCard.GroupId == groupId).ExecuteDeleteAsync();
                 await db.TaskEvents.Where(e => e.TaskCard.GroupId == groupId).ExecuteDeleteAsync();

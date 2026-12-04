@@ -10,17 +10,84 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Schedule.Core.Services
 {
-    /// <summary>A document on the Docs page: its newest version (without the page itself) and how many versions it has.</summary>
-    public record DocSummary(Doc Doc, int Versions, int LatestVersionId, string FileName, DateTimeOffset UpdatedOn, string UpdatedBy);
+    /// <summary>A file in Docs: its newest version (without what's in it) and how many versions it has.</summary>
+    public record DocSummary(Doc Doc, int Versions, int LatestVersionId, string FileName, DateTimeOffset UpdatedOn, string UpdatedBy)
+    {
+        /// <summary>What kind of file the newest version is ("text/html", "image/png"...).</summary>
+        public string ContentType => TaskService.FileType(FileName);
+
+        public bool IsPage => ContentType == "text/html";
+
+        public bool IsPicture => ContentType?.StartsWith("image/") == true;
+    }
+
+    /// <summary>Everything in a group's Docs: its folders and files (without what's in the files).</summary>
+    public record DocLibrary(List<DocFolder> Folders, List<DocSummary> Docs)
+    {
+        public DocFolder Find(int? folderId) => folderId is int id ? Folders.FirstOrDefault(f => f.Id == id) : null;
+
+        /// <summary>The folders inside a folder (null: the top of Docs): projects first, then by name, Pictures last.</summary>
+        public List<DocFolder> FoldersIn(int? parentId) => Folders
+            .Where(f => f.ParentId == parentId)
+            .OrderBy(f => f.IsPictures)
+            .ThenBy(f => f.ProjectId == null)
+            .ThenBy(DocService.FolderName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        /// <summary>The files in a folder (null: the top of Docs), by title.</summary>
+        public List<DocSummary> DocsIn(int? folderId) => Docs
+            .Where(d => d.Doc.FolderId == folderId)
+            .OrderBy(d => d.Doc.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        /// <summary>How many folders and files are straight inside a folder.</summary>
+        public int CountIn(int folderId) => Folders.Count(f => f.ParentId == folderId) + Docs.Count(d => d.Doc.FolderId == folderId);
+
+        /// <summary>The folders from the top of Docs down to this one (empty for the top itself).</summary>
+        public List<DocFolder> PathTo(int? folderId)
+        {
+            var path = new List<DocFolder>();
+            for (DocFolder f = Find(folderId); f != null && path.Count < 50; f = Find(f.ParentId))
+            {
+                path.Insert(0, f);
+            }
+            return path;
+        }
+
+        /// <summary>"MudBlazor docs › Install guide", or "Docs" for the top.</summary>
+        public string PathText(int? folderId)
+        {
+            List<DocFolder> path = PathTo(folderId);
+            return path.Count == 0 ? "Docs" : string.Join(" › ", path.Select(DocService.FolderName));
+        }
+
+        /// <summary>Whether <paramref name="folderId"/> is <paramref name="outerId"/> or somewhere inside it.</summary>
+        public bool IsWithin(int? folderId, int outerId) => PathTo(folderId).Any(f => f.Id == outerId);
+
+        /// <summary>Files and folders whose name (or file name, card, or where they are) has the text in it.</summary>
+        public (List<DocFolder> Folders, List<DocSummary> Docs) Search(string text)
+        {
+            text = text?.Trim() ?? "";
+            bool Has(string s) => s != null && s.Contains(text, StringComparison.OrdinalIgnoreCase);
+            return (
+                Folders.Where(f => Has(DocService.FolderName(f))).OrderBy(DocService.FolderName).ToList(),
+                Docs.Where(d => Has(d.Doc.Title) || Has(d.FileName) || Has(d.Doc.TaskCard?.Title) || Has(PathText(d.Doc.FolderId)))
+                    .OrderBy(d => d.Doc.Title, StringComparer.OrdinalIgnoreCase)
+                    .ToList());
+        }
+    }
 
     /// <summary>
-    /// The group's Docs: HTML documents kept for reference, filed by project. Documents from cards approved as finished
-    /// arrive by themselves (approved); anyone can also add a document. Anyone can change or remove documents that aren't
-    /// approved; approved ones only supervisors can. Every change is kept as a new version.
+    /// The group's Docs: files kept for reference, in folders. Files added to a card arrive by themselves, in a folder for
+    /// the card (inside its project's folder, with pictures in a "Pictures" folder of their own), and become approved when
+    /// the card is approved as finished. Anyone can add files and folders too. Anyone can change or remove files that
+    /// aren't approved; approved ones only supervisors can. Every change is kept as a new version.
     /// </summary>
     public class DocService
     {
         public const int MaxTitle = 200;
+        public const int MaxFolderName = 200;
+        public const string PicturesFolderName = "Pictures";
 
         private readonly IApplicationDbContextFactory _dbFactory;
 
@@ -29,15 +96,28 @@ namespace Schedule.Core.Services
             _dbFactory = dbFactory;
         }
 
-        /// <summary>Whether someone can change or remove a document: anyone if it isn't approved, otherwise supervisors.</summary>
+        /// <summary>Whether someone can change or remove a file: anyone if it isn't approved, otherwise supervisors.</summary>
         public static bool CanManage(Doc doc, bool isSupervisor) => isSupervisor || !doc.IsApproved;
 
-        /// <summary>The group's documents, newest changes first. <paramref name="search"/> matches the title, file or project.</summary>
-        public async Task<List<DocSummary>> GetAsync(int groupId, string search = null)
+        /// <summary>A folder's name: a project's or card's folder follows the project's or card's name.</summary>
+        public static string FolderName(DocFolder folder) =>
+            folder.IsPictures ? folder.Name : folder.TaskCard?.Title ?? folder.Project?.Name ?? folder.Name;
+
+        /// <summary>Whether a folder can be renamed (project and card folders are named after them; Pictures is Pictures).</summary>
+        public static bool CanRename(DocFolder folder) => !folder.IsPictures && folder.TaskCardId == null && folder.ProjectId == null;
+
+        // ---------- reading ----------
+
+        /// <summary>All of the group's folders and files.</summary>
+        public async Task<DocLibrary> GetLibraryAsync(int groupId)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
+            List<DocFolder> folders = await db.DocFolders.AsNoTracking()
+                .Include(f => f.Project)
+                .Include(f => f.TaskCard)
+                .Where(f => f.GroupId == groupId)
+                .ToListAsync();
             List<Doc> docs = await db.Docs.AsNoTracking()
-                .Include(d => d.Project)
                 .Include(d => d.TaskCard)
                 .Where(d => d.GroupId == groupId)
                 .ToListAsync();
@@ -48,22 +128,18 @@ namespace Schedule.Core.Services
                 .GroupBy(v => v.DocId)
                 .ToDictionary(g => g.Key, g => g.OrderByDescending(v => v.Id).ToList());
 
-            search = search?.Trim();
-            return docs
+            List<DocSummary> summaries = docs
                 .Where(d => versions.ContainsKey(d.Id))
                 .Select(d =>
                 {
                     var latest = versions[d.Id][0];
                     return new DocSummary(d, versions[d.Id].Count, latest.Id, latest.FileName, latest.CreatedOn, latest.CreatedByName);
                 })
-                .Where(s => string.IsNullOrEmpty(search) ||
-                            new[] { s.Doc.Title, s.FileName, s.Doc.Project?.Name, s.Doc.TaskCard?.Title }
-                                .Any(t => t != null && t.Contains(search, StringComparison.OrdinalIgnoreCase)))
-                .OrderByDescending(s => s.UpdatedOn)
                 .ToList();
+            return new DocLibrary(folders, summaries);
         }
 
-        /// <summary>A document's versions, newest first (without the pages themselves).</summary>
+        /// <summary>A file's versions, newest first (without what's in them).</summary>
         public async Task<List<DocVersion>> GetVersionsAsync(int groupId, int docId)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
@@ -78,52 +154,116 @@ namespace Schedule.Core.Services
                 .ToListAsync();
         }
 
-        /// <summary>A version's page, for the viewer's private link (which has already checked who may see it).</summary>
-        public async Task<(byte[] Data, string FileName)?> GetVersionPageAsync(int versionId)
+        /// <summary>
+        /// A version's file, for the viewer's private link (which has already checked who may see it). An HTML page gets
+        /// the pictures it uses put into it, from the pictures next to it (in its folder or that folder's Pictures folder).
+        /// </summary>
+        public async Task<(byte[] Data, string FileName, string ContentType)?> GetVersionFileAsync(int versionId)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
-            var page = await db.DocVersions.AsNoTracking()
+            var file = await db.DocVersions.AsNoTracking()
                 .Where(v => v.Id == versionId)
-                .Select(v => new { v.Data, v.FileName })
+                .Select(v => new { v.Data, v.FileName, v.Doc.GroupId, v.Doc.FolderId })
                 .FirstOrDefaultAsync();
-            return page == null ? null : (page.Data, page.FileName);
+            if (file == null)
+            {
+                return null;
+            }
+            string type = TaskService.FileType(file.FileName) ?? "application/octet-stream";
+            if (type != "text/html")
+            {
+                return (file.Data, file.FileName, type);
+            }
+
+            // The newest version of each picture next to the page
+            List<int> pictureFolders = file.FolderId is int folderId
+                ? await db.DocFolders.Where(f => f.ParentId == folderId && f.IsPictures).Select(f => f.Id).ToListAsync()
+                : [];
+            var nearby = (await db.DocVersions
+                    .Where(v => v.Doc.GroupId == file.GroupId &&
+                                (v.Doc.FolderId == file.FolderId || (v.Doc.FolderId != null && pictureFolders.Contains(v.Doc.FolderId.Value))))
+                    .Select(v => new { v.Id, v.DocId, v.FileName })
+                    .ToListAsync())
+                .GroupBy(v => v.DocId)
+                .Select(g => g.MaxBy(v => v.Id))
+                .Where(v => TaskService.FileType(v.FileName)?.StartsWith("image/") == true)
+                .ToList();
+            if (nearby.Count == 0)
+            {
+                return (file.Data, file.FileName, type);
+            }
+
+            byte[] page = await DocumentPictures.InlineAsync(file.Data, async path =>
+            {
+                string wanted = DocumentPictures.FileNameOf(path);
+                var match = nearby.FirstOrDefault(p => string.Equals(p.FileName, wanted, StringComparison.OrdinalIgnoreCase))
+                            ?? nearby.FirstOrDefault(p => DocumentPictures.SameBaseName(p.FileName, wanted));
+                if (match == null)
+                {
+                    return null;
+                }
+                byte[] data = await db.DocVersions.Where(v => v.Id == match.Id).Select(v => v.Data).FirstAsync();
+                return (data, TaskService.FileType(match.FileName));
+            });
+            return (page, file.FileName, type);
         }
+
+        // ---------- files ----------
 
         /// <summary>
-        /// Adds a document straight to Docs (anyone can), with any pictures it points at put into the page.
-        /// Not approved: it didn't come from a card a supervisor approved.
+        /// Adds files straight to Docs (anyone can), into a folder (null: the top). Pictures that an HTML page chosen at the
+        /// same time uses are put into the page instead of being added on their own. Not approved: they didn't come from a
+        /// card a supervisor approved.
         /// </summary>
-        public async Task<(Result Result, int DocId)> AddAsync(int groupId, string title, int? projectId, NewFile page,
-            IReadOnlyList<NewFile> pictures = null)
+        public async Task<(Result Result, int Added)> AddFilesAsync(int groupId, int? folderId, IReadOnlyList<NewFile> files)
         {
-            Result check = CheckPage(page);
-            if (!check.Success)
+            files ??= [];
+            if (files.Count == 0)
             {
-                return (check, 0);
+                return (Result.Fail("Choose the files to add."), 0);
             }
-            title = TitleOrFromFile(title, page.Name);
-            if (title.Length > MaxTitle)
+            foreach (NewFile file in files)
             {
-                return (Result.Fail($"Keep the title under {MaxTitle} characters."), 0);
+                Result check = CheckFile(file);
+                if (!check.Success)
+                {
+                    return (check, 0);
+                }
             }
 
             await using IApplicationDbContext db = _dbFactory.Create();
-            var doc = new Doc
+            if (!await FolderInGroupAsync(db, groupId, folderId))
             {
-                GroupId = groupId,
-                Title = title,
-                ProjectId = await ProjectInGroupAsync(db, groupId, projectId),
-                Versions = [new DocVersion { Number = 1, FileName = page.Name, Data = await WithPicturesAsync(page, pictures) }]
-            };
-            db.Docs.Add(doc);
+                return (FolderNotFound, 0);
+            }
+
+            List<NewFile> pictures = files.Where(f => IsPicture(f.Name)).ToList();
+            var used = new HashSet<NewFile>();
+            var add = new List<(NewFile File, byte[] Data)>();
+            foreach (NewFile page in files.Where(f => IsPage(f.Name)))
+            {
+                add.Add((page, await WithPicturesAsync(page, pictures, used)));
+            }
+            add.AddRange(files.Where(f => !IsPage(f.Name) && !used.Contains(f)).Select(f => (f, f.Data)));
+
+            foreach (var (file, data) in add)
+            {
+                db.Docs.Add(new Doc
+                {
+                    GroupId = groupId,
+                    Title = TitleOrFromFile(null, file.Name),
+                    FolderId = folderId,
+                    Versions = [new DocVersion { Number = 1, FileName = file.Name, Data = data }]
+                });
+            }
             await db.SaveChangesAsync();
-            return (Result.Ok(), doc.Id);
+            return (Result.Ok(), add.Count);
         }
 
-        /// <summary>Uploads a new version of a document (anyone for documents that aren't approved, otherwise supervisors).</summary>
-        public async Task<Result> AddVersionAsync(int groupId, int docId, NewFile page, IReadOnlyList<NewFile> pictures, bool isSupervisor)
+        /// <summary>Uploads a new version of a file (anyone for files that aren't approved, otherwise supervisors).</summary>
+        public async Task<Result> AddVersionAsync(int groupId, int docId, NewFile file, IReadOnlyList<NewFile> pictures, bool isSupervisor)
         {
-            Result check = CheckPage(page);
+            Result check = CheckFile(file);
             if (!check.Success)
             {
                 return check;
@@ -140,19 +280,19 @@ namespace Schedule.Core.Services
                 return OnlySupervisors;
             }
 
-            int number = await db.DocVersions.Where(v => v.DocId == docId).MaxAsync(v => (int?)v.Number) ?? 0;
-            db.DocVersions.Add(new DocVersion { DocId = docId, Number = number + 1, FileName = page.Name, Data = await WithPicturesAsync(page, pictures) });
+            byte[] data = IsPage(file.Name) ? await WithPicturesAsync(file, pictures ?? [], []) : file.Data;
+            db.DocVersions.Add(new DocVersion { DocId = docId, Number = await NextNumberAsync(db, docId), FileName = file.Name, Data = data });
             await db.SaveChangesAsync();
             return Result.Ok();
         }
 
-        /// <summary>Renames a document or files it under another project.</summary>
-        public async Task<Result> UpdateAsync(int groupId, int docId, string title, int? projectId, bool isSupervisor)
+        /// <summary>Renames a file or moves it to another folder (null: the top of Docs).</summary>
+        public async Task<Result> UpdateAsync(int groupId, int docId, string title, int? folderId, bool isSupervisor)
         {
             title = title?.Trim() ?? "";
             if (title.Length == 0)
             {
-                return Result.Fail("Give the document a title.");
+                return Result.Fail("Give the file a title.");
             }
             if (title.Length > MaxTitle)
             {
@@ -169,14 +309,18 @@ namespace Schedule.Core.Services
             {
                 return OnlySupervisors;
             }
+            if (!await FolderInGroupAsync(db, groupId, folderId))
+            {
+                return FolderNotFound;
+            }
 
             doc.Title = title;
-            doc.ProjectId = await ProjectInGroupAsync(db, groupId, projectId);
+            doc.FolderId = folderId;
             await db.SaveChangesAsync();
             return Result.Ok();
         }
 
-        /// <summary>Removes a document and all its versions (the card it came from, if any, isn't touched).</summary>
+        /// <summary>Removes a file and all its versions (the card it came from, if any, keeps its own copy).</summary>
         public async Task<Result> DeleteAsync(int groupId, int docId, bool isSupervisor)
         {
             await using IApplicationDbContext db = _dbFactory.Create();
@@ -196,97 +340,428 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
-        // ---------- from cards ----------
+        // ---------- folders ----------
+
+        /// <summary>Makes a folder (anyone can), inside another one or at the top of Docs.</summary>
+        public async Task<(Result Result, int FolderId)> CreateFolderAsync(int groupId, string name, int? parentId)
+        {
+            Result check = CheckFolderName(ref name);
+            if (!check.Success)
+            {
+                return (check, 0);
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            if (!await FolderInGroupAsync(db, groupId, parentId))
+            {
+                return (FolderNotFound, 0);
+            }
+            if (await NameTakenAsync(db, groupId, parentId, name, null))
+            {
+                return (Result.Fail($"There's already a folder called “{name}” here."), 0);
+            }
+
+            var folder = new DocFolder { GroupId = groupId, Name = name, ParentId = parentId };
+            db.DocFolders.Add(folder);
+            await db.SaveChangesAsync();
+            return (Result.Ok(), folder.Id);
+        }
+
+        /// <summary>Renames a folder someone made (project and card folders follow the project's or card's name).</summary>
+        public async Task<Result> RenameFolderAsync(int groupId, int folderId, string name)
+        {
+            Result check = CheckFolderName(ref name);
+            if (!check.Success)
+            {
+                return check;
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            DocFolder folder = await db.DocFolders.FirstOrDefaultAsync(f => f.Id == folderId && f.GroupId == groupId);
+            if (folder == null)
+            {
+                return FolderNotFound;
+            }
+            if (!CanRename(folder))
+            {
+                return Result.Fail(folder.IsPictures
+                    ? "The Pictures folder keeps its name."
+                    : "This folder is named after its project or card. Rename that instead.");
+            }
+            if (await NameTakenAsync(db, groupId, folder.ParentId, name, folderId))
+            {
+                return Result.Fail($"There's already a folder called “{name}” here.");
+            }
+
+            folder.Name = name;
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Moves a folder (and everything in it) into another folder, or to the top of Docs.</summary>
+        public async Task<Result> MoveFolderAsync(int groupId, int folderId, int? parentId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            DocFolder folder = await db.DocFolders.FirstOrDefaultAsync(f => f.Id == folderId && f.GroupId == groupId);
+            if (folder == null)
+            {
+                return FolderNotFound;
+            }
+            if (folder.IsPictures)
+            {
+                return Result.Fail("The Pictures folder stays with its card's folder.");
+            }
+            if (!await FolderInGroupAsync(db, groupId, parentId))
+            {
+                return FolderNotFound;
+            }
+            // Not into itself, or into a folder inside it
+            for (int? id = parentId; id is int at; id = await db.DocFolders.Where(f => f.Id == at).Select(f => f.ParentId).FirstOrDefaultAsync())
+            {
+                if (at == folderId)
+                {
+                    return Result.Fail("A folder can't go inside itself.");
+                }
+            }
+
+            folder.ParentId = parentId;
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Deletes a folder, once it's empty.</summary>
+        public async Task<Result> DeleteFolderAsync(int groupId, int folderId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            DocFolder folder = await db.DocFolders.FirstOrDefaultAsync(f => f.Id == folderId && f.GroupId == groupId);
+            if (folder == null)
+            {
+                return Result.Ok(); // already gone
+            }
+            if (await db.Docs.AnyAsync(d => d.FolderId == folderId) || await db.DocFolders.AnyAsync(f => f.ParentId == folderId))
+            {
+                return Result.Fail("Only empty folders can be deleted. Move or remove what's in it first.");
+            }
+
+            db.DocFolders.Remove(folder);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        // ---------- from cards (called by TaskService, with the card's database work) ----------
 
         /// <summary>
-        /// Puts a card's HTML documents into Docs (called when a supervisor approves the card as finished): a new approved
-        /// document for each one, or a new version if the card was approved before. Pictures on the card that a document
-        /// points at are put into its page. Saved by the caller.
+        /// Copies files just added to a card into Docs: a new version of the card's file with the same name, or a new file
+        /// in the card's folder (pictures in its Pictures folder). The files must already be saved (they need their
+        /// numbers). Not approved until the card is. Saved by the caller.
         /// </summary>
-        public static async Task PublishCardAsync(IApplicationDbContext db, TaskCard card)
+        public static async Task CardFilesAddedAsync(IApplicationDbContext db, TaskCard card, IEnumerable<TaskAttachment> files)
         {
-            // The newest copy of each document on the card (fixes are often added again with a comment)
-            var latest = (await db.TaskAttachments
-                    .Where(a => a.TaskCardId == card.Id && a.ContentType == "text/html" && a.Data != null)
-                    .Select(a => new { a.Id, a.Name })
-                    .ToListAsync())
-                .GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.MaxBy(a => a.Id))
-                .ToList();
-            if (latest.Count == 0)
+            List<Doc> cardDocs = await db.Docs.Where(d => d.TaskCardId == card.Id).ToListAsync();
+            var next = new Dictionary<Doc, int>();
+            foreach (TaskAttachment file in files.Where(f => f.Data != null && f.Url == null))
             {
-                return;
-            }
-
-            // The card's pictures, for putting into the pages
-            var pictures = await db.TaskAttachments
-                .Where(a => a.TaskCardId == card.Id && a.Data != null && a.ContentType.StartsWith("image/"))
-                .Select(a => new { a.Id, a.Name, a.Data, a.ContentType })
-                .ToListAsync();
-            Task<(byte[] Data, string ContentType)?> FindPicture(string path)
-            {
-                string wanted = DocumentPictures.FileNameOf(path);
-                var match = pictures.Where(p => string.Equals(p.Name, wanted, StringComparison.OrdinalIgnoreCase)).MaxBy(p => p.Id)
-                            ?? pictures.Where(p => DocumentPictures.SameBaseName(p.Name, wanted)).MaxBy(p => p.Id);
-                return Task.FromResult(match == null ? null : ((byte[], string)?)(match.Data, match.ContentType));
-            }
-
-            List<Doc> existing = await db.Docs.Where(d => d.TaskCardId == card.Id).ToListAsync();
-            foreach (var file in latest)
-            {
-                byte[] data = await db.TaskAttachments.Where(a => a.Id == file.Id).Select(a => a.Data).FirstAsync();
-                byte[] page = await DocumentPictures.InlineAsync(data, FindPicture);
-
-                Doc doc = existing.FirstOrDefault(d => string.Equals(d.SourceFileName, file.Name, StringComparison.OrdinalIgnoreCase));
+                Doc doc = cardDocs.FirstOrDefault(d => string.Equals(d.SourceFileName, file.Name, StringComparison.OrdinalIgnoreCase));
                 if (doc == null)
                 {
+                    DocFolder folder = await CardFolderAsync(db, card);
                     doc = new Doc
                     {
                         GroupId = card.GroupId,
                         Title = TitleOrFromFile(null, file.Name),
-                        ProjectId = card.ProjectId,
+                        Folder = IsPicture(file.Name) ? await PicturesFolderAsync(db, card, folder) : folder,
                         TaskCardId = card.Id,
-                        SourceFileName = file.Name,
-                        IsApproved = true
+                        SourceFileName = file.Name
                     };
                     db.Docs.Add(doc);
-                    doc.Versions.Add(new DocVersion { Number = 1, FileName = file.Name, Data = page, FromApprovedCard = true });
+                    cardDocs.Add(doc);
+                    next[doc] = 1;
                 }
-                else
+                else if (!next.ContainsKey(doc))
                 {
-                    doc.IsApproved = true;
-                    int number = await db.DocVersions.Where(v => v.DocId == doc.Id).MaxAsync(v => (int?)v.Number) ?? 0;
-                    db.DocVersions.Add(new DocVersion { Doc = doc, Number = number + 1, FileName = file.Name, Data = page, FromApprovedCard = true });
+                    next[doc] = await NextNumberAsync(db, doc.Id);
+                }
+
+                // A newer version: not reviewed until the card is approved again
+                doc.IsApproved = false;
+                doc.Versions.Add(new DocVersion { Number = next[doc]++, FileName = file.Name, Data = file.Data, TaskAttachmentId = file.Id });
+            }
+        }
+
+        /// <summary>
+        /// A card file was replaced with a newer one: it becomes a new version of the same file in Docs (which takes the
+        /// new name if it changed). The file must already be saved. Saved by the caller.
+        /// </summary>
+        public static async Task CardFileReplacedAsync(IApplicationDbContext db, TaskCard card, TaskAttachment file, string oldName)
+        {
+            Doc doc = await db.Docs.FirstOrDefaultAsync(d => d.TaskCardId == card.Id && d.SourceFileName == oldName)
+                      ?? await db.Docs.FirstOrDefaultAsync(d => d.TaskCardId == card.Id && d.Versions.Any(v => v.TaskAttachmentId == file.Id));
+            if (doc == null)
+            {
+                await CardFilesAddedAsync(db, card, [file]);
+                return;
+            }
+            doc.SourceFileName = file.Name;
+            doc.IsApproved = false;
+            db.DocVersions.Add(new DocVersion
+            {
+                DocId = doc.Id, Number = await NextNumberAsync(db, doc.Id), FileName = file.Name, Data = file.Data, TaskAttachmentId = file.Id
+            });
+        }
+
+        /// <summary>
+        /// A supervisor approved the card as finished: any of its files not yet in Docs are copied there, and its files in
+        /// Docs become approved (their newest versions marked as the approved ones). Saves.
+        /// </summary>
+        public static async Task CardApprovedAsync(IApplicationDbContext db, TaskCard card)
+        {
+            List<TaskAttachment> missing = await db.TaskAttachments
+                .Where(a => a.TaskCardId == card.Id && a.Data != null && !db.DocVersions.Any(v => v.TaskAttachmentId == a.Id))
+                .OrderBy(a => a.Id)
+                .ToListAsync();
+            if (missing.Count > 0)
+            {
+                await CardFilesAddedAsync(db, card, missing);
+                await db.SaveChangesAsync();
+            }
+
+            await db.Docs.Where(d => d.TaskCardId == card.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.IsApproved, true));
+            await db.DocVersions
+                .Where(v => v.Doc.TaskCardId == card.Id && !db.DocVersions.Any(o => o.DocId == v.DocId && o.Id > v.Id))
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.FromApprovedCard, true));
+        }
+
+        /// <summary>
+        /// Card files were removed: their copies in Docs go too, unless approved (those stay until a supervisor removes them).
+        /// Card folders left empty go as well. Saved by the caller.
+        /// </summary>
+        public static async Task CardFilesRemovedAsync(IApplicationDbContext db, IReadOnlyCollection<int> attachmentIds)
+        {
+            if (attachmentIds.Count == 0)
+            {
+                return;
+            }
+            List<int?> ids = attachmentIds.Select(id => (int?)id).ToList();
+            List<int> docIds = await db.DocVersions
+                .Where(v => ids.Contains(v.TaskAttachmentId) && !v.Doc.IsApproved)
+                .Select(v => v.DocId)
+                .Distinct()
+                .ToListAsync();
+            if (docIds.Count == 0)
+            {
+                return;
+            }
+
+            await db.DocVersions.Where(v => ids.Contains(v.TaskAttachmentId) && docIds.Contains(v.DocId)).ExecuteDeleteAsync();
+            // Files with nothing left in them go
+            IQueryable<Doc> empty = db.Docs.Where(d => docIds.Contains(d.Id) && !db.DocVersions.Any(v => v.DocId == d.Id));
+            List<int> folders = await empty.Where(d => d.FolderId != null).Select(d => d.FolderId.Value).Distinct().ToListAsync();
+            await empty.ExecuteDeleteAsync();
+            await TidyAsync(db, folders);
+        }
+
+        /// <summary>
+        /// A card is being deleted: its files in Docs go too, unless approved (those stay, no longer pointing at the card).
+        /// Its folders go if they're empty; otherwise they keep the card's name. Saved by the caller.
+        /// </summary>
+        public static async Task CardRemovedAsync(IApplicationDbContext db, TaskCard card)
+        {
+            await db.DocVersions.Where(v => v.Doc.TaskCardId == card.Id && !v.Doc.IsApproved).ExecuteDeleteAsync();
+            await db.Docs.Where(d => d.TaskCardId == card.Id && !d.IsApproved).ExecuteDeleteAsync();
+            await db.Docs.Where(d => d.TaskCardId == card.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.TaskCardId, (int?)null));
+
+            List<DocFolder> folders = await db.DocFolders.Where(f => f.TaskCardId == card.Id).ToListAsync();
+            await TidyAsync(db, folders.OrderByDescending(f => f.IsPictures).Select(f => f.Id).ToList());
+            foreach (DocFolder folder in folders.Where(f => db.DocFolders.Local.Contains(f)))
+            {
+                folder.TaskCardId = null;
+                if (!folder.IsPictures)
+                {
+                    folder.Name = Clip(card.Title, MaxFolderName);
+                }
+            }
+        }
+
+        /// <summary>
+        /// A card moved to another project (or out of one): its folder moves with it, unless someone put it somewhere else.
+        /// Saves.
+        /// </summary>
+        public static async Task CardProjectChangedAsync(IApplicationDbContext db, TaskCard card, int? oldProjectId)
+        {
+            DocFolder folder = await db.DocFolders.FirstOrDefaultAsync(f => f.TaskCardId == card.Id && !f.IsPictures);
+            if (folder == null)
+            {
+                return;
+            }
+            DocFolder oldParent = folder.ParentId is int parentId ? await db.DocFolders.FirstOrDefaultAsync(f => f.Id == parentId) : null;
+            if (oldParent != null && (oldParent.ProjectId == null || oldParent.ProjectId != oldProjectId))
+            {
+                return; // someone filed it in a folder of their own: leave it there
+            }
+
+            if (card.ProjectId is int projectId)
+            {
+                folder.Parent = await ProjectFolderAsync(db, card.GroupId, projectId);
+            }
+            else
+            {
+                folder.Parent = null;
+                folder.ParentId = null;
+            }
+            await db.SaveChangesAsync();
+            if (oldParent != null)
+            {
+                await TidyAsync(db, [oldParent.Id]);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        /// <summary>A project is being deleted: its folder stays (with the project's name), as an ordinary folder. Saved by the caller.</summary>
+        public static async Task ProjectRemovedAsync(IApplicationDbContext db, TaskProject project)
+        {
+            foreach (DocFolder folder in await db.DocFolders.Where(f => f.ProjectId == project.Id).ToListAsync())
+            {
+                if (db.DocFolders.Local.Contains(folder))
+                {
+                    folder.ProjectId = null;
+                    folder.Name = Clip(project.Name, MaxFolderName);
                 }
             }
         }
 
         // ---------- helpers ----------
 
-        private static readonly Result NotFound = Result.Fail("That document could not be found. It may have been removed.");
-        private static readonly Result OnlySupervisors = Result.Fail("This document was approved, so only a supervisor can change or remove it.");
+        private static readonly Result NotFound = Result.Fail("That file could not be found. It may have been removed.");
+        private static readonly Result FolderNotFound = Result.Fail("That folder could not be found. It may have been deleted.");
+        private static readonly Result OnlySupervisors = Result.Fail("This file was approved, so only a supervisor can change or remove it.");
 
-        private static Result CheckPage(NewFile page)
+        private static bool IsPage(string name) => TaskService.FileType(name) == "text/html";
+
+        private static bool IsPicture(string name) => TaskService.FileType(name)?.StartsWith("image/") == true;
+
+        private static Result CheckFile(NewFile file)
         {
-            if (page?.Data == null || page.Data.Length == 0)
+            if (file?.Data == null || file.Data.Length == 0)
             {
-                return Result.Fail("Choose an HTML document to add.");
+                return Result.Fail("Choose a file to add.");
             }
-            if (TaskService.FileType(page.Name) != "text/html")
+            if (TaskService.FileType(file.Name) == null)
             {
-                return Result.Fail("Docs holds HTML documents (.html). Add other files to a card instead.");
+                return Result.Fail($"“{file.Name}” can't be added. Pictures, HTML documents, PDFs, Office files, text and zip files can.");
             }
-            if (page.Data.Length > TaskService.MaxFileBytes)
+            if (file.Data.Length > TaskService.MaxFileBytes)
             {
-                return Result.Fail($"That document is too big. Documents can be up to {TaskService.MaxFileBytes / 1_000_000} MB.");
+                return Result.Fail($"“{file.Name}” is too big. Files can be up to {TaskService.MaxFileBytes / 1_000_000} MB.");
             }
             return Result.Ok();
         }
 
-        /// <summary>The page with the pictures that came with it put in (matched by file name, like on a card).</summary>
-        private static async Task<byte[]> WithPicturesAsync(NewFile page, IReadOnlyList<NewFile> pictures)
+        private static Result CheckFolderName(ref string name)
         {
-            List<NewFile> images = (pictures ?? []).Where(p => TaskService.FileType(p.Name)?.StartsWith("image/") == true).ToList();
+            name = name?.Trim() ?? "";
+            if (name.Length == 0)
+            {
+                return Result.Fail("Give the folder a name.");
+            }
+            if (name.Length > MaxFolderName)
+            {
+                return Result.Fail($"Keep the folder name under {MaxFolderName} characters.");
+            }
+            return Result.Ok();
+        }
+
+        private static async Task<bool> NameTakenAsync(IApplicationDbContext db, int groupId, int? parentId, string name, int? except) =>
+            (await db.DocFolders
+                .Where(f => f.GroupId == groupId && f.ParentId == parentId && f.Id != except && f.TaskCardId == null && f.ProjectId == null)
+                .Select(f => f.Name)
+                .ToListAsync())
+            .Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+
+        private static async Task<bool> FolderInGroupAsync(IApplicationDbContext db, int groupId, int? folderId) =>
+            folderId is not int id || await db.DocFolders.AnyAsync(f => f.Id == id && f.GroupId == groupId);
+
+        private static async Task<int> NextNumberAsync(IApplicationDbContext db, int docId) =>
+            (await db.DocVersions.Where(v => v.DocId == docId).MaxAsync(v => (int?)v.Number) ?? 0) + 1;
+
+        /// <summary>The card's folder in Docs, made (inside its project's folder) if it hasn't got one yet.</summary>
+        private static async Task<DocFolder> CardFolderAsync(IApplicationDbContext db, TaskCard card)
+        {
+            DocFolder folder = db.DocFolders.Local.FirstOrDefault(f => f.TaskCardId == card.Id && !f.IsPictures)
+                               ?? await db.DocFolders.FirstOrDefaultAsync(f => f.TaskCardId == card.Id && !f.IsPictures);
+            if (folder == null)
+            {
+                folder = new DocFolder
+                {
+                    GroupId = card.GroupId,
+                    Name = Clip(card.Title ?? "Card", MaxFolderName),
+                    TaskCardId = card.Id,
+                    Parent = card.ProjectId is int projectId ? await ProjectFolderAsync(db, card.GroupId, projectId) : null
+                };
+                db.DocFolders.Add(folder);
+            }
+            return folder;
+        }
+
+        /// <summary>The Pictures folder inside a card's folder, made if it isn't there yet.</summary>
+        private static async Task<DocFolder> PicturesFolderAsync(IApplicationDbContext db, TaskCard card, DocFolder cardFolder)
+        {
+            DocFolder folder = db.DocFolders.Local.FirstOrDefault(f => f.TaskCardId == card.Id && f.IsPictures)
+                               ?? await db.DocFolders.FirstOrDefaultAsync(f => f.TaskCardId == card.Id && f.IsPictures);
+            if (folder == null)
+            {
+                folder = new DocFolder { GroupId = card.GroupId, Name = PicturesFolderName, TaskCardId = card.Id, IsPictures = true, Parent = cardFolder };
+                db.DocFolders.Add(folder);
+            }
+            return folder;
+        }
+
+        /// <summary>A project's folder in Docs, made if it hasn't got one yet.</summary>
+        private static async Task<DocFolder> ProjectFolderAsync(IApplicationDbContext db, int groupId, int projectId)
+        {
+            DocFolder folder = db.DocFolders.Local.FirstOrDefault(f => f.ProjectId == projectId && f.TaskCardId == null)
+                               ?? await db.DocFolders.FirstOrDefaultAsync(f => f.ProjectId == projectId && f.TaskCardId == null);
+            if (folder == null)
+            {
+                string name = await db.TaskProjects.Where(p => p.Id == projectId).Select(p => p.Name).FirstOrDefaultAsync() ?? "Project";
+                folder = new DocFolder { GroupId = groupId, Name = Clip(name, MaxFolderName), ProjectId = projectId };
+                db.DocFolders.Add(folder);
+            }
+            return folder;
+        }
+
+        /// <summary>
+        /// Deletes folders the app made (for a card, its pictures, or a project) that are now empty, and then their
+        /// folders above if those are left empty too. Folders people made are left alone. Files must already be gone
+        /// from the database. Saved by the caller.
+        /// </summary>
+        private static async Task TidyAsync(IApplicationDbContext db, IEnumerable<int> folderIds)
+        {
+            var removed = new List<int>();
+            var queue = new Queue<int>(folderIds.Distinct());
+            while (queue.Count > 0)
+            {
+                int id = queue.Dequeue();
+                DocFolder folder = await db.DocFolders.FirstOrDefaultAsync(f => f.Id == id);
+                bool madeByApp = folder != null && (folder.TaskCardId != null || folder.ProjectId != null || folder.IsPictures);
+                if (!madeByApp || removed.Contains(id) ||
+                    await db.Docs.AnyAsync(d => d.FolderId == id) ||
+                    await db.DocFolders.AnyAsync(f => f.ParentId == id && !removed.Contains(f.Id)))
+                {
+                    continue;
+                }
+                db.DocFolders.Remove(folder);
+                removed.Add(id);
+                if (folder.ParentId is int parentId)
+                {
+                    queue.Enqueue(parentId);
+                }
+            }
+        }
+
+        /// <summary>The page with the pictures it uses put in (matched by file name, like on a card); notes which were used.</summary>
+        private static async Task<byte[]> WithPicturesAsync(NewFile page, IReadOnlyList<NewFile> pictures, HashSet<NewFile> used)
+        {
+            List<NewFile> images = pictures.Where(p => IsPicture(p.Name)).ToList();
             if (images.Count == 0)
             {
                 return page.Data;
@@ -296,6 +771,10 @@ namespace Schedule.Core.Services
                 string wanted = DocumentPictures.FileNameOf(path);
                 NewFile match = images.FirstOrDefault(p => string.Equals(p.Name, wanted, StringComparison.OrdinalIgnoreCase))
                                 ?? images.FirstOrDefault(p => DocumentPictures.SameBaseName(p.Name, wanted));
+                if (match != null)
+                {
+                    used.Add(match);
+                }
                 return Task.FromResult(match == null ? null : ((byte[], string)?)(match.Data, TaskService.FileType(match.Name)));
             });
         }
@@ -308,10 +787,9 @@ namespace Schedule.Core.Services
                 return title.Trim();
             }
             string name = Path.GetFileNameWithoutExtension(fileName ?? "").Replace('-', ' ').Replace('_', ' ').Trim();
-            return name.Length == 0 ? "Untitled document" : name;
+            return name.Length == 0 ? "Untitled" : Clip(name, MaxTitle);
         }
 
-        private static async Task<int?> ProjectInGroupAsync(IApplicationDbContext db, int groupId, int? projectId) =>
-            projectId is int id && await db.TaskProjects.AnyAsync(p => p.Id == id && p.GroupId == groupId) ? id : null;
+        private static string Clip(string s, int max) => s.Length <= max ? s : s[..max];
     }
 }

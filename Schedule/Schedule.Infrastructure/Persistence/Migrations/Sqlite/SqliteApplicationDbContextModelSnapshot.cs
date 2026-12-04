@@ -271,6 +271,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<DateTimeOffset>("CreatedOn")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FolderId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("GroupId")
                         .HasColumnType("INTEGER");
 
@@ -286,9 +289,6 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<DateTimeOffset?>("LastUpdatedOn")
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("ProjectId")
-                        .HasColumnType("INTEGER");
-
                     b.Property<string>("SourceFileName")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
@@ -303,13 +303,70 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId");
+                    b.HasIndex("FolderId");
 
                     b.HasIndex("TaskCardId");
 
                     b.HasIndex("GroupId", "TaskCardId");
 
                     b.ToTable("Docs");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.DocFolder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsPictures")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TaskCardId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("TaskCardId");
+
+                    b.HasIndex("GroupId", "ParentId");
+
+                    b.ToTable("DocFolders");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.DocVersion", b =>
@@ -354,9 +411,14 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<int>("Number")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("TaskAttachmentId")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DocId");
+
+                    b.HasIndex("TaskAttachmentId");
 
                     b.ToTable("DocVersions");
                 });
@@ -1394,21 +1456,54 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
 
             modelBuilder.Entity("Schedule.Core.Entities.Doc", b =>
                 {
+                    b.HasOne("Schedule.Core.Entities.DocFolder", "Folder")
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Schedule.Core.Entities.Group", "Group")
                         .WithMany()
                         .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Schedule.Core.Entities.TaskProject", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId");
-
                     b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
                         .WithMany()
                         .HasForeignKey("TaskCardId");
 
+                    b.Navigation("Folder");
+
                     b.Navigation("Group");
+
+                    b.Navigation("TaskCard");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.DocFolder", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Schedule.Core.Entities.DocFolder", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Schedule.Core.Entities.TaskProject", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Schedule.Core.Entities.TaskCard", "TaskCard")
+                        .WithMany()
+                        .HasForeignKey("TaskCardId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Parent");
 
                     b.Navigation("Project");
 

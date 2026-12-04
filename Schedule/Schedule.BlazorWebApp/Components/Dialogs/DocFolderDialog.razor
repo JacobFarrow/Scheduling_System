@@ -1,0 +1,84 @@
+@* Pop-up for folders in Docs: make a new one, rename one, or move one into another folder. *@
+@using Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Mode switch { FolderDialogMode.New => "New folder", FolderDialogMode.Rename => "Rename folder", _ => "Move folder" })</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="width: min(420px, 84vw)">
+            @if (Mode == FolderDialogMode.Move)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">Everything inside goes with it.</MudText>
+                <DocFolderPicker Library="Library" @bind-FolderId="_parentId" Exclude="FolderId" Label="Move into" />
+            }
+            else
+            {
+                @if (Mode == FolderDialogMode.New)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">In <b>@Library.PathText(ParentId)</b></MudText>
+                }
+                <MudTextField @bind-Value="_name" Label="Folder name" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                              MaxLength="DocService.MaxFolderName" AutoFocus="true" OnKeyDown="KeyAsync" />
+            }
+            @if (_error != null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Text">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Done">
+            @(Mode switch { FolderDialogMode.New => "Make folder", FolderDialogMode.Rename => "Rename", _ => "Move" })
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    public enum FolderDialogMode { New, Rename, Move }
+
+    /// <summary>The name (new or renamed folder) or where it goes (moving).</summary>
+    public record FolderDialogResult(string Name, int? ParentId);
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public FolderDialogMode Mode { get; set; }
+    [Parameter] public DocLibrary Library { get; set; } = new([], []);
+    [Parameter] public string Name { get; set; } = "";
+
+    /// <summary>The folder being renamed or moved.</summary>
+    [Parameter] public int? FolderId { get; set; }
+
+    /// <summary>Where a new folder goes, or where the folder being moved is now.</summary>
+    [Parameter] public int? ParentId { get; set; }
+
+    private string _name = "";
+    private int? _parentId;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _name = Name;
+        _parentId = ParentId;
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Task.Yield(); // let the last typed letter land first
+            Done();
+        }
+    }
+
+    private void Done()
+    {
+        if (Mode != FolderDialogMode.Move && string.IsNullOrWhiteSpace(_name))
+        {
+            _error = "Give the folder a name.";
+            return;
+        }
+        MudDialog.Close(DialogResult.Ok(new FolderDialogResult(_name.Trim(), _parentId)));
+    }
+}

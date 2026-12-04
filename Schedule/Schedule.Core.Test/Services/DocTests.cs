@@ -10,11 +10,15 @@ using Xunit;
 
 namespace Schedule.Core.Test.Services
 {
-    /// <summary>Docs: approved card documents arriving by themselves, documents added straight to Docs, and versions.</summary>
+    /// <summary>
+    /// Docs: card files arriving in folders for their card and project, replacing a file on a card, approving, removing,
+    /// and files and folders added straight to Docs.
+    /// </summary>
     public class DocTests : IDisposable
     {
         private static readonly DateTimeOffset Now = new(2026, 12, 3, 10, 0, 0, TimeSpan.FromHours(-7));
         private static readonly TaskActor Boss = new("boss-user", "Ruben", IsSupervisor: true, Now);
+        private static readonly TaskActor Me = new("unit-test-user", "Me", IsSupervisor: false, Now);
         private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
 
         private readonly TestDatabase _test = new();
@@ -31,93 +35,175 @@ namespace Schedule.Core.Test.Services
 
         private static byte[] Page(string body) => Encoding.UTF8.GetBytes($"<!doctype html><body>{body}</body>");
 
-        private string PageText(int versionId) => Encoding.UTF8.GetString(_docs.GetVersionPageAsync(versionId).Result!.Value.Data);
+        private async Task<string> FileTextAsync(int versionId) => Encoding.UTF8.GetString((await _docs.GetVersionFileAsync(versionId))!.Value.Data);
 
-        /// <summary>A card with a document (and its picture) in Review, ready to approve.</summary>
-        private async Task<int> CardInReviewAsync(int? project = null)
+        private Task<DocLibrary> LibraryAsync() => _docs.GetLibraryAsync(_test.Group.Id);
+
+        private async Task<int> CardAsync(int? project = null)
         {
             var (_, id) = await _tasks.CreateAsync(_test.Group.Id,
                 new TaskInput("Install guide", StoryStyle.FreeText, "A story", null, null, null, null, null, [], null, project));
-            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("MudBlazor-Installation.html", Page("<img src=\"documentation-assets/step.png\">")));
-            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("step.png", Png));
-            await _tasks.ApproveStoryAsync(_test.Group.Id, id, Boss);
-            await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
             return id;
         }
 
+        private async Task<int> AttachmentIdAsync(int card, string name) =>
+            (await _tasks.GetAsync(_test.Group.Id, card)).Attachments.Single(a => a.Name == name).Id;
+
         [Fact]
-        public async Task Approving_a_card_puts_its_documents_in_Docs_with_their_pictures()
+        public async Task Card_files_go_into_a_folder_for_the_card_inside_its_project_with_pictures_kept_apart()
         {
             var (_, project) = await _tasks.CreateProjectAsync(_test.Group.Id, "MudBlazor docs", null);
-            int card = await CardInReviewAsync(project);
-            Assert.Empty(await _docs.GetAsync(_test.Group.Id)); // not until it's approved
+            int card = await CardAsync(project);
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("MudBlazor-Installation.html", Page("<img src=\"documentation-assets/step.png\">")));
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("step.png", Png)); // after the page: still shows in it
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("notes.pdf", Png));
 
-            await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
+            DocLibrary library = await LibraryAsync();
+            DocFolder projectFolder = Assert.Single(library.FoldersIn(null));
+            Assert.Equal("MudBlazor docs", DocService.FolderName(projectFolder));
+            DocFolder cardFolder = Assert.Single(library.FoldersIn(projectFolder.Id));
+            Assert.Equal("Install guide", DocService.FolderName(cardFolder));
+            DocFolder pictures = Assert.Single(library.FoldersIn(cardFolder.Id));
+            Assert.True(pictures.IsPictures);
 
-            DocSummary doc = Assert.Single(await _docs.GetAsync(_test.Group.Id));
-            Assert.Equal("MudBlazor Installation", doc.Doc.Title);
-            Assert.True(doc.Doc.IsApproved);
-            Assert.Equal(project, doc.Doc.ProjectId);
-            Assert.Equal(card, doc.Doc.TaskCardId);
-            Assert.Contains("data:image/png;base64," + Convert.ToBase64String(Png), PageText(doc.LatestVersionId));
+            Assert.Equal(new[] { "MudBlazor Installation", "notes" }, library.DocsIn(cardFolder.Id).Select(d => d.Doc.Title));
+            Assert.Equal("step", Assert.Single(library.DocsIn(pictures.Id)).Doc.Title);
+            Assert.All(library.Docs, d => Assert.False(d.Doc.IsApproved)); // not until the card is approved
+
+            DocSummary page = library.Docs.Single(d => d.IsPage);
+            Assert.Contains("data:image/png;base64," + Convert.ToBase64String(Png), await FileTextAsync(page.LatestVersionId));
         }
 
         [Fact]
-        public async Task Approving_the_card_again_adds_a_new_version_and_keeps_the_old_one()
+        public async Task Replacing_a_file_on_the_card_adds_a_new_version_in_Docs_and_keeps_the_old_one()
         {
-            int card = await CardInReviewAsync();
-            await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
-            await _tasks.RestoreAsync(_test.Group.Id, card, Boss);
-            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("MudBlazor-Installation.html", Page("Fixed")));
-            await _tasks.MoveAsync(_test.Group.Id, card, TaskColumn.Review, 0, Boss);
-            await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
+            int card = await CardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("guide.html", Page("First")));
+            int file = await AttachmentIdAsync(card, "guide.html");
 
-            DocSummary doc = Assert.Single(await _docs.GetAsync(_test.Group.Id));
+            Assert.True((await _tasks.ReplaceFileAsync(_test.Group.Id, file, new NewFile("guide.html", Page("Fixed")), Me)).Success);
+
+            TaskCard detail = await _tasks.GetAsync(_test.Group.Id, card);
+            Assert.Equal(file, Assert.Single(detail.Attachments).Id); // the same file on the card, now newer
+            DocSummary doc = Assert.Single((await LibraryAsync()).Docs);
             Assert.Equal(2, doc.Versions);
-            Assert.Contains("Fixed", PageText(doc.LatestVersionId));
+            Assert.Contains("Fixed", await FileTextAsync(doc.LatestVersionId));
             var versions = await _docs.GetVersionsAsync(_test.Group.Id, doc.Doc.Id);
-            Assert.Equal(new[] { 2, 1 }, versions.Select(v => v.Number));
+            Assert.Contains("First", await FileTextAsync(versions[1].Id));
+
+            // Adding a file with the same name again is a new version too
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("guide.html", Page("Third")));
+            Assert.Equal(3, Assert.Single((await LibraryAsync()).Docs).Versions);
         }
 
         [Fact]
-        public async Task Anyone_can_add_and_manage_their_documents_but_approved_ones_take_a_supervisor()
+        public async Task Approving_the_card_approves_its_files_and_removing_a_file_takes_it_out_of_Docs_unless_approved()
         {
-            var (added, id) = await _docs.AddAsync(_test.Group.Id, "", null, new NewFile("Team-Setup.html", Page("<img src='a.png'>")), [new NewFile("a.png", Png)]);
-            Assert.True(added.Success, added.Error);
-            Assert.False((await _docs.AddAsync(_test.Group.Id, "Notes", null, new NewFile("notes.pdf", Png))).Result.Success);
+            int card = await CardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("keep.html", Page("Keep")));
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("drop.html", Page("Drop")));
 
-            DocSummary mine = Assert.Single(await _docs.GetAsync(_test.Group.Id));
-            Assert.Equal("Team Setup", mine.Doc.Title);
-            Assert.False(mine.Doc.IsApproved);
-            Assert.Contains("data:image/png", PageText(mine.LatestVersionId));
-            Assert.True((await _docs.UpdateAsync(_test.Group.Id, id, "Team setup guide", null, isSupervisor: false)).Success);
-            Assert.True((await _docs.AddVersionAsync(_test.Group.Id, id, new NewFile("Team-Setup.html", Page("v2")), null, isSupervisor: false)).Success);
+            // Removing a file that isn't approved takes it out of Docs too
+            await _tasks.DeleteAttachmentAsync(_test.Group.Id, await AttachmentIdAsync(card, "drop.html"), Boss);
+            Assert.Equal("keep", Assert.Single((await LibraryAsync()).Docs).Doc.Title);
 
-            int card = await CardInReviewAsync();
+            await _tasks.ApproveStoryAsync(_test.Group.Id, card, Boss);
+            await _tasks.MoveAsync(_test.Group.Id, card, TaskColumn.Review, 0);
             await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
-            int approved = (await _docs.GetAsync(_test.Group.Id)).Single(d => d.Doc.IsApproved).Doc.Id;
+            DocSummary approved = Assert.Single((await LibraryAsync()).Docs);
+            Assert.True(approved.Doc.IsApproved);
+            Assert.True((await _docs.GetVersionsAsync(_test.Group.Id, approved.Doc.Id))[0].FromApprovedCard);
+
+            // Approved files stay in Docs even once they're off the card
+            await _tasks.RestoreAsync(_test.Group.Id, card, Boss);
+            await _tasks.DeleteAttachmentAsync(_test.Group.Id, await AttachmentIdAsync(card, "keep.html"), Boss);
+            Assert.Single((await LibraryAsync()).Docs);
+        }
+
+        [Fact]
+        public async Task Deleting_a_card_keeps_approved_files_and_tidies_away_empty_folders()
+        {
+            int unapproved = await CardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, unapproved, new NewFile("draft.html", Page("Draft")));
+            await _tasks.AddFileAsync(_test.Group.Id, unapproved, new NewFile("shot.png", Png));
+            await _tasks.DeleteAsync(_test.Group.Id, unapproved, Boss);
+            DocLibrary library = await LibraryAsync();
+            Assert.Empty(library.Docs);
+            Assert.Empty(library.Folders);
+
+            int approved = await CardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, approved, new NewFile("final.html", Page("Final")));
+            await _tasks.ApproveStoryAsync(_test.Group.Id, approved, Boss);
+            await _tasks.MoveAsync(_test.Group.Id, approved, TaskColumn.Review, 0);
+            await _tasks.ApproveWorkAsync(_test.Group.Id, approved, Boss);
+            await _tasks.DeleteAsync(_test.Group.Id, approved, Boss);
+
+            library = await LibraryAsync();
+            DocSummary kept = Assert.Single(library.Docs);
+            Assert.Null(kept.Doc.TaskCardId);
+            DocFolder folder = Assert.Single(library.Folders);
+            Assert.Equal("Install guide", DocService.FolderName(folder)); // keeps the card's name
+            Assert.Equal(folder.Id, kept.Doc.FolderId);
+        }
+
+        [Fact]
+        public async Task A_cards_folder_moves_when_the_card_changes_project_and_project_folders_outlive_their_project()
+        {
+            var (_, first) = await _tasks.CreateProjectAsync(_test.Group.Id, "First", null);
+            var (_, second) = await _tasks.CreateProjectAsync(_test.Group.Id, "Second", null);
+            int card = await CardAsync(first);
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("guide.html", Page("Guide")));
+
+            await _tasks.UpdateAsync(_test.Group.Id, card,
+                new TaskInput("Install guide", StoryStyle.FreeText, "A story", null, null, null, null, null, [], null, second));
+
+            DocLibrary library = await LibraryAsync();
+            DocFolder top = Assert.Single(library.FoldersIn(null)); // the first project's empty folder went
+            Assert.Equal(second, top.ProjectId);
+            Assert.Single(library.FoldersIn(top.Id));
+
+            await _tasks.DeleteProjectAsync(_test.Group.Id, second, Boss);
+            top = Assert.Single((await LibraryAsync()).FoldersIn(null));
+            Assert.Null(top.ProjectId);
+            Assert.Equal("Second", DocService.FolderName(top));
+        }
+
+        [Fact]
+        public async Task Anyone_can_make_folders_and_add_files_but_approved_files_take_a_supervisor()
+        {
+            var (made, folder) = await _docs.CreateFolderAsync(_test.Group.Id, "Guides", null);
+            Assert.True(made.Success, made.Error);
+            var (_, inner) = await _docs.CreateFolderAsync(_test.Group.Id, "Setup", folder);
+            Assert.False((await _docs.CreateFolderAsync(_test.Group.Id, "guides", null)).Result.Success); // same name, same place
+
+            // A page with the picture it uses goes in as one file; the spreadsheet on its own
+            var (added, count) = await _docs.AddFilesAsync(_test.Group.Id, inner,
+                [new NewFile("Team-Setup.html", Page("<img src='a.png'>")), new NewFile("a.png", Png), new NewFile("hours.xlsx", Png)]);
+            Assert.True(added.Success, added.Error);
+            Assert.Equal(2, count);
+            DocLibrary library = await LibraryAsync();
+            DocSummary page = library.DocsIn(inner).Single(d => d.IsPage);
+            Assert.Contains("data:image/png", await FileTextAsync(page.LatestVersionId));
+            Assert.Equal("Guides › Setup", library.PathText(inner));
+            Assert.Equal(2, library.Search("setup").Docs.Count); // found by the folder they're in
+
+            // Folders can move, but not into themselves, and only empty ones can be deleted
+            Assert.False((await _docs.MoveFolderAsync(_test.Group.Id, folder, inner)).Success);
+            Assert.True((await _docs.MoveFolderAsync(_test.Group.Id, inner, null)).Success);
+            Assert.False((await _docs.DeleteFolderAsync(_test.Group.Id, inner)).Success);
+            Assert.True((await _docs.DeleteFolderAsync(_test.Group.Id, folder)).Success);
+
+            // Approved files: only supervisors can change or remove them
+            int card = await CardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("final.html", Page("Final")));
+            await _tasks.ApproveStoryAsync(_test.Group.Id, card, Boss);
+            await _tasks.MoveAsync(_test.Group.Id, card, TaskColumn.Review, 0);
+            await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
+            int approved = (await LibraryAsync()).Docs.Single(d => d.Doc.IsApproved).Doc.Id;
             Assert.False((await _docs.UpdateAsync(_test.Group.Id, approved, "Renamed", null, isSupervisor: false)).Success);
             Assert.False((await _docs.DeleteAsync(_test.Group.Id, approved, isSupervisor: false)).Success);
             Assert.True((await _docs.DeleteAsync(_test.Group.Id, approved, isSupervisor: true)).Success);
-            Assert.True((await _docs.DeleteAsync(_test.Group.Id, id, isSupervisor: false)).Success);
-            Assert.Empty(await _docs.GetAsync(_test.Group.Id));
-        }
-
-        [Fact]
-        public async Task Docs_stay_when_their_card_or_project_is_deleted_and_search_finds_them()
-        {
-            var (_, project) = await _tasks.CreateProjectAsync(_test.Group.Id, "MudBlazor docs", null);
-            int card = await CardInReviewAsync(project);
-            await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
-
-            Assert.Single(await _docs.GetAsync(_test.Group.Id, "mudblazor"));
-            Assert.Empty(await _docs.GetAsync(_test.Group.Id, "payroll"));
-
-            await _tasks.DeleteProjectAsync(_test.Group.Id, project, Boss, deleteCards: true);
-
-            DocSummary doc = Assert.Single(await _docs.GetAsync(_test.Group.Id));
-            Assert.Null(doc.Doc.ProjectId);
-            Assert.Null(doc.Doc.TaskCardId);
+            Assert.True((await _docs.UpdateAsync(_test.Group.Id, page.Doc.Id, "Team setup guide", null, isSupervisor: false)).Success);
         }
     }
 }

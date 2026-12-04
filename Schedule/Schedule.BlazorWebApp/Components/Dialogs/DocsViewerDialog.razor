@@ -1,5 +1,5 @@
-@* Full-screen viewer for a document in Docs, with its earlier versions. The page runs walled off from the app, the same
-   as documents on cards (see the /docs/view address). *@
+@* Full-screen viewer for a file in Docs, with its earlier versions. HTML pages run walled off from the app, the same as
+   documents on cards (see the /docs/view address); pictures, PDFs and text show too; anything else offers a download. *@
 @using Schedule.Core.Entities
 @using Schedule.Core.Services
 @inject DocumentLinks Links
@@ -34,6 +34,8 @@
                 </MudSelect>
             }
 
+            @if (Kind == "page")
+            {
             <div class="dv-sizes" role="group" aria-label="Preview width">
                 @foreach (var (key, label, icon) in Sizes)
                 {
@@ -42,6 +44,7 @@
                     </button>
                 }
             </div>
+            }
 
             <div class="dv-actions">
                 <MudIconButton Href="@_url" Target="_blank" Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small" title="Open in a new tab" aria-label="Open in a new tab" />
@@ -54,7 +57,28 @@
         <div class="dv-stage">
             @if (_url.Length > 0)
             {
-                <iframe class="dv-frame @_size" src="@_url" title="@Doc.Title" @key="_current?.Id" referrerpolicy="no-referrer"></iframe>
+                @switch (Kind)
+                {
+                    case "page":
+                        <iframe class="dv-frame @_size" src="@_url" title="@Doc.Title" @key="_current?.Id" referrerpolicy="no-referrer"></iframe>
+                        break;
+                    case "picture":
+                        <div class="dv-picture"><img src="@_url" alt="@Doc.Title" @key="_current?.Id" /></div>
+                        break;
+                    case "pdf":
+                    case "text":
+                        <iframe class="dv-frame" src="@_url" title="@Doc.Title" @key="_current?.Id" referrerpolicy="no-referrer"></iframe>
+                        break;
+                    default:
+                        <div class="dv-nopreview">
+                            <MudIcon Icon="@Icons.Material.Rounded.InsertDriveFile" />
+                            <b>@_current?.FileName</b>
+                            <span>This kind of file can't be shown here. Download it to open it.</span>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Rounded.Download"
+                                       Href="@($"{_url}?download=1")">Download</MudButton>
+                        </div>
+                        break;
+                }
             }
         </div>
     </DialogContent>
@@ -82,6 +106,11 @@
     .dv-frame { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: #fff; transition: width .2s; }
     .dv-frame.tablet { width: 820px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
     .dv-frame.phone { width: 390px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
+    .dv-picture { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .dv-picture img { max-width: 100%; max-height: 80vh; border-radius: 8px; box-shadow: 0 4px 18px rgba(0, 0, 0, .18); background: #fff; }
+    .dv-nopreview { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 48px 24px; color: var(--app-muted); text-align: center; }
+    .dv-nopreview .mud-icon-root { font-size: 3rem; color: var(--app-faint); }
+    .dv-nopreview b { color: var(--app-text); overflow-wrap: anywhere; }
     @@media (max-width: 700px) { .dv-sizes { display: none; } }
 </style>
 
@@ -95,6 +124,17 @@
     private DocVersion? _current;
     private string _url = "";
     private string _size = "full";
+
+    /// <summary>How the current version is shown: "page", "picture", "pdf", "text" or "other" (download only).</summary>
+    private string Kind => TaskService.FileType(_current?.FileName) switch
+    {
+        "text/html" => "page",
+        "application/pdf" => "pdf",
+        "application/json" => "text",
+        string t when t.StartsWith("image/") => "picture",
+        string t when t.StartsWith("text/") => "text",
+        _ => "other"
+    };
 
     private static readonly (string Key, string Label, string Icon)[] Sizes =
     [

@@ -427,7 +427,7 @@
                     List<TaskAttachment> cardFiles = _detail.Attachments.Where(a => a.TaskCommentId == null).ToList();
                     List<TaskAttachment> links = cardFiles.Where(a => a.IsLink).ToList();
 
-                    <TaskFiles Files="cardFiles" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" OnView="ViewDocumentAsync" />
+                    <TaskFiles Files="cardFiles" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" OnView="ViewDocumentAsync" OnReplace="ReplaceFileAsync" />
 
                     @if (links.Count > 0)
                     {
@@ -982,6 +982,37 @@
         if (sure == true)
         {
             await AfterAsync(await Tasks.DeleteAttachmentAsync(GroupId, a.Id, Actor));
+        }
+    }
+
+    /// <summary>Puts the newer file chosen in place of the old one (the old one stays in Docs as an earlier version).</summary>
+    private async Task ReplaceFileAsync((TaskAttachment File, ElementReference Input) chosen)
+    {
+        _uploading = true;
+        try
+        {
+            List<PickedFile> picked = await PickedAsync(chosen.Input);
+            if (picked.Count == 0)
+            {
+                return;
+            }
+            foreach (PickedFile extra in picked.Skip(1))
+            {
+                await extra.Data.DisposeAsync();
+            }
+            var (bytes, error) = await ReadAsync(picked[0].Name, picked[0].Size, picked[0].Data);
+            Result result = bytes == null
+                ? Result.Fail(error!)
+                : await Tasks.ReplaceFileAsync(GroupId, chosen.File.Id, new NewFile(picked[0].Name, bytes), Actor);
+            if (result.Success)
+            {
+                Snackbar.Add($"Replaced “{chosen.File.Name}” with the newer version", Severity.Success);
+            }
+            await AfterAsync(result);
+        }
+        finally
+        {
+            _uploading = false;
         }
     }
 
