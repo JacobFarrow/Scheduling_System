@@ -116,6 +116,21 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
+        public async Task A_card_can_have_up_to_40_files()
+        {
+            Assert.Equal(40, TaskService.MaxFilesPerCard);
+            int id = await AddCardAsync();
+            for (int i = 1; i <= 40; i++)
+            {
+                Assert.True((await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile($"shot-{i}.png", Png))).Success);
+            }
+
+            Result oneMore = await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("shot-41.png", Png));
+            Assert.False(oneMore.Success);
+            Assert.Contains("up to 40", oneMore.Error);
+        }
+
+        [Fact]
         public async Task Pictures_and_common_files_can_be_added_but_not_programs_or_huge_files()
         {
             int id = await AddCardAsync();
