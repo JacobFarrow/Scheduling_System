@@ -67,7 +67,7 @@ namespace Schedule.Core.Services
 
         /// <summary>The biggest file that can be added (pictures are shrunk in the browser first, so they're much smaller).</summary>
         public const int MaxFileBytes = 5_000_000;
-        public const int MaxFilesPerCard = 20;
+        public const int MaxFilesPerCard = 40;
         public const int MaxFilesPerComment = 5;
         public const int MaxLinksPerCard = 20;
         public const int MaxWeight = 5;
