@@ -316,5 +316,39 @@ namespace Schedule.Core.Test.Services
             Assert.Empty(card.Attachments);
             Assert.Contains(card.History, e => e.Text == "Removed the link “A”");
         }
+
+        [Fact]
+        public async Task Several_files_and_links_can_be_removed_at_once_by_whoever_could_remove_each()
+        {
+            int id = await AddCardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("a.png", Png));
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("b.pdf", Png));
+            await _tasks.AddLinkAsync(_test.Group.Id, id, "https://example.com/a", "A");
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("keep.png", Png));
+            int[] ids = [.. (await _tasks.GetAsync(_test.Group.Id, id)).Attachments.Where(a => a.Name != "keep.png").Select(a => a.Id)];
+
+            var (refused, _, left) = await _tasks.DeleteAttachmentsAsync(_test.Group.Id, id, ids, SomeoneElse);
+            Assert.False(refused.Success);
+            Assert.Equal(3, left);
+
+            var (result, removed, _) = await _tasks.DeleteAttachmentsAsync(_test.Group.Id, id, ids, Adder);
+            Assert.True(result.Success, result.Error);
+            Assert.Equal(3, removed);
+            TaskCard card = await _tasks.GetAsync(_test.Group.Id, id);
+            Assert.Equal("keep.png", Assert.Single(card.Attachments).Name);
+            Assert.Contains(card.History, e => e.Text.StartsWith("Removed 3 pictures, files and links"));
+        }
+
+        [Fact]
+        public async Task A_file_named_like_one_already_on_the_card_gets_a_free_name()
+        {
+            int id = await AddCardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("Screenshot.png", Png));
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("Screenshot.png", Png));
+            await _tasks.AddFileAsync(_test.Group.Id, id, new NewFile("screenshot.png", Png));
+
+            Assert.Equal(["Screenshot.png", "Screenshot (2).png", "screenshot (3).png"],
+                (await _tasks.GetAsync(_test.Group.Id, id)).Attachments.Select(a => a.Name));
+        }
     }
 }

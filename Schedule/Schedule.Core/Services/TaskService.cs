@@ -1246,6 +1246,29 @@ namespace Schedule.Core.Services
         public static string FileType(string name) =>
             FileTypes.TryGetValue(System.IO.Path.GetExtension(name ?? ""), out string type) ? type : null;
 
+        /// <summary>
+        /// The name itself if nothing in <paramref name="taken"/> has it (big or small letters don't matter), otherwise the
+        /// next free "name (2).ext", "name (3).ext"...
+        /// </summary>
+        public static string FreeName(string name, IEnumerable<string> taken)
+        {
+            var used = new HashSet<string>(taken ?? [], StringComparer.OrdinalIgnoreCase);
+            if (!used.Contains(name))
+            {
+                return name;
+            }
+            string ext = System.IO.Path.GetExtension(name);
+            string stem = System.Text.RegularExpressions.Regex.Replace(name[..^ext.Length], @" \(\d+\)$", "");
+            for (int n = 2; ; n++)
+            {
+                string candidate = $"{stem} ({n}){ext}";
+                if (!used.Contains(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
         /// <summary>A card's pictures, files and links, oldest first, without the file data (that's fetched by its own address).</summary>
         private static IQueryable<TaskAttachment> AttachmentList(IApplicationDbContext db, IQueryable<TaskAttachment> source) =>
             source.OrderBy(a => a.Id).Select(a => new TaskAttachment
@@ -1317,7 +1340,13 @@ namespace Schedule.Core.Services
                 return Result.Fail($"A card can have up to {MaxFilesPerCard} pictures and files.");
             }
 
+            // Never two files with one name on a card (the pop-up asks first; this is the backstop): "plan (2).pdf"
+            List<string> names = await db.TaskAttachments
+                .Where(a => a.TaskCardId == cardId && a.TaskCommentId == null && a.Url == null)
+                .Select(a => a.Name)
+                .ToListAsync();
             TaskAttachment added = ToAttachment(cardId, file);
+            added.Name = FreeName(added.Name, names);
             db.TaskAttachments.Add(added);
             Log(db, card, $"Added “{added.Name}”");
             await db.SaveChangesAsync();
@@ -1444,6 +1473,48 @@ namespace Schedule.Core.Services
             });
             await db.SaveChangesAsync();
             return Result.Ok();
+        }
+
+        /// <summary>
+        /// Removes several pictures, files and links from a card at once. Each one goes only if this person could remove it
+        /// on its own; the rest are left, and counted.
+        /// </summary>
+        public async Task<(Result Result, int Removed, int Left)> DeleteAttachmentsAsync(int groupId, int cardId, IReadOnlyCollection<int> attachmentIds, TaskActor actor)
+        {
+            attachmentIds ??= [];
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return (NotFound, 0, 0);
+            }
+            if (card.Column == TaskColumn.Done)
+            {
+                return (Finished, 0, 0);
+            }
+
+            var found = await db.TaskAttachments
+                .Where(a => a.TaskCardId == cardId && attachmentIds.Contains(a.Id))
+                .Select(a => new { a.Id, a.Name, a.Url, a.CreatedById })
+                .ToListAsync();
+            bool onCard = await db.TaskCardPeople.AnyAsync(p => p.TaskCardId == cardId && p.Employee.UserId == actor.UserId);
+            var goes = found.Where(a => actor.IsSupervisor || onCard || a.CreatedById == actor.UserId).ToList();
+            if (goes.Count == 0)
+            {
+                return found.Count == 0
+                    ? (Result.Ok(), 0, 0) // already gone
+                    : (Result.Fail("Only whoever added them, the people on the card, or a supervisor can remove them."), 0, found.Count);
+            }
+
+            List<int> ids = goes.Select(a => a.Id).ToList();
+            await db.TaskAttachments.Where(a => ids.Contains(a.Id)).ExecuteDeleteAsync();
+            // Their copies in Docs go too, unless approved
+            await DocService.CardFilesRemovedAsync(db, ids);
+            Log(db, card, Clip(goes.Count == 1
+                ? (goes[0].Url == null ? $"Removed “{goes[0].Name}”" : $"Removed the link “{goes[0].Name}”")
+                : $"Removed {goes.Count} pictures, files and links: " + string.Join(", ", goes.Select(a => $"“{a.Name}”")), 500));
+            await db.SaveChangesAsync();
+            return (Result.Ok(), goes.Count, found.Count - goes.Count);
         }
 
         /// <summary>

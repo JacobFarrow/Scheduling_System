@@ -427,14 +427,24 @@
                     List<TaskAttachment> cardFiles = _detail.Attachments.Where(a => a.TaskCommentId == null).ToList();
                     List<TaskAttachment> links = cardFiles.Where(a => a.IsLink).ToList();
 
-                    <TaskFiles Files="cardFiles" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" OnView="ViewDocumentAsync" OnReplace="ReplaceFileAsync" />
+                    <TaskFiles Files="cardFiles" CanRemoveFile="RemovableHere" OnRemove="RemoveFileAsync" OnView="ViewDocumentAsync" OnReplace="ReplaceFileAsync"
+                               Picked="_pickedFiles" OnPick="TogglePicked" />
 
                     @if (links.Count > 0)
                     {
                         <ul class="tcd-links">
                             @foreach (TaskAttachment link in links)
                             {
-                                <li>
+                                bool picked = _pickedFiles.Contains(link.Id);
+                                <li class="@(picked ? "picked" : "")">
+                                    @if (RemovableHere(link))
+                                    {
+                                        <button type="button" class="tcd-pick @(picked ? "on" : "")" @onclick="() => TogglePicked(link)"
+                                                aria-pressed="@(picked ? "true" : "false")" title="@(picked ? "Unselect" : "Select") @link.Name"
+                                                aria-label="@(picked ? "Unselect" : "Select") @link.Name">
+                                            <MudIcon Icon="@(picked ? Icons.Material.Rounded.CheckBox : Icons.Material.Rounded.CheckBoxOutlineBlank)" Size="Size.Small" />
+                                        </button>
+                                    }
                                     <MudIcon Icon="@Icons.Material.Rounded.Link" Size="Size.Small" />
                                     <a href="@link.Url" target="_blank" rel="noopener noreferrer" title="@link.Url">@link.Name</a>
                                     @if (!ReadOnly && CanRemove(link))
@@ -446,6 +456,22 @@
                                 </li>
                             }
                         </ul>
+                    }
+
+                    @if (_pickedFiles.Count > 0)
+                    {
+                        int removable = cardFiles.Count(RemovableHere);
+                        <div class="tcd-picked" role="region" aria-label="Selected">
+                            <b>@_pickedFiles.Count selected</b>
+                            @if (_pickedFiles.Count < removable)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.SelectAll"
+                                           OnClick="() => _pickedFiles.UnionWith(cardFiles.Where(RemovableHere).Select(a => a.Id))">Select all @removable</MudButton>
+                            }
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => _pickedFiles.Clear()">Clear</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error" DropShadow="false"
+                                       StartIcon="@Icons.Material.Rounded.Delete" OnClick="RemovePickedAsync">Remove</MudButton>
+                        </div>
                     }
 
                     @if (cardFiles.Count == 0)
@@ -641,6 +667,14 @@
     .tcd-links li:hover { background: var(--app-sunken); }
     .tcd-links a { flex: 1; min-width: 0; overflow: hidden; color: var(--app-primary); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
     .tcd-links .mud-icon-root { color: var(--app-faint); }
+    .tcd-links li.picked { background: color-mix(in srgb, var(--app-primary) 8%, var(--app-surface)); }
+    .tcd-pick { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--app-faint); cursor: pointer; }
+    .tcd-pick .mud-icon-root { font-size: 1.2rem; color: inherit !important; }
+    .tcd-pick:hover, .tcd-pick.on { color: var(--app-primary); }
+    /* What's ticked, and Remove: a dark strip under the files */
+    .tcd-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; padding: 8px 10px 8px 14px; border-radius: 12px; background: #0b2547; color: #fff; }
+    .tcd-picked b { flex: 1 1 auto; font-size: .88rem; }
+    .tcd-picked .mud-button-root:not(.mud-button-filled) { color: #fff; }
     .tcd-upload {
         display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; border: 1.5px dashed var(--app-line-strong);
         border-radius: 10px; color: var(--app-primary); font-size: .85rem; font-weight: 700; cursor: pointer;
@@ -755,6 +789,7 @@
             Snackbar.Add(result.Error, Severity.Warning);
         }
         _detail = await Tasks.GetAsync(GroupId, Card!.Id);
+        _pickedFiles.IntersectWith(_detail?.Attachments.Select(a => a.Id) ?? []); // forget ticks on files that are gone
         Notifier.NotifyChanged(GroupId); // the board shows the new counts
     }
 
@@ -826,6 +861,40 @@
     /// <summary>A file waiting to go with the next comment.</summary>
     private record PendingFile(string Name, byte[] Data);
 
+    /// <summary>Pictures, files and links ticked on the Files tab, to remove together.</summary>
+    private readonly HashSet<int> _pickedFiles = [];
+
+    private void TogglePicked(TaskAttachment a)
+    {
+        if (!_pickedFiles.Remove(a.Id))
+        {
+            _pickedFiles.Add(a.Id);
+        }
+    }
+
+    private async Task RemovePickedAsync()
+    {
+        int n = _pickedFiles.Count;
+        bool? sure = await DialogService.ShowMessageBoxAsync(n == 1 ? "Remove 1 item?" : $"Remove {n} items?",
+            $"The {(n == 1 ? "item" : $"{n} items")} you ticked will be taken off the card for good.",
+            yesText: "Remove", cancelText: "Cancel");
+        if (sure != true)
+        {
+            return;
+        }
+        var (result, removed, left) = await Tasks.DeleteAttachmentsAsync(GroupId, Card!.Id, _pickedFiles.ToList(), Actor);
+        if (result.Success)
+        {
+            Snackbar.Add(left == 0 ? $"Removed {Plural(removed, "item", "items")}"
+                : $"Removed {Plural(removed, "item", "items")}. {Plural(left, "item was", "items were")} left: only whoever added them, the people on the card, or a supervisor can remove them.",
+                left == 0 ? Severity.Success : Severity.Info);
+            _pickedFiles.Clear();
+        }
+        await AfterAsync(result);
+    }
+
+    private static string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
+
     private ElementReference _fileInput, _commentInput;
     private DotNetObjectReference<TaskCardDialog>? _self;
     private bool _uploading;
@@ -882,9 +951,53 @@
         _uploading = true;
         try
         {
-            foreach (PickedFile file in await PickedAsync(_fileInput))
+            // Read them all first, so files named like ones already on the card can be asked about together
+            var files = new List<NewFile>();
+            foreach (PickedFile picked in await PickedAsync(_fileInput))
             {
-                await AddToCardAsync(file);
+                var (bytes, error) = await ReadAsync(picked.Name, picked.Size, picked.Data);
+                if (bytes == null)
+                {
+                    Snackbar.Add(error!, Severity.Warning);
+                    continue;
+                }
+                files.Add(new NewFile(picked.Name, bytes));
+            }
+
+            List<TaskAttachment> onCard = _detail?.Attachments.Where(a => a.TaskCommentId == null && !a.IsLink).ToList() ?? [];
+            TaskAttachment? Same(string name) => onCard.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+            var replace = new List<string>();
+            List<SameNameDialog.Clash> clashes = files
+                .Where(f => Same(f.Name) != null)
+                .Select(f => new SameNameDialog.Clash(f.Name, RemovableHere(Same(f.Name)!)))
+                .ToList();
+            if (clashes.Count > 0)
+            {
+                var choices = await SameNameDialog.AskAsync(DialogService, clashes,
+                    onCard.Select(a => a.Name).Concat(files.Select(f => f.Name)).ToList(), "This card",
+                    "Only whoever added it, the people on the card, or a supervisor can replace it.");
+                if (choices == null)
+                {
+                    return;
+                }
+                (files, replace) = SameNameDialog.Apply(files, choices);
+            }
+
+            foreach (NewFile file in files)
+            {
+                if (replace.Contains(file.Name) && Same(file.Name) is TaskAttachment old)
+                {
+                    Result result = await Tasks.ReplaceFileAsync(GroupId, old.Id, file, Actor);
+                    if (result.Success)
+                    {
+                        Snackbar.Add($"Replaced “{old.Name}” with the newer version", Severity.Success);
+                    }
+                    await AfterAsync(result);
+                }
+                else
+                {
+                    await AfterAsync(await Tasks.AddFileAsync(GroupId, Card!.Id, file));
+                }
             }
         }
         finally

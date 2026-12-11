@@ -1,0 +1,207 @@
+@* Asked when files being added have the same name as files already there (on a card, or in a Docs folder): for each one,
+   put it in place of the old one, add it under a new name, or leave it out. *@
+@using Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Clashes.Count == 1 ? "This file is already here" : $"{Clashes.Count} files are already here")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="width: min(520px, 86vw)">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                @Where already has @(Clashes.Count == 1 ? "a file" : "files") with the same name. Choose what to do with
+                @(Clashes.Count == 1 ? "it" : "each one"). Replacing keeps the old one as an earlier version in Docs.
+            </MudText>
+
+            @if (_rows.Count > 1)
+            {
+                <div class="sn-all">
+                    <span>All:</span>
+                    @if (_rows.Any(r => r.CanReplace))
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => SetAll(SameNameAction.Replace)">Replace</MudButton>
+                    }
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => SetAll(SameNameAction.Rename)">Rename</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => SetAll(SameNameAction.Skip)">Skip</MudButton>
+                </div>
+            }
+
+            @foreach (Row row in _rows)
+            {
+                <div class="sn-row">
+                    <div class="sn-name">
+                        <MudIcon Icon="@Icons.Material.Rounded.InsertDriveFile" Size="Size.Small" />
+                        <b>@row.Name</b>
+                    </div>
+                    <MudToggleGroup T="SameNameAction" Value="row.Action" ValueChanged="a => row.Action = a" Size="Size.Small"
+                                    Color="Color.Primary" CheckMark="false" Class="sn-choice">
+                        <MudToggleItem Value="SameNameAction.Replace" Disabled="!row.CanReplace">Replace</MudToggleItem>
+                        <MudToggleItem Value="SameNameAction.Rename">Rename</MudToggleItem>
+                        <MudToggleItem Value="SameNameAction.Skip">Skip</MudToggleItem>
+                    </MudToggleGroup>
+                    @if (!row.CanReplace)
+                    {
+                        <span class="sn-note">@CantReplaceNote</span>
+                    }
+                    @if (row.Action == SameNameAction.Rename)
+                    {
+                        <MudTextField @bind-Value="row.Stem" Label="New name" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                                      Adornment="@(row.Ext.Length > 0 ? Adornment.End : Adornment.None)" AdornmentText="@row.Ext"
+                                      Error="@(row.Error != null)" ErrorText="@row.Error" />
+                    }
+                </div>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Done">Continue</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .sn-all { display: flex; align-items: center; gap: 2px; color: var(--app-muted); font-size: .82rem; }
+    .sn-row { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); }
+    .sn-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .sn-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sn-name .mud-icon-root { flex-shrink: 0; color: var(--app-primary); }
+    .sn-choice { align-self: flex-start; }
+    .sn-note { color: var(--app-muted); font-size: .76rem; }
+</style>
+
+@code {
+    public enum SameNameAction { Replace, Rename, Skip }
+
+    /// <summary>What to do with one file: and for Rename, its new name.</summary>
+    public record SameNameChoice(SameNameAction Action, string NewName);
+
+    /// <summary>A file whose name is taken, and whether this person may put it in place of the old one.</summary>
+    public record Clash(string Name, bool CanReplace);
+
+    /// <summary>Asks what to do with each file whose name is taken; null if they cancelled.</summary>
+    public static async Task<Dictionary<string, SameNameChoice>?> AskAsync(IDialogService dialogs, List<Clash> clashes, List<string> taken,
+        string where, string cantReplaceNote)
+    {
+        var parameters = new DialogParameters<SameNameDialog>
+        {
+            { x => x.Clashes, clashes.DistinctBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList() },
+            { x => x.Taken, taken },
+            { x => x.Where, where },
+            { x => x.CantReplaceNote, cantReplaceNote }
+        };
+        IDialogReference dialog = await dialogs.ShowAsync<SameNameDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        return await dialog.Result is { Canceled: false, Data: Dictionary<string, SameNameChoice> choices } ? choices : null;
+    }
+
+    /// <summary>The files to add after the choices (skipped ones left out, renamed ones renamed), and the names to replace.</summary>
+    public static (List<NewFile> Files, List<string> Replace) Apply(IEnumerable<NewFile> files, Dictionary<string, SameNameChoice> choices)
+    {
+        var keep = new List<NewFile>();
+        var replace = new List<string>();
+        foreach (NewFile f in files)
+        {
+            if (!choices.TryGetValue(f.Name, out SameNameChoice? c))
+            {
+                keep.Add(f);
+            }
+            else if (c.Action == SameNameAction.Rename)
+            {
+                keep.Add(f with { Name = c.NewName });
+            }
+            else if (c.Action == SameNameAction.Replace)
+            {
+                keep.Add(f);
+                replace.Add(f.Name);
+            }
+        }
+        return (keep, replace);
+    }
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public List<Clash> Clashes { get; set; } = [];
+
+    /// <summary>Every name already taken there, and the names of the other files being added: a new name must be none of these.</summary>
+    [Parameter] public List<string> Taken { get; set; } = [];
+
+    /// <summary>"This card", "This folder".</summary>
+    [Parameter] public string Where { get; set; } = "This folder";
+
+    [Parameter] public string CantReplaceNote { get; set; } = "You can't replace this one.";
+
+    private sealed class Row
+    {
+        public string Name = "";
+        public bool CanReplace;
+        public SameNameAction Action;
+        public string Stem = "";
+        public string Ext = "";
+        public string? Error;
+        public string NewName => Stem.Trim() + Ext;
+    }
+
+    private List<Row> _rows = [];
+
+    protected override void OnInitialized()
+    {
+        // Suggested new names: "plan (2).pdf", each one free of the others too
+        var taken = new List<string>(Taken);
+        taken.AddRange(Clashes.Select(c => c.Name));
+        foreach (Clash c in Clashes)
+        {
+            string free = TaskService.FreeName(c.Name, taken);
+            taken.Add(free);
+            string ext = Path.GetExtension(free);
+            _rows.Add(new Row
+            {
+                Name = c.Name,
+                CanReplace = c.CanReplace,
+                Action = c.CanReplace ? SameNameAction.Replace : SameNameAction.Rename,
+                Stem = free[..^ext.Length],
+                Ext = ext
+            });
+        }
+    }
+
+    private void SetAll(SameNameAction action)
+    {
+        foreach (Row row in _rows)
+        {
+            row.Action = action == SameNameAction.Replace && !row.CanReplace ? SameNameAction.Rename : action;
+        }
+    }
+
+    private void Done()
+    {
+        var used = new HashSet<string>(Taken, StringComparer.OrdinalIgnoreCase);
+        used.UnionWith(Clashes.Select(c => c.Name));
+        bool ok = true;
+        foreach (Row row in _rows)
+        {
+            row.Error = null;
+            if (row.Action != SameNameAction.Rename)
+            {
+                continue;
+            }
+            if (string.IsNullOrWhiteSpace(row.Stem))
+            {
+                row.Error = "Give it a name.";
+            }
+            else if (row.NewName.IndexOfAny("/\\:*?\"<>|".ToCharArray()) >= 0)
+            {
+                row.Error = "A name can't have / \\ : * ? \" < > or | in it.";
+            }
+            else if (!used.Add(row.NewName))
+            {
+                row.Error = "That name is taken too. Try another.";
+            }
+            ok &= row.Error == null;
+        }
+        if (ok)
+        {
+            MudDialog.Close(DialogResult.Ok(_rows.ToDictionary(r => r.Name,
+                r => new SameNameChoice(r.Action, r.Action == SameNameAction.Rename ? r.NewName : r.Name), StringComparer.OrdinalIgnoreCase)));
+        }
+    }
+}
