@@ -63,17 +63,7 @@
     }
     else
     {
-        List<DocFolder> folders;
-        List<DocSummary> docs;
-        if (Searching)
-        {
-            (folders, docs) = _library.Search(_search);
-        }
-        else
-        {
-            folders = _library.FoldersIn(_current?.Id);
-            docs = _library.DocsIn(_current?.Id);
-        }
+        var (folders, docs) = Shown();
 
         @if (folders.Count == 0 && docs.Count == 0)
         {
@@ -101,7 +91,9 @@
                 @foreach (DocFolder f in folders)
                 {
                     int inside = _library.CountIn(f.Id);
-                    <article class="docs-folder" style="--pc:@FolderColor(f)">
+                    bool picked = _pickedFolders.Contains(f.Id);
+                    <article class="docs-folder @(picked ? "picked" : "")" style="--pc:@FolderColor(f)">
+                        @PickBox(picked, DocService.FolderName(f), () => Toggle(_pickedFolders, f.Id))
                         <a class="docs-folder-open" href="@FolderLink(f.Id)" title="Open @DocService.FolderName(f)">
                             <span class="docs-folder-icon"><MudIcon Icon="@FolderIcon(f)" /></span>
                             <span class="doc-text">
@@ -161,7 +153,9 @@
                 @foreach (DocSummary d in docs)
                 {
                     bool canManage = DocService.CanManage(d.Doc, _isBoss);
-                    <article class="doc" style="--pc:@FileColor(d)">
+                    bool picked = _pickedDocs.Contains(d.Doc.Id);
+                    <article class="doc @(picked ? "picked" : "")" style="--pc:@FileColor(d)">
+                        @PickBox(picked, d.Doc.Title, () => Toggle(_pickedDocs, d.Doc.Id))
                         <button type="button" class="doc-open" @onclick="() => ViewAsync(d)" title="Open @d.Doc.Title">
                             @if (d.IsPicture)
                             {
@@ -223,6 +217,21 @@
                 }
             </div>
         }
+
+        @if (PickedCount > 0)
+        {
+            int shown = folders.Count + docs.Count;
+            <div class="docs-picked" role="region" aria-label="Selected">
+                <b>@PickedCount selected</b>
+                @if (PickedCount < shown)
+                {
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.SelectAll" OnClick="PickAll">Select all @shown</MudButton>
+                }
+                <MudButton Variant="Variant.Text" OnClick="ClearPicked">Clear</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Error" DropShadow="false" StartIcon="@Icons.Material.Rounded.Delete"
+                           OnClick="DeletePickedAsync">Delete</MudButton>
+            </div>
+        }
     }
 </div>
 
@@ -240,6 +249,16 @@
     [SupplyParameterFromQuery(Name = "folder")] public int? Folder { get; set; }
 
     private bool Searching => !string.IsNullOrWhiteSpace(_search);
+
+    // What's ticked to delete together (only what's on screen: cleared when the folder or search changes)
+    private readonly HashSet<int> _pickedDocs = [];
+    private readonly HashSet<int> _pickedFolders = [];
+
+    private int PickedCount => _pickedDocs.Count + _pickedFolders.Count;
+
+    /// <summary>The folders and files on screen: the search results, or what's in the folder.</summary>
+    private (List<DocFolder> Folders, List<DocSummary> Docs) Shown() =>
+        Searching ? _library.Search(_search) : (_library.FoldersIn(_current?.Id), _library.DocsIn(_current?.Id));
 
     protected override async Task OnInitializedAsync()
     {
@@ -260,6 +279,7 @@
     {
         _current = _library.Find(Folder);
         _search = "";
+        ClearPicked();
     }
 
     private async Task LoadAsync()
@@ -268,7 +288,81 @@
         _current = _library.Find(Folder);
     }
 
-    private void SearchChanged(string search) => _search = search ?? "";
+    private void SearchChanged(string search)
+    {
+        _search = search ?? "";
+        ClearPicked();
+    }
+
+    // ---------- selecting several ----------
+
+    private RenderFragment PickBox(bool picked, string name, Action toggle) => __builder =>
+    {
+        <button type="button" class="doc-pick @(picked ? "on" : "")" @onclick="toggle" aria-pressed="@(picked ? "true" : "false")"
+                title="@(picked ? "Unselect" : "Select") @name" aria-label="@(picked ? "Unselect" : "Select") @name">
+            <MudIcon Icon="@(picked ? Icons.Material.Rounded.CheckBox : Icons.Material.Rounded.CheckBoxOutlineBlank)" />
+        </button>
+    };
+
+    private static void Toggle(HashSet<int> set, int id)
+    {
+        if (!set.Remove(id))
+        {
+            set.Add(id);
+        }
+    }
+
+    private void PickAll()
+    {
+        var (folders, docs) = Shown();
+        _pickedFolders.UnionWith(folders.Select(f => f.Id));
+        _pickedDocs.UnionWith(docs.Select(d => d.Doc.Id));
+    }
+
+    private void ClearPicked()
+    {
+        _pickedDocs.Clear();
+        _pickedFolders.Clear();
+    }
+
+    private async Task DeletePickedAsync()
+    {
+        int files = _pickedDocs.Count, folders = _pickedFolders.Count;
+        string what = Count(files, "file", "files") + (files > 0 && folders > 0 ? " and " : "") + Count(folders, "folder", "folders");
+        bool? sure = await DialogService.ShowMessageBoxAsync($"Delete {what}?",
+            (files > 0 ? "The files and all their versions will be removed from Docs. Cards keep their own copies. " : "") +
+            (folders > 0 ? "Folders are only deleted if they're empty." : ""),
+            yesText: "Delete", cancelText: "Cancel");
+        if (sure != true)
+        {
+            return;
+        }
+
+        DocService.DeleteManyOutcome done = await DocService.DeleteManyAsync(_groupId, _pickedDocs.ToList(), _pickedFolders.ToList(), _isBoss);
+        int gone = done.Files + done.Folders;
+        var left = new List<string>();
+        if (done.ApprovedLeft > 0)
+        {
+            left.Add($"{Count(done.ApprovedLeft, "approved file", "approved files")} (only a supervisor can delete those)");
+        }
+        if (done.FullFoldersLeft > 0)
+        {
+            left.Add($"{Count(done.FullFoldersLeft, "folder that isn't", "folders that aren't")} empty");
+        }
+        if (left.Count == 0)
+        {
+            Snackbar.Add($"Deleted {Count(gone, "item", "items")}", Severity.Success);
+        }
+        else
+        {
+            Snackbar.Add((gone > 0 ? $"Deleted {Count(gone, "item", "items")}. " : "") + "Kept " + string.Join(" and ", left) + ".",
+                gone > 0 ? Severity.Info : Severity.Warning);
+        }
+        ClearPicked();
+        await LoadAsync();
+    }
+
+    private static string Count(int n, string one, string many) => n == 0 ? "" : n == 1 ? $"1 {one}" : $"{n} {many}";
 
     private void OnBoardChanged(int groupId)
     {
@@ -334,11 +428,36 @@
 
     private async Task AddAsync()
     {
-        if (await AskAsync(DocDialogMode.Add) is { Files.Count: > 0 } r)
+        if (await AskAsync(DocDialogMode.Add) is not { Files.Count: > 0 } r)
         {
-            var (result, added) = await DocService.AddFilesAsync(_groupId, _current?.Id, r.Files);
-            await AfterAsync(result, added == 1 ? "1 file added" : $"{added} files added");
+            return;
         }
+
+        // Files with the same name as one already in this folder: replace it, rename the new one, or leave it out
+        List<NewFile> files = r.Files.ToList();
+        var replace = new List<string>();
+        var (clashes, taken) = await DocService.FindClashesAsync(_groupId, _current?.Id, files, _isBoss);
+        if (clashes.Count > 0)
+        {
+            var choices = await SameNameDialog.AskAsync(DialogService,
+                clashes.Select(c => new SameNameDialog.Clash(c.FileName, c.CanReplace)).ToList(),
+                taken.Concat(files.Select(f => f.Name)).ToList(),
+                _current == null ? "Docs" : "This folder",
+                "It's approved, so only a supervisor can replace it.");
+            if (choices == null)
+            {
+                return;
+            }
+            (files, replace) = SameNameDialog.Apply(files, choices);
+            if (files.Count == 0)
+            {
+                return;
+            }
+        }
+
+        var (result, added, replaced) = await DocService.AddFilesAsync(_groupId, _current?.Id, files, replace, _isBoss);
+        await AfterAsync(result, string.Join(", ", new[] { Count(added, "file added", "files added"), Count(replaced, "file replaced", "files replaced") }
+            .Where(s => s != "")));
     }
 
     private async Task NewVersionAsync(DocSummary d)

@@ -215,28 +215,94 @@ namespace Schedule.Core.Services
         /// same time uses are put into the page instead of being added on their own. Not approved: they didn't come from a
         /// card a supervisor approved.
         /// </summary>
-        public async Task<(Result Result, int Added)> AddFilesAsync(int groupId, int? folderId, IReadOnlyList<NewFile> files)
+        /// <param name="replace">
+        /// Names of files that should go in as a newer version of the file with the same name already in the folder.
+        /// Any other file whose name is already taken there is added under a free name ("plan (2).pdf"), so nothing is
+        /// ever added twice under one name.
+        /// </param>
+        public async Task<(Result Result, int Added, int Replaced)> AddFilesAsync(int groupId, int? folderId, IReadOnlyList<NewFile> files,
+            IReadOnlyCollection<string> replace = null, bool isSupervisor = false)
         {
             files ??= [];
             if (files.Count == 0)
             {
-                return (Result.Fail("Choose the files to add."), 0);
+                return (Result.Fail("Choose the files to add."), 0, 0);
             }
             foreach (NewFile file in files)
             {
                 Result check = CheckFile(file);
                 if (!check.Success)
                 {
-                    return (check, 0);
+                    return (check, 0, 0);
                 }
             }
 
             await using IApplicationDbContext db = _dbFactory.Create();
             if (!await FolderInGroupAsync(db, groupId, folderId))
             {
-                return (FolderNotFound, 0);
+                return (FolderNotFound, 0, 0);
             }
 
+            List<(NewFile File, byte[] Data)> add = await ToAddAsync(files);
+            List<(Doc Doc, string FileName)> here = await NamesInAsync(db, groupId, folderId);
+            var replacing = new HashSet<string>(replace ?? [], StringComparer.OrdinalIgnoreCase);
+            Doc SameName(string name) => here.FirstOrDefault(h => string.Equals(h.FileName, name, StringComparison.OrdinalIgnoreCase)).Doc;
+            if (add.Any(a => replacing.Contains(a.File.Name) && SameName(a.File.Name) is Doc d && !CanManage(d, isSupervisor)))
+            {
+                return (OnlySupervisors, 0, 0);
+            }
+
+            var taken = new HashSet<string>(here.Select(h => h.FileName).Where(n => n != null), StringComparer.OrdinalIgnoreCase);
+            int added = 0, replaced = 0;
+            foreach (var (file, data) in add)
+            {
+                if (SameName(file.Name) is Doc same && replacing.Contains(file.Name))
+                {
+                    db.DocVersions.Add(new DocVersion { DocId = same.Id, Number = await NextNumberAsync(db, same.Id), FileName = file.Name, Data = data });
+                    replaced++;
+                    continue;
+                }
+                string name = TaskService.FreeName(file.Name, taken);
+                taken.Add(name);
+                db.Docs.Add(new Doc
+                {
+                    GroupId = groupId,
+                    Title = TitleOrFromFile(null, name),
+                    FolderId = folderId,
+                    Versions = [new DocVersion { Number = 1, FileName = name, Data = data }]
+                });
+                added++;
+            }
+            await db.SaveChangesAsync();
+            return (Result.Ok(), added, replaced);
+        }
+
+        /// <summary>A file chosen to add whose name is already taken in the folder, and whether this person may replace that one.</summary>
+        public record NameClash(string FileName, bool CanReplace);
+
+        /// <summary>
+        /// Which of the files chosen to add have the same name as one already in the folder (pictures that go inside a page
+        /// chosen with them don't count), and every name taken there, so a new name can be checked.
+        /// </summary>
+        public async Task<(List<NameClash> Clashes, List<string> Taken)> FindClashesAsync(int groupId, int? folderId, IReadOnlyList<NewFile> files, bool isSupervisor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            List<(Doc Doc, string FileName)> here = await NamesInAsync(db, groupId, folderId);
+            var clashes = new List<NameClash>();
+            foreach (var (file, _) in await ToAddAsync(files ?? []))
+            {
+                Doc same = here.FirstOrDefault(h => string.Equals(h.FileName, file.Name, StringComparison.OrdinalIgnoreCase)).Doc;
+                if (same != null)
+                {
+                    clashes.Add(new NameClash(file.Name, CanManage(same, isSupervisor)));
+                }
+            }
+            return (clashes, here.Select(h => h.FileName).Where(n => n != null).ToList());
+        }
+
+        // The files that will actually be added: each page with the pictures it uses put inside it, then everything else
+        private async Task<List<(NewFile File, byte[] Data)>> ToAddAsync(IReadOnlyList<NewFile> files)
+        {
             List<NewFile> pictures = files.Where(f => IsPicture(f.Name)).ToList();
             var used = new HashSet<NewFile>();
             var add = new List<(NewFile File, byte[] Data)>();
@@ -245,19 +311,17 @@ namespace Schedule.Core.Services
                 add.Add((page, await WithPicturesAsync(page, pictures, used)));
             }
             add.AddRange(files.Where(f => !IsPage(f.Name) && !used.Contains(f)).Select(f => (f, f.Data)));
+            return add;
+        }
 
-            foreach (var (file, data) in add)
-            {
-                db.Docs.Add(new Doc
-                {
-                    GroupId = groupId,
-                    Title = TitleOrFromFile(null, file.Name),
-                    FolderId = folderId,
-                    Versions = [new DocVersion { Number = 1, FileName = file.Name, Data = data }]
-                });
-            }
-            await db.SaveChangesAsync();
-            return (Result.Ok(), add.Count);
+        // The files straight inside a folder, each with the name of its newest version
+        private static async Task<List<(Doc Doc, string FileName)>> NamesInAsync(IApplicationDbContext db, int groupId, int? folderId)
+        {
+            var rows = await db.Docs
+                .Where(d => d.GroupId == groupId && d.FolderId == folderId)
+                .Select(d => new { Doc = d, FileName = d.Versions.OrderByDescending(v => v.Number).Select(v => v.FileName).FirstOrDefault() })
+                .ToListAsync();
+            return rows.Select(r => (r.Doc, r.FileName)).ToList();
         }
 
         /// <summary>Uploads a new version of a file (anyone for files that aren't approved, otherwise supervisors).</summary>
@@ -338,6 +402,40 @@ namespace Schedule.Core.Services
             db.Docs.Remove(doc);
             await db.SaveChangesAsync();
             return Result.Ok();
+        }
+
+        /// <summary>What deleting several things at once did, and what it had to leave.</summary>
+        public record DeleteManyOutcome(int Files, int Folders, int ApprovedLeft, int FullFoldersLeft);
+
+        /// <summary>
+        /// Deletes the chosen files and folders together. Folders go only once they're empty (after the chosen files in them
+        /// are gone); approved files only for supervisors. What can't go is left, and counted.
+        /// </summary>
+        public async Task<DeleteManyOutcome> DeleteManyAsync(int groupId, IReadOnlyCollection<int> docIds, IReadOnlyCollection<int> folderIds, bool isSupervisor)
+        {
+            docIds ??= [];
+            folderIds ??= [];
+            await using IApplicationDbContext db = _dbFactory.Create();
+
+            List<Doc> docs = await db.Docs.Where(d => d.GroupId == groupId && docIds.Contains(d.Id)).ToListAsync();
+            List<int> goes = docs.Where(d => CanManage(d, isSupervisor)).Select(d => d.Id).ToList();
+            await db.DocVersions.Where(v => goes.Contains(v.DocId)).ExecuteDeleteAsync();
+            await db.Docs.Where(d => goes.Contains(d.Id)).ExecuteDeleteAsync();
+
+            // Inner folders first, so a chosen folder that only held other chosen folders goes too
+            var left = new HashSet<int>(await db.DocFolders.Where(f => f.GroupId == groupId && folderIds.Contains(f.Id)).Select(f => f.Id).ToListAsync());
+            int folders = 0;
+            for (int gone = -1; gone != 0 && left.Count > 0;)
+            {
+                List<int> empty = await db.DocFolders
+                    .Where(f => left.Contains(f.Id) && !db.Docs.Any(d => d.FolderId == f.Id) && !db.DocFolders.Any(c => c.ParentId == f.Id))
+                    .Select(f => f.Id)
+                    .ToListAsync();
+                gone = await db.DocFolders.Where(f => empty.Contains(f.Id)).ExecuteDeleteAsync();
+                folders += gone;
+                left.ExceptWith(empty);
+            }
+            return new DeleteManyOutcome(goes.Count, folders, docs.Count - goes.Count, left.Count);
         }
 
         // ---------- folders ----------

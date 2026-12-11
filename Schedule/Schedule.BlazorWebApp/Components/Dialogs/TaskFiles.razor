@@ -9,7 +9,8 @@
     <div class="tf-docs">
         @foreach (TaskAttachment doc in WebPages)
         {
-            <div class="tf-doc">
+            <div class="tf-doc @(IsPicked(doc) ? "picked" : "")">
+                @PickBox(doc, "")
                 <button type="button" class="tf-doc-open" @onclick="() => OnView.InvokeAsync(doc)" title="View @doc.Name">
                     <span class="tf-doc-icon"><MudIcon Icon="@Icons.Material.Rounded.Article" /></span>
                     <span class="tf-doc-text">
@@ -38,7 +39,8 @@
     <div class="tf-pictures @(Compact ? "compact" : "")">
         @foreach (TaskAttachment pic in Pictures)
         {
-            <figure class="tf-picture">
+            <figure class="tf-picture @(IsPicked(pic) ? "picked" : "")">
+                @PickBox(pic, "on-picture")
                 <a href="@Url(pic)" target="_blank" rel="noopener" title="Open full size">
                     <img src="@Url(pic)" alt="@pic.Name" loading="lazy" />
                 </a>
@@ -67,7 +69,8 @@
     <div class="tf-files">
         @foreach (TaskAttachment file in Documents)
         {
-            <span class="tf-file">
+            <span class="tf-file @(IsPicked(file) ? "picked" : "")">
+                @PickBox(file, "")
                 <a href="@Url(file)" download="@file.Name" title="Download @file.Name">
                     <MudIcon Icon="@Icon(file)" Size="Size.Small" />
                     <span>@file.Name</span>
@@ -134,6 +137,17 @@
     .tf-rep:hover { border-color: var(--app-primary); background: var(--app-primary); color: #fff; }
     .tf-rep input { display: none; }
     .tf-rep.on-picture { position: absolute; top: 6px; right: 40px; margin: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+    /* Select: a tick box at the start (top-left corner on pictures); chosen ones get a blue outline */
+    .tf-pick {
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; margin-left: 4px;
+        border: 0; border-radius: 50%; background: none; color: var(--app-faint); cursor: pointer; transition: background-color .15s, color .15s;
+    }
+    .tf-pick .mud-icon-root { font-size: 1.2rem; color: inherit !important; }
+    .tf-pick:hover { background: var(--app-sunken); color: var(--app-primary); }
+    .tf-pick.on { color: var(--app-primary); }
+    .tf-pick.on-picture { position: absolute; top: 6px; left: 6px; margin: 0; background: var(--app-surface); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+    .tf-doc.picked, .tf-picture.picked, .tf-file.picked { border-color: var(--app-primary); box-shadow: 0 0 0 1px var(--app-primary); }
+    .tf-file .tf-pick { width: 24px; height: 24px; margin-right: -6px; }
 </style>
 
 @code {
@@ -152,6 +166,27 @@
 
     /// <summary>Replaces a file with a newer version: the file, and the file box the newer one was chosen in.</summary>
     [Parameter] public EventCallback<(TaskAttachment File, ElementReference Input)> OnReplace { get; set; }
+
+    /// <summary>The files ticked to remove together (null: no ticking here, e.g. under a comment).</summary>
+    [Parameter] public IReadOnlySet<int>? Picked { get; set; }
+
+    /// <summary>Ticks or unticks a file.</summary>
+    [Parameter] public EventCallback<TaskAttachment> OnPick { get; set; }
+
+    private bool IsPicked(TaskAttachment f) => Picked?.Contains(f.Id) == true;
+
+    // A tick box, only on files this person could remove
+    private RenderFragment PickBox(TaskAttachment f, string where) => __builder =>
+    {
+        if (Picked != null && CanRemove(f))
+        {
+            bool on = IsPicked(f);
+            <button type="button" class="tf-pick @where @(on ? "on" : "")" @onclick="() => OnPick.InvokeAsync(f)"
+                    aria-pressed="@(on ? "true" : "false")" title="@(on ? "Unselect" : "Select") @f.Name" aria-label="@(on ? "Unselect" : "Select") @f.Name">
+                <MudIcon Icon="@(on ? Icons.Material.Rounded.CheckBox : Icons.Material.Rounded.CheckBoxOutlineBlank)" Size="Size.Small" />
+            </button>
+        }
+    };
 
     private readonly Dictionary<int, ElementReference> _replaceInputs = [];
 

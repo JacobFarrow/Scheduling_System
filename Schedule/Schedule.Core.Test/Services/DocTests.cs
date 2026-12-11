@@ -91,9 +91,9 @@ namespace Schedule.Core.Test.Services
             var versions = await _docs.GetVersionsAsync(_test.Group.Id, doc.Doc.Id);
             Assert.Contains("First", await FileTextAsync(versions[1].Id));
 
-            // Adding a file with the same name again is a new version too
+            // Adding a file with the same name without replacing gets a free name, so it's a file of its own
             await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("guide.html", Page("Third")));
-            Assert.Equal(3, Assert.Single((await LibraryAsync()).Docs).Versions);
+            Assert.Equal(["guide (2).html", "guide.html"], (await LibraryAsync()).Docs.Select(d => d.FileName).Order());
         }
 
         [Fact]
@@ -226,7 +226,7 @@ namespace Schedule.Core.Test.Services
             Assert.False((await _docs.CreateFolderAsync(_test.Group.Id, "guides", null)).Result.Success); // same name, same place
 
             // A page with the picture it uses goes in as one file; the spreadsheet on its own
-            var (added, count) = await _docs.AddFilesAsync(_test.Group.Id, inner,
+            var (added, count, _) = await _docs.AddFilesAsync(_test.Group.Id, inner,
                 [new NewFile("Team-Setup.html", Page("<img src='a.png'>")), new NewFile("a.png", Png), new NewFile("hours.xlsx", Png)]);
             Assert.True(added.Success, added.Error);
             Assert.Equal(2, count);
@@ -253,6 +253,61 @@ namespace Schedule.Core.Test.Services
             Assert.False((await _docs.DeleteAsync(_test.Group.Id, approved, isSupervisor: false)).Success);
             Assert.True((await _docs.DeleteAsync(_test.Group.Id, approved, isSupervisor: true)).Success);
             Assert.True((await _docs.UpdateAsync(_test.Group.Id, page.Doc.Id, "Team setup guide", null, isSupervisor: false)).Success);
+        }
+
+        [Fact]
+        public async Task A_file_with_a_name_already_in_the_folder_replaces_it_or_gets_a_free_name()
+        {
+            var (_, folder) = await _docs.CreateFolderAsync(_test.Group.Id, "Guides", null);
+            await _docs.AddFilesAsync(_test.Group.Id, folder, [new NewFile("plan.pdf", Png), new NewFile("Guide.html", Page("<img src='a.png'>"))]);
+
+            // Only the plan clashes: a picture going inside a page doesn't count, and names match whatever the letters' size
+            var (clashes, taken) = await _docs.FindClashesAsync(_test.Group.Id, folder,
+                [new NewFile("PLAN.pdf", Png), new NewFile("new.html", Page("<img src='a.png'>")), new NewFile("a.png", Png)], isSupervisor: false);
+            Assert.Equal("PLAN.pdf", Assert.Single(clashes).FileName);
+            Assert.True(clashes[0].CanReplace);
+            Assert.Contains("Guide.html", taken);
+
+            // Replace: a newer version of the same file. Not replaced: added as "plan (2).pdf", then "plan (3).pdf"
+            var (result, added, replaced) = await _docs.AddFilesAsync(_test.Group.Id, folder, [new NewFile("plan.pdf", Png)], replace: ["plan.pdf"]);
+            Assert.True(result.Success, result.Error);
+            Assert.Equal((0, 1), (added, replaced));
+            await _docs.AddFilesAsync(_test.Group.Id, folder, [new NewFile("plan.pdf", Png)]);
+            await _docs.AddFilesAsync(_test.Group.Id, folder, [new NewFile("plan.pdf", Png)]);
+            DocLibrary library = await LibraryAsync();
+            Assert.Equal(["Guide.html", "plan (2).pdf", "plan (3).pdf", "plan.pdf"], library.DocsIn(folder).Select(d => d.FileName).Order());
+            Assert.Equal(2, library.DocsIn(folder).Single(d => d.FileName == "plan.pdf").Versions);
+
+            Assert.Equal("a (2).png", TaskService.FreeName("a.png", ["A.PNG"]));
+            Assert.Equal("a (3).png", TaskService.FreeName("a (2).png", ["a.png", "a (2).png"]));
+            Assert.Equal("new.png", TaskService.FreeName("new.png", ["a.png"]));
+        }
+
+        [Fact]
+        public async Task Several_files_and_folders_can_be_deleted_at_once_leaving_full_folders_and_approved_files()
+        {
+            var (_, outer) = await _docs.CreateFolderAsync(_test.Group.Id, "Old", null);
+            var (_, inner) = await _docs.CreateFolderAsync(_test.Group.Id, "Older", outer);
+            var (_, full) = await _docs.CreateFolderAsync(_test.Group.Id, "Keep", null);
+            await _docs.AddFilesAsync(_test.Group.Id, null, [new NewFile("a.pdf", Png), new NewFile("b.pdf", Png)]);
+            await _docs.AddFilesAsync(_test.Group.Id, full, [new NewFile("c.pdf", Png)]);
+
+            int card = await CardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("final.html", Page("Final")));
+            await _tasks.ApproveStoryAsync(_test.Group.Id, card, Boss);
+            await _tasks.MoveAsync(_test.Group.Id, card, TaskColumn.Review, 0);
+            await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
+
+            DocLibrary library = await LibraryAsync();
+            int[] files = [.. library.Docs.Where(d => d.Doc.FolderId == null || d.Doc.IsApproved).Select(d => d.Doc.Id)];
+            DocService.DeleteManyOutcome done = await _docs.DeleteManyAsync(_test.Group.Id, files, [outer, inner, full], isSupervisor: false);
+
+            // Both plain files, and the folder with only a chosen folder in it; the approved file and the full folder stay
+            Assert.Equal(new DocService.DeleteManyOutcome(Files: 2, Folders: 2, ApprovedLeft: 1, FullFoldersLeft: 1), done);
+            library = await LibraryAsync();
+            Assert.Equal(["c.pdf", "final.html"], library.Docs.Select(d => d.FileName).Order());
+            Assert.NotNull(library.Find(full));
+            Assert.Null(library.Find(outer));
         }
     }
 }
