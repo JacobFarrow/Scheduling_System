@@ -316,7 +316,7 @@
                         <span class="effort" title="Weight: @weight of 5 (@Schedule.BlazorWebApp.Components.Dialogs.TaskCardDialog.EffortName(weight))">
                             @for (int n = 1; n <= 5; n++)
                             {
-                                <i class="@(n <= weight ? "on" : "")"></i>
+                                <svg class="@(n <= weight ? "on" : "")" viewBox="0 0 12 12" aria-hidden="true"><rect class="w-handle" x="4" y="1" width="4" height="3.2" rx=".6" /><path class="w-body" d="M2.6 4.6 H9.4 L11.2 11.2 H0.8 Z" /></svg>
                             }
                         </span>
                     }
