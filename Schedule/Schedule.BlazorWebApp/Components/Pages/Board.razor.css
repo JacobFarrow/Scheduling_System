@@ -568,18 +568,36 @@
 .effort {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
 }
 
-.effort i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--app-line-strong);
+/* Each point is a little blocky weight: an outline when empty, solid when counted */
+.effort svg {
+    width: 11px;
+    height: 11px;
+    color: var(--app-line-strong);
+    overflow: visible;
 }
 
-.effort i.on {
-    background: var(--app-primary);
+.effort svg.on {
+    color: var(--app-primary);
+}
+
+.effort .w-handle {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+}
+
+.effort .w-body {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+    stroke-linejoin: round;
+}
+
+.effort svg.on .w-body {
+    fill: currentColor;
 }
 
 /* Supervisor comments on a card: purple, so they stand out */
