@@ -192,6 +192,10 @@
         _inDocs = await Docs.FindForCardFileAsync(GroupId, doc.Id);
         _openFeedback = _inDocs is { } found ? (await Docs.GetFeedbackAsync(GroupId, found.DocId)).Count(f => !f.IsDone) : 0;
         _feedback &= _inDocs != null;
+
+        // The title bar (with the Feedback button) is drawn by the dialog, and on a slower database it is drawn before
+        // these answers come back, so tell it to draw again
+        MudDialog.StateHasChanged();
     }
 
     private void Close(ReviewChoice choice) => MudDialog.Close(DialogResult.Ok(choice));

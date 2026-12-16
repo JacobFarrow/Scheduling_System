@@ -187,6 +187,10 @@
         {
             Show(_versions[0].Id);
         }
+
+        // The title bar (version, widths, Feedback button) is drawn by the dialog, and on a slower database it is drawn
+        // before these answers come back, so tell it to draw again
+        MudDialog.StateHasChanged();
     }
 
     private void Show(int versionId)
@@ -196,5 +200,6 @@
         {
             _url = Links.UrlForDocVersion(_current.Id, _current.FileName);
         }
+        MudDialog.StateHasChanged();
     }
 }
