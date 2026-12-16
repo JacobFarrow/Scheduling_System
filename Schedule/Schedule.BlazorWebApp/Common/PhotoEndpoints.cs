@@ -109,7 +109,7 @@ public static class PhotoEndpoints
             string wanted = Uri.UnescapeDataString(path ?? "");
             if (wanted.Length == 0 || string.Equals(wanted, doc.Value.Name, StringComparison.OrdinalIgnoreCase))
             {
-                return WalledOffPage(http, doc.Value.Data);
+                return WalledOffPage(http, ForFeedback(http, doc.Value.Data));
             }
 
             var file = await tasks.GetDocumentFileAsync(documentId, wanted);
@@ -149,10 +149,14 @@ public static class PhotoEndpoints
             }
             if (type == "text/html")
             {
-                return WalledOffPage(http, data);
+                return WalledOffPage(http, ForFeedback(http, data));
             }
             if (type.StartsWith("text/") || type == "application/json")
             {
+                if (http.Request.Query.ContainsKey("review"))
+                {
+                    return WalledOffPage(http, ForFeedback(http, TextAsPage(data)));
+                }
                 return WalledOffPage(http, data, "text/plain; charset=utf-8");
             }
             if (type.StartsWith("image/") || type == "application/pdf")
@@ -168,6 +172,35 @@ public static class PhotoEndpoints
     /// treat the page as coming from nowhere, so its script can't read the app, use the viewer's sign-in, or reach anything
     /// else on this site. Only the app itself may show it in a frame.
     /// </summary>
+    /// <summary>
+    /// With ?review=1, the page with the app's feedback script added at the end (it lets people highlight words and
+    /// shows the highlights; it talks to the app only by messages, and the page stays walled off). Otherwise unchanged.
+    /// </summary>
+    private static string? _frameScript;
+
+    private static byte[] ForFeedback(HttpContext http, byte[] html)
+    {
+        if (!http.Request.Query.ContainsKey("review"))
+        {
+            return html;
+        }
+        // Put in the page itself rather than linked: browser ad blockers stop some script addresses, and this way the
+        // walled-off page doesn't have to fetch anything from the app
+        _frameScript ??= System.IO.File.ReadAllText(System.IO.Path.Combine(
+            http.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootPath, "js", "doc-review-frame.js"));
+        string script = $"<script>{_frameScript}</script>";
+        string page = System.Text.Encoding.UTF8.GetString(html);
+        int end = page.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+        page = end >= 0 ? page.Insert(end, script) : page + script;
+        return System.Text.Encoding.UTF8.GetBytes(page);
+    }
+
+    /// <summary>A text file as a simple page (the text as it is, nothing in it run), so feedback can highlight it.</summary>
+    private static byte[] TextAsPage(byte[] text) => System.Text.Encoding.UTF8.GetBytes(
+        "<!doctype html><html><head><meta charset=\"utf-8\"></head><body style=\"margin:0\">" +
+        "<pre style=\"margin:0;padding:20px 24px;white-space:pre-wrap;word-wrap:break-word;font:14px/1.6 ui-monospace,Consolas,monospace;color:#1f2937\">" +
+        System.Net.WebUtility.HtmlEncode(System.Text.Encoding.UTF8.GetString(text)) + "</pre></body></html>");
+
     private static IResult WalledOffPage(HttpContext http, byte[] data, string contentType = "text/html")
     {
         http.Response.Headers.ContentSecurityPolicy =

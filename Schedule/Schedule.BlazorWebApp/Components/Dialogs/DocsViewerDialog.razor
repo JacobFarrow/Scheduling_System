@@ -46,6 +46,12 @@
             </div>
             }
 
+            <MudButton Variant="@(_feedback ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" DropShadow="false" Size="Size.Small"
+                       StartIcon="@Icons.Material.Rounded.RateReview" OnClick="() => _feedback = !_feedback" Disabled="@(_current == null)"
+                       aria-pressed="@(_feedback ? "true" : "false")">
+                Feedback@(_openFeedback > 0 ? $" ({_openFeedback} to do)" : "")
+            </MudButton>
+
             <div class="dv-actions">
                 <MudIconButton Href="@_url" Target="_blank" Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small" title="Open in a new tab" aria-label="Open in a new tab" />
                 <MudIconButton Href="@($"{_url}?download=1")" Icon="@Icons.Material.Rounded.Download" Size="Size.Small" title="Download" aria-label="Download" />
@@ -54,20 +60,21 @@
         </div>
     </TitleContent>
     <DialogContent>
+        <div class="dv-body">
         <div class="dv-stage">
             @if (_url.Length > 0)
             {
                 @switch (Kind)
                 {
                     case "page":
-                        <iframe class="dv-frame @_size" src="@_url" title="@Doc.Title" @key="_current?.Id" referrerpolicy="no-referrer"></iframe>
+                        <iframe id="@FrameId" class="dv-frame @_size" src="@FrameSrc" title="@Doc.Title" @key="@($"{_current?.Id}-{_feedback}")" referrerpolicy="no-referrer"></iframe>
                         break;
                     case "picture":
                         <div class="dv-picture"><img src="@_url" alt="@Doc.Title" @key="_current?.Id" /></div>
                         break;
                     case "pdf":
                     case "text":
-                        <iframe class="dv-frame" src="@_url" title="@Doc.Title" @key="_current?.Id" referrerpolicy="no-referrer"></iframe>
+                        <iframe class="dv-frame" id="@FrameId" src="@FrameSrc" title="@Doc.Title" @key="@($"{_current?.Id}-{_feedback}")" referrerpolicy="no-referrer"></iframe>
                         break;
                     default:
                         <div class="dv-nopreview">
@@ -80,6 +87,12 @@
                         break;
                 }
             }
+        </div>
+        @if (_feedback && _current != null)
+        {
+            <DocFeedbackPanel GroupId="GroupId" DocId="Doc.Id" VersionNumber="_current.Number" FrameId="@(Highlightable ? FrameId : null)"
+                              OpenCountChanged="FeedbackCountChanged" @key="@($"{_current.Id}-{Kind}")" />
+        }
         </div>
     </DialogContent>
 </MudDialog>
@@ -102,6 +115,7 @@
     .dv-sizes button { display: inline-flex; padding: 5px 9px; border: 0; border-radius: 999px; background: none; color: var(--app-muted); cursor: pointer; }
     .dv-sizes button.on { background: var(--app-surface); color: var(--app-primary); box-shadow: 0 1px 3px rgba(15, 23, 41, .14); }
     .dv-actions { display: flex; align-items: center; gap: 6px; }
+    .dv-body { flex: 1; display: flex; min-height: 0; }
     .dv-stage { flex: 1; display: flex; justify-content: center; overflow: auto; background: var(--app-sunken); }
     .dv-frame { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: #fff; transition: width .2s; }
     .dv-frame.tablet { width: 820px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
@@ -112,6 +126,7 @@
     .dv-nopreview .mud-icon-root { font-size: 3rem; color: var(--app-faint); }
     .dv-nopreview b { color: var(--app-text); overflow-wrap: anywhere; }
     @@media (max-width: 700px) { .dv-sizes { display: none; } }
+    @@media (max-width: 800px) { .dv-body { flex-direction: column; } }
 </style>
 
 @code {
@@ -143,8 +158,30 @@
         ("phone", "Phone width", Icons.Material.Rounded.PhoneIphone)
     ];
 
+    /// <summary>Open straight on the feedback view.</summary>
+    [Parameter] public bool ShowFeedback { get; set; }
+
+    // The feedback view: the page with its highlights, and the feedback beside it
+    private bool _feedback;
+    private int _openFeedback;
+
+    // The button in the title bar is drawn by the dialog, so it has to be told to redraw
+    private void FeedbackCountChanged(int open)
+    {
+        _openFeedback = open;
+        MudDialog.StateHasChanged();
+    }
+    private const string FrameId = "docs-viewer-frame";
+
+    /// <summary>Pages and text can have words highlighted; other files only get feedback on the whole file.</summary>
+    private bool Highlightable => Kind is "page" or "text";
+
+    private string FrameSrc => _feedback && Highlightable ? $"{_url}?review=1" : _url;
+
     protected override async Task OnInitializedAsync()
     {
+        _feedback = ShowFeedback;
+        _openFeedback = (await Docs.GetFeedbackAsync(GroupId, Doc.Id)).Count(f => !f.IsDone);
         _versions = await Docs.GetVersionsAsync(GroupId, Doc.Id);
         if (_versions.Count > 0)
         {

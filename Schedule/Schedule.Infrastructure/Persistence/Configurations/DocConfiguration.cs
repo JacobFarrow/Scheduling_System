@@ -76,3 +76,26 @@ namespace Schedule.Infrastructure.Persistence.Configurations
         }
     }
 }
+
+namespace Schedule.Infrastructure.Persistence.Configurations
+{
+    public class DocFeedbackConfiguration : IEntityTypeConfiguration<DocFeedback>
+    {
+        public void Configure(EntityTypeBuilder<DocFeedback> builder)
+        {
+            builder.Property(f => f.Text).HasMaxLength(DocService.MaxFeedback).IsRequired();
+            builder.Property(f => f.Quote).HasMaxLength(DocService.MaxQuote);
+            builder.Property(f => f.QuotePrefix).HasMaxLength(DocService.MaxQuoteContext);
+            builder.Property(f => f.QuoteSuffix).HasMaxLength(DocService.MaxQuoteContext);
+            builder.Property(f => f.DoneByName).HasMaxLength(256);
+            builder.Property(f => f.DoneById).HasMaxLength(450);
+
+            // Removed by DocService whenever its file is (nothing cascades)
+            builder.HasOne(f => f.Doc)
+                .WithMany()
+                .HasForeignKey(f => f.DocId);
+
+            builder.HasIndex(f => f.DocId);
+        }
+    }
+}

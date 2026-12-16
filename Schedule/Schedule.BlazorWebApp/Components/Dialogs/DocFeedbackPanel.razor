@@ -1,0 +1,403 @@
+@* The feedback side of a document viewer: write feedback on the whole file, or select words in the page and write
+   feedback on just that part (it's highlighted in the page). Anyone can tick feedback off as done; Open shows what's
+   still to do, History everything, done or not. The highlights are drawn by js/doc-review-frame.js inside the page (js/doc-review.js passes messages). *@
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Schedule.Core.Common
+@using Schedule.Core.Entities
+@using Schedule.Core.Services
+@inject DocService Docs
+@inject AuthenticationStateProvider AuthProvider
+@inject IAuthorizationService Authorization
+@inject IClock Clock
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@implements IAsyncDisposable
+
+<aside class="fb-panel" aria-label="Feedback">
+    <div class="fb-tabs" role="tablist">
+        <button type="button" role="tab" class="@(_tab == "open" ? "on" : "")" aria-selected="@(_tab == "open" ? "true" : "false")" @onclick="@(() => _tab = "open")">
+            To do <span class="fb-n">@Open.Count</span>
+        </button>
+        <button type="button" role="tab" class="@(_tab == "history" ? "on" : "")" aria-selected="@(_tab == "history" ? "true" : "false")" @onclick="@(() => _tab = "history")">
+            History <span class="fb-n">@_items.Count</span>
+        </button>
+    </div>
+
+    <div class="fb-scroll">
+        @if (_tab == "open")
+        {
+            <div class="fb-write">
+                @if (_pending != null)
+                {
+                    <div class="fb-pending">
+                        <span class="fb-pending-label"><MudIcon Icon="@Icons.Material.Rounded.FormatQuote" Size="Size.Small" /> On this part</span>
+                        <q>@Short(_pending.Quote, 220)</q>
+                        <button type="button" class="fb-x" title="Give feedback on the whole file instead" aria-label="Give feedback on the whole file instead"
+                                @onclick="ClearPendingAsync">
+                            <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
+                        </button>
+                    </div>
+                }
+                <MudTextField @bind-Value="_text" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Sizing="InputSizing.Auto" MaxLines="10"
+                              Immediate="true" MaxLength="DocService.MaxFeedback"
+                              Placeholder="@(_pending != null ? "What should change here?" : "Feedback on the whole file")" />
+                <div class="fb-write-row">
+                    <span class="fb-tip">
+                        @if (CanHighlight && _pending == null)
+                        {
+                            <text>Select words in the page to give feedback on just that part.</text>
+                        }
+                    </span>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Size="Size.Small"
+                               Disabled="@(string.IsNullOrWhiteSpace(_text) || _busy)" OnClick="AddAsync">Add feedback</MudButton>
+                </div>
+            </div>
+
+            @if (Open.Count == 0)
+            {
+                <div class="fb-empty">
+                    <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" />
+                    <span>@(_items.Count == 0 ? "No feedback yet." : "All feedback is done. It's kept in History.")</span>
+                </div>
+            }
+            @foreach (DocFeedback f in Open)
+            {
+                @Item(f)
+            }
+        }
+        else
+        {
+            @if (_items.Count == 0)
+            {
+                <div class="fb-empty">
+                    <MudIcon Icon="@Icons.Material.Rounded.History" />
+                    <span>No feedback yet. Everything given on this file, done or not, is kept here.</span>
+                </div>
+            }
+            @foreach (DocFeedback f in _items)
+            {
+                @Item(f)
+            }
+        }
+    </div>
+</aside>
+
+<style>
+    .fb-panel { display: flex; flex-direction: column; width: 360px; max-width: 100%; flex-shrink: 0; border-left: 1px solid var(--app-line); background: var(--app-surface); min-height: 0; }
+    .fb-tabs { display: flex; gap: 4px; padding: 8px 10px 0; border-bottom: 1px solid var(--app-line); }
+    .fb-tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--app-muted); font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; }
+    .fb-tabs button.on { border-bottom-color: var(--app-primary); color: var(--app-primary); }
+    .fb-n { padding: 0 7px; border-radius: 999px; background: var(--app-sunken); color: var(--app-muted); font-size: .72rem; }
+    .fb-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+    .fb-write { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px dashed var(--app-line); }
+    .fb-write .mud-input-control { margin: 0; }
+    .fb-write-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .fb-write-row .mud-button-root { flex-shrink: 0; white-space: nowrap; }
+    .fb-tip { color: var(--app-muted); font-size: .74rem; }
+    .fb-pending { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 30px 8px 10px; border-left: 3px solid #2563eb; border-radius: 0 8px 8px 0; background: color-mix(in srgb, #3b82f6 10%, var(--app-surface)); }
+    .fb-pending-label { display: inline-flex; align-items: center; gap: 4px; color: #2563eb; font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+    .fb-pending q { font-size: .84rem; color: var(--app-text); }
+    .fb-x { position: absolute; top: 4px; right: 4px; display: inline-flex; padding: 3px; border: 0; border-radius: 50%; background: none; color: var(--app-muted); cursor: pointer; }
+    .fb-x:hover { background: var(--app-sunken); color: var(--app-text); }
+    .fb-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 12px; color: var(--app-muted); font-size: .86rem; text-align: center; }
+    .fb-empty .mud-icon-root { font-size: 2rem; color: var(--app-faint); }
+    .fb-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); transition: border-color .15s, box-shadow .15s; }
+    .fb-item.active { border-color: #f97316; box-shadow: 0 0 0 2px color-mix(in srgb, #f97316 25%, transparent); }
+    .fb-item.done { background: var(--app-sunken); }
+    .fb-item.done .fb-text { color: var(--app-muted); }
+    .fb-quote { display: block; padding: 4px 8px; border: 0; border-left: 3px solid #eab308; border-radius: 0 6px 6px 0; background: color-mix(in srgb, #facc15 16%, var(--app-surface)); color: var(--app-text); font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
+    .fb-quote:hover { background: color-mix(in srgb, #facc15 30%, var(--app-surface)); }
+    .fb-item.done .fb-quote { border-left-color: var(--app-faint); background: var(--app-surface); cursor: default; }
+    .fb-whole { align-self: flex-start; padding: 1px 8px; border-radius: 999px; background: var(--app-sunken); color: var(--app-muted); font-size: .7rem; font-weight: 700; }
+    .fb-gone { color: #b45309; font-size: .72rem; }
+    .fb-text { margin: 0; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .fb-meta { color: var(--app-muted); font-size: .72rem; }
+    .fb-done-by { display: inline-flex; align-items: center; gap: 4px; color: #16a34a; font-size: .74rem; font-weight: 700; }
+    .fb-done-by .mud-icon-root { font-size: 1rem; }
+    .fb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .fb-actions .fb-link { padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--app-muted); font: inherit; font-size: .76rem; font-weight: 600; cursor: pointer; }
+    .fb-actions .fb-link:hover { background: var(--app-sunken); color: var(--app-text); }
+    .fb-tick { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 3px 6px; border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+    .fb-tick:hover { border-color: #16a34a; color: #16a34a; }
+    .fb-tick .mud-icon-root { font-size: 1.05rem; }
+    @@media (max-width: 800px) { .fb-panel { width: 100%; border-left: 0; border-top: 1px solid var(--app-line); max-height: 50vh; } }
+</style>
+
+@code {
+    [Parameter] public int GroupId { get; set; }
+    [Parameter] public int DocId { get; set; }
+
+    /// <summary>The version being looked at (new feedback is marked as given on it).</summary>
+    [Parameter] public int VersionNumber { get; set; }
+
+    /// <summary>The id of the frame the page is in, to draw highlights there (null: not a page, so no highlighting).</summary>
+    [Parameter] public string? FrameId { get; set; }
+
+    /// <summary>Tells the viewer how much feedback is still to do (for its button).</summary>
+    [Parameter] public EventCallback<int> OpenCountChanged { get; set; }
+
+    private record Pending(string Quote, string Prefix, string Suffix);
+
+    private List<DocFeedback> _items = [];
+    private HashSet<int> _missing = [];
+    private Pending? _pending;
+    private string _text = "";
+    private string _tab = "open";
+    private int? _active;
+    private int? _editing;
+    private string _editText = "";
+    private bool _busy;
+    private int _loadedDoc;
+    private string _userId = "";
+    private string _name = "";
+    private bool _isBoss;
+    private DotNetObjectReference<DocFeedbackPanel>? _self;
+
+    private bool CanHighlight => FrameId != null;
+
+    private List<DocFeedback> Open => _items.Where(f => !f.IsDone).ToList();
+
+    private TaskActor Actor => new(_userId, _name, _isBoss, Clock.Now);
+
+    protected override async Task OnInitializedAsync()
+    {
+        ClaimsPrincipal user = (await AuthProvider.GetAuthenticationStateAsync()).User;
+        _userId = ClaimsHelper.UserId(user);
+        _name = ClaimsHelper.DisplayName(user);
+        _isBoss = (await Authorization.AuthorizeAsync(user, Security.Policies.Boss)).Succeeded;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (DocId != _loadedDoc)
+        {
+            _loadedDoc = DocId;
+            _pending = null;
+            _active = null;
+            _missing = [];
+            await LoadAsync();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && FrameId != null)
+        {
+            _self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("docFeedback.attach", FrameId, _self);
+            await DrawAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _items = DocId == 0 ? [] : await Docs.GetFeedbackAsync(GroupId, DocId);
+        await OpenCountChanged.InvokeAsync(_items.Count(f => !f.IsDone));
+        await DrawAsync();
+    }
+
+    // The highlights in the page: open feedback on a part, plus the words just selected (not saved yet)
+    private async Task DrawAsync()
+    {
+        if (FrameId == null || _self == null)
+        {
+            return;
+        }
+        var marks = Open.Where(f => f.Quote != null)
+            .Select(f => new { id = f.Id, quote = f.Quote, prefix = f.QuotePrefix ?? "", suffix = f.QuoteSuffix ?? "" })
+            .ToList();
+        if (_pending != null)
+        {
+            marks.Add(new { id = 0, quote = _pending.Quote, prefix = _pending.Prefix, suffix = _pending.Suffix });
+        }
+        await JS.InvokeVoidAsync("docFeedback.show", FrameId, marks, _active);
+    }
+
+    [JSInvokable]
+    public async Task FrameSelected(string? quote, string prefix, string suffix)
+    {
+        if (string.IsNullOrWhiteSpace(quote))
+        {
+            return; // a click somewhere: keep what was picked
+        }
+        _pending = new Pending(quote, prefix ?? "", suffix ?? "");
+        _tab = "open";
+        StateHasChanged();
+        await DrawAsync();
+    }
+
+    [JSInvokable]
+    public async Task FrameClicked(int id)
+    {
+        _active = id;
+        _tab = "open";
+        StateHasChanged();
+        await JS.InvokeVoidAsync("docFeedback.focus", FrameId, id);
+        await JS.InvokeVoidAsync("docFeedback.reveal", $"fb-item-{id}");
+    }
+
+    [JSInvokable]
+    public void FrameMissing(int[] ids)
+    {
+        _missing = [.. ids];
+        StateHasChanged();
+    }
+
+    private async Task ClearPendingAsync()
+    {
+        _pending = null;
+        await DrawAsync();
+    }
+
+    private async Task FocusAsync(DocFeedback f)
+    {
+        if (FrameId == null || f.IsDone || f.Quote == null)
+        {
+            return;
+        }
+        _active = f.Id;
+        await JS.InvokeVoidAsync("docFeedback.focus", FrameId, f.Id);
+    }
+
+    private async Task AddAsync()
+    {
+        _busy = true;
+        try
+        {
+            var (result, _) = await Docs.AddFeedbackAsync(GroupId, DocId, VersionNumber, _text, _pending?.Quote, _pending?.Prefix, _pending?.Suffix);
+            if (!result.Success)
+            {
+                Snackbar.Add(result.Error, Severity.Warning);
+                return;
+            }
+            _text = "";
+            _pending = null;
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SetDoneAsync(DocFeedback f, bool done)
+    {
+        Result result = await Docs.SetFeedbackDoneAsync(GroupId, f.Id, done, Actor);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+        }
+        await LoadAsync();
+    }
+
+    private void StartEdit(DocFeedback f)
+    {
+        _editing = f.Id;
+        _editText = f.Text;
+    }
+
+    private async Task SaveEditAsync(DocFeedback f)
+    {
+        Result result = await Docs.EditFeedbackAsync(GroupId, f.Id, _editText, Actor);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+            return;
+        }
+        _editing = null;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(DocFeedback f)
+    {
+        Result result = await Docs.DeleteFeedbackAsync(GroupId, f.Id, Actor);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Warning);
+        }
+        await LoadAsync();
+    }
+
+    private static string Short(string s, int max) => s.Length <= max ? s : s[..max].TrimEnd() + "…";
+
+    private RenderFragment Item(DocFeedback f) => __builder =>
+    {
+        bool mine = f.CreatedById == _userId;
+        <div class="fb-item @(f.Id == _active ? "active" : "") @(f.IsDone ? "done" : "")" id="fb-item-@f.Id">
+            @if (f.Quote != null)
+            {
+                <button type="button" class="fb-quote" title="@(f.IsDone || !CanHighlight ? "" : "Show it in the page")" @onclick="() => FocusAsync(f)">“@Short(f.Quote, 160)”</button>
+                @if (!f.IsDone && CanHighlight && _missing.Contains(f.Id))
+                {
+                    <span class="fb-gone">These words aren't in this version any more.</span>
+                }
+            }
+            else
+            {
+                <span class="fb-whole">Whole file</span>
+            }
+
+            @if (_editing == f.Id)
+            {
+                <MudTextField @bind-Value="_editText" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Sizing="InputSizing.Auto" Immediate="true"
+                              MaxLength="DocService.MaxFeedback" />
+                <div class="fb-actions">
+                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="() => SaveEditAsync(f)">Save</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => _editing = null">Cancel</MudButton>
+                </div>
+            }
+            else
+            {
+                <p class="fb-text">@f.Text</p>
+            }
+
+            <span class="fb-meta">@(f.CreatedByName ?? "Someone") · @f.CreatedOn.ToString("MMM d, h:mm tt") · on version @f.VersionNumber</span>
+            @if (f.IsDone)
+            {
+                <span class="fb-done-by"><MudIcon Icon="@Icons.Material.Rounded.CheckCircle" /> Done by @(f.DoneByName ?? "someone"), @f.DoneOn?.ToString("MMM d, h:mm tt")</span>
+            }
+
+            @if (_editing != f.Id)
+            {
+                <div class="fb-actions">
+                    @if (f.IsDone)
+                    {
+                        <button type="button" class="fb-link" @onclick="() => SetDoneAsync(f, false)">Reopen</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="fb-tick" @onclick="() => SetDoneAsync(f, true)">
+                            <MudIcon Icon="@Icons.Material.Rounded.CheckCircleOutline" /> Mark done
+                        </button>
+                        @if (mine)
+                        {
+                            <button type="button" class="fb-link" @onclick="() => StartEdit(f)">Edit</button>
+                        }
+                    }
+                    @if (mine || _isBoss)
+                    {
+                        <button type="button" class="fb-link" @onclick="() => DeleteAsync(f)">Delete</button>
+                    }
+                </div>
+            }
+        </div>
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_self != null)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("docFeedback.detach", FrameId);
+            }
+            catch (JSDisconnectedException)
+            {
+                // the page is gone already
+            }
+            _self.Dispose();
+        }
+    }
+}
