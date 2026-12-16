@@ -5,6 +5,7 @@
 @using Schedule.Core.Services
 @inject DocumentLinks Links
 @inject TaskService Tasks
+@inject DocService Docs
 
 <MudDialog Class="dv-dialog" ContentClass="dv-content">
     <TitleContent>
@@ -36,6 +37,15 @@
                 }
             </div>
 
+            @if (_inDocs != null)
+            {
+                <MudButton Variant="@(_feedback ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" DropShadow="false" Size="Size.Small"
+                           StartIcon="@Icons.Material.Rounded.RateReview" OnClick="() => _feedback = !_feedback"
+                           aria-pressed="@(_feedback ? "true" : "false")">
+                    Feedback@(_openFeedback > 0 ? $" ({_openFeedback} to do)" : "")
+                </MudButton>
+            }
+
             <div class="dv-actions">
                 <MudIconButton Href="@Url" Target="_blank" Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small" title="Open in a new tab" aria-label="Open in a new tab" />
                 <MudIconButton Href="@($"tasks/files/{_current.Id}?download=1&v={(_current.LastUpdatedOn ?? _current.CreatedOn).UtcTicks}")" Icon="@Icons.Material.Rounded.Download" Size="Size.Small" title="Download" aria-label="Download" />
@@ -62,12 +72,19 @@
                 </span>
             </div>
         }
+        <div class="dv-body">
         <div class="dv-stage">
             @* The server sends every HTML document with a "sandbox" rule, so it runs as if from nowhere and can't touch the
                app or the viewer's sign-in. (A sandbox setting on the frame itself would also stop the browser sending the
                sign-in needed to fetch the document, leaving the frame blank.) *@
-            <iframe class="dv-frame @_size" src="@Url" title="@_current.Name" @key="_current.Id"
+            <iframe id="@FrameId" class="dv-frame @_size" src="@FrameSrc" title="@_current.Name" @key="@($"{_current.Id}-{_feedback}")"
                     referrerpolicy="no-referrer"></iframe>
+        </div>
+        @if (_feedback && _inDocs is { } inDocs)
+        {
+            <DocFeedbackPanel GroupId="GroupId" DocId="inDocs.DocId" VersionNumber="inDocs.VersionNumber" FrameId="@FrameId"
+                              OpenCountChanged="FeedbackCountChanged" @key="_current.Id" />
+        }
         </div>
     </DialogContent>
 </MudDialog>
@@ -95,12 +112,14 @@
     .dv-sizes button { display: inline-flex; padding: 5px 9px; border: 0; border-radius: 999px; background: none; color: var(--app-muted); cursor: pointer; }
     .dv-sizes button.on { background: var(--app-surface); color: var(--app-primary); box-shadow: 0 1px 3px rgba(15, 23, 41, .14); }
     .dv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .dv-body { flex: 1; display: flex; min-height: 0; }
     .dv-stage { flex: 1; display: flex; justify-content: center; overflow: auto; background: var(--app-sunken); }
     /* Documents get a white page, like they would on their own */
     .dv-frame { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: #fff; transition: width .2s; }
     .dv-frame.tablet { width: 820px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
     .dv-frame.phone { width: 390px; max-width: 100%; box-shadow: 0 0 0 1px var(--app-line); }
     @@media (max-width: 700px) { .dv-sizes { display: none; } }
+    @@media (max-width: 800px) { .dv-body { flex-direction: column; } }
 </style>
 
 @code {
@@ -120,6 +139,24 @@
     [Parameter] public bool CanReview { get; set; }
 
     private TaskAttachment _current = default!;
+
+    /// <summary>Open straight on the feedback view.</summary>
+    [Parameter] public bool ShowFeedback { get; set; }
+
+    // The feedback view: the page with its highlights, and the feedback beside it (kept on the file's copy in Docs)
+    private bool _feedback;
+    private int _openFeedback;
+
+    // The button in the title bar is drawn by the dialog, so it has to be told to redraw
+    private void FeedbackCountChanged(int open)
+    {
+        _openFeedback = open;
+        MudDialog.StateHasChanged();
+    }
+    private (int DocId, int VersionNumber)? _inDocs;
+    private const string FrameId = "card-viewer-frame";
+
+    private string FrameSrc => _feedback ? $"{_url}?review=1" : _url;
     private string _size = "full";
 
     private static readonly (string Key, string Label, string Icon)[] Sizes =
@@ -138,7 +175,11 @@
 
     private string Url => _url;
 
-    protected override async Task OnInitializedAsync() => await ShowAsync(Document);
+    protected override async Task OnInitializedAsync()
+    {
+        _feedback = ShowFeedback;
+        await ShowAsync(Document);
+    }
 
     private async Task Show(int id) => await ShowAsync(Documents.FirstOrDefault(d => d.Id == id) ?? _current);
 
@@ -147,6 +188,10 @@
         _current = doc;
         _url = Links.UrlFor(doc.Id, doc.Name);
         _missing = await Tasks.GetMissingDocumentFilesAsync(GroupId, doc.Id);
+        // Feedback is kept on the file's copy in Docs
+        _inDocs = await Docs.FindForCardFileAsync(GroupId, doc.Id);
+        _openFeedback = _inDocs is { } found ? (await Docs.GetFeedbackAsync(GroupId, found.DocId)).Count(f => !f.IsDone) : 0;
+        _feedback &= _inDocs != null;
     }
 
     private void Close(ReviewChoice choice) => MudDialog.Close(DialogResult.Ok(choice));

@@ -328,6 +328,76 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.ToTable("Docs");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.DocFeedback", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("DocId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DoneById")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("DoneByName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset?>("DoneOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsDone")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Quote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("QuotePrefix")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("QuoteSuffix")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocId");
+
+                    b.ToTable("DocFeedback");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.DocFolder", b =>
                 {
                     b.Property<int>("Id")
@@ -1529,6 +1599,17 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("Group");
 
                     b.Navigation("TaskCard");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.DocFeedback", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Doc", "Doc")
+                        .WithMany()
+                        .HasForeignKey("DocId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Doc");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.DocFolder", b =>

@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Schedule.Core.Services
 {
     /// <summary>A file in Docs: its newest version (without what's in it) and how many versions it has.</summary>
-    public record DocSummary(Doc Doc, int Versions, int LatestVersionId, string FileName, DateTimeOffset UpdatedOn, string UpdatedBy)
+    public record DocSummary(Doc Doc, int Versions, int LatestVersionId, string FileName, DateTimeOffset UpdatedOn, string UpdatedBy, int OpenFeedback = 0)
     {
         /// <summary>What kind of file the newest version is ("text/html", "image/png"...).</summary>
         public string ContentType => TaskService.FileType(FileName);
@@ -87,6 +87,9 @@ namespace Schedule.Core.Services
     {
         public const int MaxTitle = 200;
         public const int MaxFolderName = 200;
+        public const int MaxFeedback = 2000;
+        public const int MaxQuote = 1000;
+        public const int MaxQuoteContext = 64;
         public const string PicturesFolderName = "Pictures";
 
         private readonly IApplicationDbContextFactory _dbFactory;
@@ -127,13 +130,19 @@ namespace Schedule.Core.Services
                     .ToListAsync())
                 .GroupBy(v => v.DocId)
                 .ToDictionary(g => g.Key, g => g.OrderByDescending(v => v.Id).ToList());
+            Dictionary<int, int> open = await db.DocFeedback
+                .Where(f => f.Doc.GroupId == groupId && !f.IsDone)
+                .GroupBy(f => f.DocId)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.Key, g => g.Count);
 
             List<DocSummary> summaries = docs
                 .Where(d => versions.ContainsKey(d.Id))
                 .Select(d =>
                 {
                     var latest = versions[d.Id][0];
-                    return new DocSummary(d, versions[d.Id].Count, latest.Id, latest.FileName, latest.CreatedOn, latest.CreatedByName);
+                    return new DocSummary(d, versions[d.Id].Count, latest.Id, latest.FileName, latest.CreatedOn, latest.CreatedByName,
+                        open.GetValueOrDefault(d.Id));
                 })
                 .ToList();
             return new DocLibrary(folders, summaries);
@@ -398,6 +407,7 @@ namespace Schedule.Core.Services
                 return OnlySupervisors;
             }
 
+            await db.DocFeedback.Where(f => f.DocId == docId).ExecuteDeleteAsync();
             await db.DocVersions.Where(v => v.DocId == docId).ExecuteDeleteAsync();
             db.Docs.Remove(doc);
             await db.SaveChangesAsync();
@@ -419,6 +429,7 @@ namespace Schedule.Core.Services
 
             List<Doc> docs = await db.Docs.Where(d => d.GroupId == groupId && docIds.Contains(d.Id)).ToListAsync();
             List<int> goes = docs.Where(d => CanManage(d, isSupervisor)).Select(d => d.Id).ToList();
+            await db.DocFeedback.Where(f => goes.Contains(f.DocId)).ExecuteDeleteAsync();
             await db.DocVersions.Where(v => goes.Contains(v.DocId)).ExecuteDeleteAsync();
             await db.Docs.Where(d => goes.Contains(d.Id)).ExecuteDeleteAsync();
 
@@ -545,6 +556,138 @@ namespace Schedule.Core.Services
             await db.SaveChangesAsync();
             return Result.Ok();
         }
+
+        // ---------- feedback ----------
+
+        /// <summary>A file's feedback, newest first: open and done (the done ones are its history).</summary>
+        public async Task<List<DocFeedback>> GetFeedbackAsync(int groupId, int docId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await db.DocFeedback.AsNoTracking()
+                .Where(f => f.DocId == docId && f.Doc.GroupId == groupId)
+                .OrderByDescending(f => f.Id)
+                .ToListAsync();
+        }
+
+        /// <summary>The file in Docs that a card's file was copied into, and its newest version's number (null if it's not in Docs).</summary>
+        public async Task<(int DocId, int VersionNumber)?> FindForCardFileAsync(int groupId, int attachmentId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            var found = await db.DocVersions
+                .Where(v => v.TaskAttachmentId == attachmentId && v.Doc.GroupId == groupId)
+                .OrderByDescending(v => v.Id)
+                .Select(v => new { v.DocId, Latest = v.Doc.Versions.Max(x => x.Number) })
+                .FirstOrDefaultAsync();
+            return found == null ? null : (found.DocId, found.Latest);
+        }
+
+        /// <summary>
+        /// Adds feedback (anyone in the group can): on the whole file, or on the highlighted words (<paramref name="quote"/>,
+        /// with a little of the text either side).
+        /// </summary>
+        public async Task<(Result Result, int FeedbackId)> AddFeedbackAsync(int groupId, int docId, int versionNumber, string text,
+            string quote = null, string quotePrefix = null, string quoteSuffix = null)
+        {
+            text = text?.Trim() ?? "";
+            if (text.Length == 0)
+            {
+                return (Result.Fail("Write your feedback first."), 0);
+            }
+            if (text.Length > MaxFeedback)
+            {
+                return (Result.Fail($"Keep feedback under {MaxFeedback} characters."), 0);
+            }
+            quote = string.IsNullOrWhiteSpace(quote) ? null : Clip(quote, MaxQuote);
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            if (!await db.Docs.AnyAsync(d => d.Id == docId && d.GroupId == groupId))
+            {
+                return (NotFound, 0);
+            }
+
+            var feedback = new DocFeedback
+            {
+                DocId = docId,
+                VersionNumber = versionNumber,
+                Text = text,
+                Quote = quote,
+                QuotePrefix = quote == null ? null : ClipEnd(quotePrefix ?? "", MaxQuoteContext),
+                QuoteSuffix = quote == null ? null : Clip(quoteSuffix ?? "", MaxQuoteContext)
+            };
+            db.DocFeedback.Add(feedback);
+            await db.SaveChangesAsync();
+            return (Result.Ok(), feedback.Id);
+        }
+
+        /// <summary>Ticks feedback off as done, or reopens it (anyone in the group can; who did it is kept).</summary>
+        public async Task<Result> SetFeedbackDoneAsync(int groupId, int feedbackId, bool done, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            DocFeedback feedback = await db.DocFeedback.FirstOrDefaultAsync(f => f.Id == feedbackId && f.Doc.GroupId == groupId);
+            if (feedback == null)
+            {
+                return FeedbackNotFound;
+            }
+            if (feedback.IsDone != done)
+            {
+                feedback.IsDone = done;
+                feedback.DoneOn = done ? actor.Now : null;
+                feedback.DoneById = done ? actor.UserId : null;
+                feedback.DoneByName = done ? Clip(actor.Name ?? "", 256) : null;
+                await db.SaveChangesAsync();
+            }
+            return Result.Ok();
+        }
+
+        /// <summary>Changes the wording of feedback (only whoever wrote it).</summary>
+        public async Task<Result> EditFeedbackAsync(int groupId, int feedbackId, string text, TaskActor actor)
+        {
+            text = text?.Trim() ?? "";
+            if (text.Length == 0)
+            {
+                return Result.Fail("Feedback can't be empty. Delete it instead.");
+            }
+            if (text.Length > MaxFeedback)
+            {
+                return Result.Fail($"Keep feedback under {MaxFeedback} characters.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            DocFeedback feedback = await db.DocFeedback.FirstOrDefaultAsync(f => f.Id == feedbackId && f.Doc.GroupId == groupId);
+            if (feedback == null)
+            {
+                return FeedbackNotFound;
+            }
+            if (feedback.CreatedById != actor.UserId)
+            {
+                return Result.Fail("Only whoever wrote it can change it.");
+            }
+            feedback.Text = text;
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Deletes feedback given by mistake (whoever wrote it, or a supervisor). It's gone from the history too.</summary>
+        public async Task<Result> DeleteFeedbackAsync(int groupId, int feedbackId, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            DocFeedback feedback = await db.DocFeedback.FirstOrDefaultAsync(f => f.Id == feedbackId && f.Doc.GroupId == groupId);
+            if (feedback == null)
+            {
+                return Result.Ok(); // already gone
+            }
+            if (!actor.IsSupervisor && feedback.CreatedById != actor.UserId)
+            {
+                return Result.Fail("Only whoever wrote it, or a supervisor, can delete it.");
+            }
+            db.DocFeedback.Remove(feedback);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        private static readonly Result FeedbackNotFound = Result.Fail("That feedback could not be found. It may have been deleted.");
+
+        private static string ClipEnd(string s, int max) => s.Length <= max ? s : s[^max..];
 
         // ---------- from cards (called by TaskService, with the card's database work) ----------
 
@@ -729,6 +872,7 @@ namespace Schedule.Core.Services
             // Files with nothing left in them go
             IQueryable<Doc> empty = db.Docs.Where(d => docIds.Contains(d.Id) && !db.DocVersions.Any(v => v.DocId == d.Id));
             List<int> folders = await empty.Where(d => d.FolderId != null).Select(d => d.FolderId.Value).Distinct().ToListAsync();
+            await db.DocFeedback.Where(f => empty.Any(d => d.Id == f.DocId)).ExecuteDeleteAsync();
             await empty.ExecuteDeleteAsync();
             await TidyAsync(db, folders);
         }
@@ -739,6 +883,7 @@ namespace Schedule.Core.Services
         /// </summary>
         public static async Task CardRemovedAsync(IApplicationDbContext db, TaskCard card)
         {
+            await db.DocFeedback.Where(f => f.Doc.TaskCardId == card.Id && !f.Doc.IsApproved).ExecuteDeleteAsync();
             await db.DocVersions.Where(v => v.Doc.TaskCardId == card.Id && !v.Doc.IsApproved).ExecuteDeleteAsync();
             await db.Docs.Where(d => d.TaskCardId == card.Id && !d.IsApproved).ExecuteDeleteAsync();
             await db.Docs.Where(d => d.TaskCardId == card.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.TaskCardId, (int?)null));

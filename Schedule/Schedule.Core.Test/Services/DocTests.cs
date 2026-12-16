@@ -309,5 +309,45 @@ namespace Schedule.Core.Test.Services
             Assert.NotNull(library.Find(full));
             Assert.Null(library.Find(outer));
         }
+
+        [Fact]
+        public async Task Feedback_on_the_whole_file_or_highlighted_words_can_be_ticked_off_and_stays_in_the_history()
+        {
+            int card = await CardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("guide.html", Page("Step one. Step two.")));
+            var (docId, version) = (await _docs.FindForCardFileAsync(_test.Group.Id, await AttachmentIdAsync(card, "guide.html")))!.Value;
+            Assert.Equal(1, version);
+
+            var (general, _) = await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "  Add a title  ");
+            Assert.True(general.Success, general.Error);
+            var (onWords, wordsId) = await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "Say which button", "Step two", "Step one. ", ".");
+            Assert.True(onWords.Success, onWords.Error);
+            Assert.False((await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "   ")).Result.Success);
+            Assert.Equal(2, (await LibraryAsync()).Docs.Single().OpenFeedback);
+
+            // Anyone ticks it off (who and when is kept), and it can be reopened
+            TaskActor someoneElse = new("other-user", "Sam", IsSupervisor: false, Now);
+            Assert.True((await _docs.SetFeedbackDoneAsync(_test.Group.Id, wordsId, true, someoneElse)).Success);
+            var feedback = await _docs.GetFeedbackAsync(_test.Group.Id, docId);
+            DocFeedback done = feedback.Single(f => f.Id == wordsId);
+            Assert.True(done.IsDone);
+            Assert.Equal("Sam", done.DoneByName);
+            Assert.Equal(("Step two", "Step one. ", "."), (done.Quote, done.QuotePrefix, done.QuoteSuffix));
+            Assert.Equal("Add a title", feedback.Single(f => f.Quote == null).Text);
+            Assert.Equal(1, (await LibraryAsync()).Docs.Single().OpenFeedback);
+            Assert.True((await _docs.SetFeedbackDoneAsync(_test.Group.Id, wordsId, false, Me)).Success);
+            Assert.Null((await _docs.GetFeedbackAsync(_test.Group.Id, docId)).Single(f => f.Id == wordsId).DoneByName);
+
+            // Only whoever wrote it can change it; they or a supervisor can delete it
+            Assert.False((await _docs.EditFeedbackAsync(_test.Group.Id, wordsId, "Changed", someoneElse)).Success);
+            Assert.True((await _docs.EditFeedbackAsync(_test.Group.Id, wordsId, "Say which button to press", Me)).Success);
+            Assert.False((await _docs.DeleteFeedbackAsync(_test.Group.Id, wordsId, someoneElse)).Success);
+            Assert.True((await _docs.DeleteFeedbackAsync(_test.Group.Id, wordsId, Boss)).Success);
+            Assert.Single(await _docs.GetFeedbackAsync(_test.Group.Id, docId));
+
+            // Feedback goes with its file
+            Assert.True((await _docs.DeleteAsync(_test.Group.Id, docId, isSupervisor: false)).Success);
+            Assert.Empty(_test.Db.DocFeedback);
+        }
     }
 }

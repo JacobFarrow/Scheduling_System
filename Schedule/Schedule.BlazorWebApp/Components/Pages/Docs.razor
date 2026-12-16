@@ -177,6 +177,10 @@
                                         <span class="doc-badge">Not reviewed</span>
                                     }
                                     <span>@d.UpdatedOn.ToString("MMM d, yyyy")@(string.IsNullOrWhiteSpace(d.UpdatedBy) ? "" : $" by {d.UpdatedBy}")</span>
+                                    @if (d.OpenFeedback > 0)
+                                    {
+                                        <span class="doc-badge fb"><MudIcon Icon="@Icons.Material.Rounded.RateReview" Size="Size.Small" /> @d.OpenFeedback feedback to do</span>
+                                    }
                                     @if (d.Versions > 1)
                                     {
                                         <span>· @d.Versions versions</span>
@@ -196,6 +200,7 @@
                             <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" Dense="true" aria-label="File options"
                                      AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
                                 <MudMenuItem Icon="@Icons.Material.Rounded.Visibility" OnClick="() => ViewAsync(d)">Open</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Rounded.RateReview" OnClick="() => ViewAsync(d, feedback: true)">Feedback</MudMenuItem>
                                 <MudMenuItem Icon="@Icons.Material.Rounded.Download" Href="@($"{Links.UrlForDocVersion(d.LatestVersionId, d.FileName)}?download=1")">Download</MudMenuItem>
                                 @if (d.Doc.TaskCardId is int cardId)
                                 {
@@ -407,10 +412,14 @@
 
     // ---------- files ----------
 
-    private async Task ViewAsync(DocSummary d) =>
-        await DialogService.ShowAsync<DocsViewerDialog>(null,
-            new DialogParameters<DocsViewerDialog> { { x => x.Doc, d.Doc }, { x => x.GroupId, _groupId } },
+    private async Task ViewAsync(DocSummary d, bool feedback = false)
+    {
+        IDialogReference dialog = await DialogService.ShowAsync<DocsViewerDialog>(null,
+            new DialogParameters<DocsViewerDialog> { { x => x.Doc, d.Doc }, { x => x.GroupId, _groupId }, { x => x.ShowFeedback, feedback } },
             new DialogOptions { FullScreen = true, CloseButton = false, CloseOnEscapeKey = true });
+        await dialog.Result;
+        await LoadAsync(); // feedback counts may have changed
+    }
 
     private async Task<DocDialogResult?> AskAsync(DocDialogMode mode, DocSummary? d = null)
     {

@@ -350,3 +350,8 @@
 .docs-picked ::deep .mud-button-root:not(.mud-button-filled) {
     color: #fff;
 }
+
+.doc-badge.fb {
+    background: color-mix(in srgb, #f97316 16%, var(--app-surface));
+    color: color-mix(in srgb, #ea580c 85%, var(--app-ink-mix));
+}
