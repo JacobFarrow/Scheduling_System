@@ -172,16 +172,20 @@
         }
     }
 
-    // ---------- drawing with the pen or highlighter ----------
+    // ---------- drawing: pen, highlighter and shapes ----------
+    // A line or shape is sent to the app as soon as it's finished. The app keeps the drawing being made (so it can undo
+    // and redo it) and sends it back to show, as feedback number 0.
 
     const SVG = "http://www.w3.org/2000/svg";
-    let tool = "select";       // "select" (pick words), "pen" or "marker" (highlighter)
+    const SHAPES = new Set(["square", "rect", "circle"]);
+    let tool = "select";       // "select" (pick words), "pen", "marker" (highlighter) or "shape"
+    let shape = "rect";        // with the shape tool: "square", "rect" or "circle"
     let toolColor = YELLOW;
-    let pending = [];          // strokes drawn but not saved yet
-    let pendingWidth = 0;      // the page width they were drawn at (kept with the drawing)
+    let mine = null;           // the drawing being made, as the app last sent it
+    let sent = [];             // lines finished here that the app hasn't sent back yet
     let saved = [];            // [{ id, drawing }] for open feedback
     let activeId = null;
-    let drawing = null;        // the stroke being drawn right now: { stroke, path }
+    let drawing = null;        // the line or shape being drawn right now: { stroke, path, from }
 
     let ink = null;
     function inkLayer() {
@@ -195,9 +199,18 @@
 
     const pageWidth = () => document.documentElement.clientWidth || window.innerWidth || 1;
 
-    function pathFor(stroke) {
-        const path = document.createElementNS(SVG, "path");
+    // The outline for a line, or for a shape (its "p" is two corners: x1, y1, x2, y2)
+    function outline(stroke) {
         const p = stroke.p;
+        if (stroke.k === "rect" && p.length === 4) {
+            return "M" + p[0] + " " + p[1] + "H" + p[2] + "V" + p[3] + "H" + p[0] + "Z";
+        }
+        if (stroke.k === "ellipse" && p.length === 4) {
+            const rx = Math.abs(p[2] - p[0]) / 2, ry = Math.abs(p[3] - p[1]) / 2;
+            const cx = (p[0] + p[2]) / 2, cy = (p[1] + p[3]) / 2;
+            return "M" + (cx - rx) + " " + cy + "A" + rx + " " + ry + " 0 1 0 " + (cx + rx) + " " + cy +
+                "A" + rx + " " + ry + " 0 1 0 " + (cx - rx) + " " + cy + "Z";
+        }
         let d = "M" + p[0] + " " + p[1];
         for (let i = 2; i < p.length; i += 2) {
             d += "L" + p[i] + " " + p[i + 1];
@@ -205,7 +218,12 @@
         if (p.length === 2) {
             d += "L" + (p[0] + 0.1) + " " + p[1]; // a dot
         }
-        path.setAttribute("d", d);
+        return d;
+    }
+
+    function pathFor(stroke) {
+        const path = document.createElementNS(SVG, "path");
+        path.setAttribute("d", outline(stroke));
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", stroke.c);
         path.setAttribute("stroke-width", String(stroke.s));
@@ -218,7 +236,7 @@
         return path;
     }
 
-    // A saved drawing, checked over (it came from the app as text)
+    // A drawing from the app, checked over (it's treated as untrusted text)
     function parseDrawing(json) {
         try {
             const d = typeof json === "string" ? JSON.parse(json) : null;
@@ -227,27 +245,30 @@
             }
             const strokes = d.strokes.slice(0, MAX_STROKES)
                 .filter(s => s && Array.isArray(s.p) && s.p.length >= 2 && s.p.every(Number.isFinite))
-                .map(s => ({ c: colour(s.c), s: Math.min(40, Math.max(1, Number(s.s) || 3)), h: !!s.h, p: s.p.slice(0, MAX_POINTS * 2) }));
+                .map(s => ({
+                    c: colour(s.c),
+                    s: Math.min(40, Math.max(1, Number(s.s) || 3)),
+                    h: !!s.h,
+                    k: s.k === "rect" || s.k === "ellipse" ? s.k : undefined,
+                    p: s.p.slice(0, MAX_POINTS * 2)
+                }));
             return strokes.length ? { w: d.w, strokes } : null;
         } catch {
             return null;
         }
     }
 
-    function group(id, strokes, scale, extra) {
+    function group(id, strokes, extra) {
         const g = document.createElementNS(SVG, "g");
         g.dataset.fb = String(id);
-        if (scale !== 1) {
-            g.setAttribute("transform", "scale(" + scale + ")");
-        }
         if (extra) {
             g.setAttribute("class", extra);
         }
         for (const s of strokes) {
             g.appendChild(pathFor(s));
             if (id !== 0) {
-                // A wider, invisible copy, so a thin pen line is easy to click
-                const hit = pathFor({ c: s.c, s: Math.max(s.s, 14), h: false, p: s.p });
+                // A wider, invisible copy, so a thin line is easy to click
+                const hit = pathFor(Object.assign({}, s, { s: Math.max(s.s, 14), h: false }));
                 hit.setAttribute("stroke-opacity", "0");
                 g.appendChild(hit);
             }
@@ -255,25 +276,23 @@
         return g;
     }
 
-    // Puts all the drawings on the page, where they were drawn: saved ones and the one being drawn. They aren't stretched
+    // Puts all the drawings on the page, where they were drawn: saved ones and the one being made. They aren't stretched
     // when the page is wider or narrower, as the words on it don't stretch either.
     function drawInk() {
         const layer = inkLayer();
         layer.replaceChildren();
         for (const { id, drawing: d } of saved) {
-            layer.appendChild(group(id, d.strokes, 1, id === activeId ? "fb-active" : ""));
+            layer.appendChild(group(id, d.strokes, id === activeId ? "fb-active" : ""));
         }
-        if (pending.length) {
-            layer.appendChild(group(0, pending, 1, ""));
+        const making = (mine ? mine.strokes : []).concat(sent);
+        if (making.length) {
+            layer.appendChild(group(0, making, ""));
         }
     }
 
-    function sendDrawn() {
-        send({ type: "drawn", drawing: pending.length ? JSON.stringify({ w: pendingWidth, strokes: pending }) : null });
-    }
-
-    function setTool(t, c) {
-        tool = t === "pen" || t === "marker" ? t : "select";
+    function setTool(t, c, s) {
+        tool = t === "pen" || t === "marker" || t === "shape" ? t : "select";
+        shape = SHAPES.has(s) ? s : "rect";
         toolColor = colour(c);
         document.documentElement.classList.toggle("fb-drawing", tool !== "select");
         if (tool !== "select") {
@@ -283,18 +302,30 @@
 
     const point = (e) => [Math.round(e.pageX), Math.round(e.pageY)];
 
+    // A shape from where the drag started to where the pointer is: a square or circle keeps its sides equal
+    function shapePoints(from, to) {
+        let [x1, y1] = from, [x2, y2] = to;
+        if (shape !== "rect") {
+            const side = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+            x2 = x1 + (x2 < x1 ? -side : side);
+            y2 = y1 + (y2 < y1 ? -side : side);
+        }
+        return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
+    }
+
     document.addEventListener("pointerdown", (e) => {
-        if (tool === "select" || e.button !== 0 || pending.length >= MAX_STROKES) {
+        if (tool === "select" || e.button !== 0) {
             return;
         }
         e.preventDefault();
-        if (!pending.length) {
-            pendingWidth = pageWidth();
-        }
-        const stroke = { c: toolColor, s: tool === "marker" ? 16 : 3, h: tool === "marker", p: point(e) };
+        window.focus(); // stopping the press above also stops the page taking the keyboard (for Ctrl+Z)
+        const at = point(e);
+        const stroke = tool === "shape"
+            ? { c: toolColor, s: 3, h: false, k: shape === "circle" ? "ellipse" : "rect", p: [at[0], at[1], at[0], at[1]] }
+            : { c: toolColor, s: tool === "marker" ? 16 : 3, h: tool === "marker", p: at };
         const path = pathFor(stroke);
         inkLayer().appendChild(path);
-        drawing = { stroke, path };
+        drawing = { stroke, path, from: at };
         try {
             e.target.setPointerCapture?.(e.pointerId);
         } catch {
@@ -307,7 +338,13 @@
             return;
         }
         e.preventDefault();
-        const p = drawing.stroke.p;
+        const stroke = drawing.stroke;
+        if (stroke.k) {
+            stroke.p = shapePoints(drawing.from, point(e)); // resizes as you drag
+            drawing.path.setAttribute("d", outline(stroke));
+            return;
+        }
+        const p = stroke.p;
         const [x, y] = point(e);
         const dx = x - p[p.length - 2], dy = y - p[p.length - 1];
         if (dx * dx + dy * dy < 4 || p.length >= MAX_POINTS * 2) {
@@ -321,10 +358,15 @@
         if (!drawing) {
             return;
         }
-        pending.push(drawing.stroke);
+        const { stroke, path } = drawing;
         drawing = null;
+        path.remove();
+        if (stroke.k && (stroke.p[2] - stroke.p[0] < 4 || stroke.p[3] - stroke.p[1] < 4)) {
+            return; // just a click, not a shape
+        }
+        sent.push(stroke);
         drawInk();
-        sendDrawn();
+        send({ type: "stroke", stroke: JSON.stringify(stroke), w: pageWidth() });
     }
     document.addEventListener("pointerup", endStroke, true);
     document.addEventListener("pointercancel", endStroke, true);
@@ -336,6 +378,18 @@
             e.stopPropagation();
         }
     }, true);
+
+    // Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) in the page undo and redo, like the buttons
+    document.addEventListener("keydown", (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey) {
+            return;
+        }
+        const key = e.key.toLowerCase();
+        if (key === "z" || key === "y") {
+            e.preventDefault();
+            send({ type: "key", key: key === "y" || e.shiftKey ? "redo" : "undo" });
+        }
+    });
 
     window.addEventListener("resize", () => drawInk());
 
@@ -349,10 +403,14 @@
         const { text } = index();
         const placed = [];
         saved = [];
+        mine = null;
+        sent = [];
         for (const item of items) {
             if (item.drawing) {
                 if (item.id) {
                     saved.push({ id: item.id, drawing: item.drawing });
+                } else {
+                    mine = item.drawing;
                 }
                 continue;
             }
@@ -426,14 +484,7 @@
         } else if (d.type === "focus" && Number.isInteger(d.id)) {
             focus(d.id);
         } else if (d.type === "tool") {
-            setTool(d.tool, d.color);
-        } else if (d.type === "undo") {
-            pending.pop();
-            drawInk();
-            sendDrawn();
-        } else if (d.type === "clearDrawing") {
-            pending = [];
-            drawInk();
+            setTool(d.tool, d.color, d.shape);
         }
     });
 

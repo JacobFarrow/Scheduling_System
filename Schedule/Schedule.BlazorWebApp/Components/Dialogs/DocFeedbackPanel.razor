@@ -1,6 +1,8 @@
 @* The feedback side of a document viewer: write feedback on the whole file, select words in the page, or draw on it with
-   the pen or highlighter (in a range of colours), and write feedback on just that part (it's shown in the page). Anyone can tick feedback off as done; Open shows what's
+   the pen, highlighter or shapes (in a range of colours), and write feedback on just that part (it's shown in the page).
+   Undo and redo step back and forward through the changes to the feedback being made. Anyone can tick feedback off as done; Open shows what's
    still to do, History everything, done or not. The highlights are drawn by js/doc-review-frame.js inside the page (js/doc-review.js passes messages). *@
+@using System.Collections.Immutable
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
@@ -35,14 +37,33 @@
                         <div class="fb-toolset" role="group" aria-label="What the mouse does in the page">
                             @ToolButton("select", Icons.Material.Rounded.TextFields, "Words", "Select words in the page to highlight them")
                             @ToolButton("marker", Icons.Material.Rounded.BorderColor, "Highlighter", "Draw over the page with a see-through highlighter")
-                            @ToolButton("pen", Icons.Material.Rounded.Draw, "Pen", "Draw on the page: circle, underline or point at things")
+                            @ToolButton("pen", Icons.Material.Rounded.Draw, "Pen", "Draw on the page: underline or point at things")
+                            @ToolButton("shape", Icons.Material.Rounded.Category, "Shapes", "Drag on the page to draw a square, rectangle or circle around things")
                         </div>
-                        <div class="fb-colors" role="radiogroup" aria-label="Colour">
-                            @foreach (string c in DocService.FeedbackColors)
-                            {
-                                <button type="button" role="radio" aria-checked="@(c == _color ? "true" : "false")" class="fb-color @(c == _color ? "on" : "")"
-                                        style="--c:@c" title="@ColorName(c)" aria-label="@ColorName(c)" @onclick="() => SetColorAsync(c)"></button>
-                            }
+                        @if (_tool == "shape")
+                        {
+                            <div class="fb-shapes" role="radiogroup" aria-label="Shape">
+                                @ShapeButton("square", Icons.Material.Rounded.CropSquare, "Square")
+                                @ShapeButton("rect", Icons.Material.Rounded.Crop169, "Rectangle")
+                                @ShapeButton("circle", Icons.Material.Rounded.PanoramaFishEye, "Circle")
+                            </div>
+                        }
+                        <div class="fb-colors-row">
+                            <div class="fb-colors" role="radiogroup" aria-label="Colour">
+                                @foreach (string c in DocService.FeedbackColors)
+                                {
+                                    <button type="button" role="radio" aria-checked="@(c == _color ? "true" : "false")" class="fb-color @(c == _color ? "on" : "")"
+                                            style="--c:@c" title="@ColorName(c)" aria-label="@ColorName(c)" @onclick="() => SetColorAsync(c)"></button>
+                                }
+                            </div>
+                            <div class="fb-history">
+                                <button type="button" class="fb-hbtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled="@(_undo.Count == 0)" @onclick="UndoAsync">
+                                    <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
+                                </button>
+                                <button type="button" class="fb-hbtn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled="@(_redo.Count == 0)" @onclick="RedoAsync">
+                                    <MudIcon Icon="@Icons.Material.Rounded.Redo" Size="Size.Small" />
+                                </button>
+                            </div>
                         </div>
                     </div>
                 }
@@ -51,8 +72,7 @@
                     <div class="fb-pending" style="--c:@_pending.Color">
                         <span class="fb-pending-label"><MudIcon Icon="@Icons.Material.Rounded.Draw" Size="Size.Small" /> On your drawing</span>
                         <span class="fb-pending-draw">
-                            @(_pending.Strokes == 1 ? "1 line" : $"{_pending.Strokes} lines") drawn on the page
-                            <button type="button" class="fb-link" @onclick="UndoAsync">Undo last line</button>
+                            @(_pending.StrokeCount == 1 ? "1 mark" : $"{_pending.StrokeCount} marks") on the page (lines and shapes)
                         </span>
                         <button type="button" class="fb-x" title="Rub it out and give feedback on the whole file instead" aria-label="Rub out the drawing"
                                 @onclick="ClearPendingAsync">
@@ -78,7 +98,12 @@
                     <span class="fb-tip">
                         @if (CanHighlight && _pending == null)
                         {
-                            @(_tool == "select" ? "Select words in the page to give feedback on just that part." : "Draw on the page, then say what should change.")
+                            @(_tool switch
+                            {
+                                "select" => "Select words in the page to give feedback on just that part.",
+                                "shape" => "Drag on the page to draw a shape around something, then say what should change.",
+                                _ => "Draw on the page, then say what should change."
+                            })
                         }
                     </span>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Size="Size.Small"
@@ -129,10 +154,20 @@
     .fb-tip { color: var(--app-muted); font-size: .74rem; }
     .fb-tools { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }
     .fb-toolset { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--app-sunken); }
-    .fb-tool { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--app-muted); font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; transition: background-color .15s, color .15s; }
+    .fb-tool { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: 8px; background: none; color: var(--app-muted); font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; transition: background-color .15s, color .15s; }
     .fb-tool:hover { color: var(--app-text); }
     .fb-tool.on { background: var(--app-surface); color: var(--app-primary); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
-    .fb-tool .mud-icon-root { font-size: 1.05rem; }
+    .fb-tool .mud-icon-root { font-size: 1rem; }
+    .fb-shapes { display: flex; gap: 6px; }
+    .fb-shape { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 5px 6px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-surface); color: var(--app-muted); font: inherit; font-size: .76rem; font-weight: 700; cursor: pointer; }
+    .fb-shape:hover { color: var(--app-text); }
+    .fb-shape.on { border-color: var(--app-primary); color: var(--app-primary); background: color-mix(in srgb, var(--app-primary) 8%, var(--app-surface)); }
+    .fb-shape .mud-icon-root { font-size: 1rem; }
+    .fb-colors-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .fb-history { display: flex; gap: 2px; flex-shrink: 0; }
+    .fb-hbtn { display: inline-flex; padding: 4px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-surface); color: var(--app-text); cursor: pointer; }
+    .fb-hbtn:hover:not(:disabled) { border-color: var(--app-primary); color: var(--app-primary); }
+    .fb-hbtn:disabled { color: var(--app-faint); cursor: default; }
     .fb-colors { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px; }
     .fb-color { width: 22px; height: 22px; padding: 0; border: 2px solid var(--app-surface); border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--app-line-strong); cursor: pointer; transition: transform .12s, box-shadow .12s; }
     .fb-color:hover { transform: scale(1.12); }
@@ -184,8 +219,24 @@
     /// <summary>Tells the viewer how much feedback is still to do (for its button).</summary>
     [Parameter] public EventCallback<int> OpenCountChanged { get; set; }
 
-    /// <summary>What the next feedback is on, not saved yet: highlighted words, or a drawing (with how many lines it has).</summary>
-    private record Pending(string? Quote, string Prefix, string Suffix, string Color, string? Drawing = null, int Strokes = 0);
+    /// <summary>
+    /// What the next feedback is on, not saved yet: highlighted words, or a drawing (its lines and shapes, each as the
+    /// JSON the page sent, and the page width they were drawn at).
+    /// </summary>
+    private record Pending(string? Quote, string Prefix, string Suffix, string Color, ImmutableList<string>? Strokes = null, int Width = 0)
+    {
+        public int StrokeCount => Strokes?.Count ?? 0;
+
+        /// <summary>The drawing as it's saved (see DocFeedback.Drawing), or null when nothing is drawn.</summary>
+        public string? Drawing => StrokeCount == 0 ? null : $"{{\"w\":{Width},\"strokes\":[{string.Join(",", Strokes!)}]}}";
+    }
+
+    private const int MaxStrokes = 200;
+
+    // Undo and redo: what the feedback being made looked like before each change (and after each undo)
+    private readonly Stack<Pending?> _undo = new();
+    private readonly Stack<Pending?> _redo = new();
+    private string _shape = "rect";
 
     private List<DocFeedback> _items = [];
     private HashSet<int> _missing = [];
@@ -224,6 +275,8 @@
         {
             _loadedDoc = DocId;
             _pending = null;
+            _undo.Clear();
+            _redo.Clear();
             _active = null;
             _missing = [];
             await LoadAsync();
@@ -261,6 +314,10 @@
         {
             marks.Add(new { id = 0, quote = _pending.Quote, prefix = _pending.Prefix, suffix = _pending.Suffix, color = _pending.Color, drawing = (string?)null });
         }
+        else if (_pending?.Drawing != null)
+        {
+            marks.Add(new { id = 0, quote = (string?)null, prefix = "", suffix = "", color = _pending.Color, drawing = _pending.Drawing });
+        }
         await JS.InvokeVoidAsync("docFeedback.show", FrameId, marks, _active);
     }
 
@@ -271,61 +328,123 @@
         {
             return; // a click somewhere: keep what was picked
         }
-        if (_pending?.Drawing != null)
-        {
-            await JS.InvokeVoidAsync("docFeedback.clearDrawing", FrameId);
-        }
-        _pending = new Pending(quote, prefix ?? "", suffix ?? "", _color);
+        await ChangeAsync(new Pending(quote, prefix ?? "", suffix ?? "", _color)); // takes the place of any drawing
         _tab = "open";
+    }
+
+    /// <summary>A line or shape finished in the page: it's added to the drawing being made (in place of any words picked).</summary>
+    [JSInvokable]
+    public async Task FrameStroke(string stroke, int width)
+    {
+        if (!IsStroke(stroke))
+        {
+            return;
+        }
+        Pending? drawing = _pending?.Strokes != null ? _pending : null;
+        if (drawing?.StrokeCount >= MaxStrokes)
+        {
+            Snackbar.Add($"That's a lot of drawing. Add this feedback first, then start another (up to {MaxStrokes} lines and shapes each).", Severity.Info);
+            await DrawAsync(); // takes the extra line back off the page
+            return;
+        }
+        Pending next = drawing == null
+            ? new Pending(null, "", "", _color, [stroke], Math.Max(1, width))
+            : drawing with { Strokes = drawing.Strokes!.Add(stroke) };
+        if (next.Drawing!.Length > DocService.MaxDrawing)
+        {
+            Snackbar.Add("That drawing is too big to keep. Add this feedback first, then start another.", Severity.Info);
+            await DrawAsync();
+            return;
+        }
+        await ChangeAsync(next);
+        _tab = "open";
+    }
+
+    /// <summary>Ctrl+Z or Ctrl+Y pressed in the page.</summary>
+    [JSInvokable]
+    public async Task FrameKey(string key)
+    {
+        if (key == "undo")
+        {
+            await UndoAsync();
+        }
+        else if (key == "redo")
+        {
+            await RedoAsync();
+        }
+    }
+
+    // A line or shape from the page: an object with points (anything else is ignored)
+    private static bool IsStroke(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("p", out var p) && p.ValueKind == System.Text.Json.JsonValueKind.Array;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Changes the feedback being made, so it can be undone.</summary>
+    private async Task ChangeAsync(Pending? next)
+    {
+        _undo.Push(_pending);
+        _redo.Clear();
+        _pending = next;
         StateHasChanged();
         await DrawAsync();
     }
 
-    [JSInvokable]
-    public async Task FrameDrawn(string? drawing)
+    private async Task UndoAsync()
     {
-        int strokes = drawing == null ? 0 : CountStrokes(drawing);
-        bool hadWords = _pending?.Quote != null;
-        _pending = strokes == 0 ? null : new Pending(null, "", "", _pending?.Drawing != null ? _pending.Color : _color, drawing, strokes);
-        _tab = "open";
-        StateHasChanged();
-        if (hadWords)
+        if (_undo.Count > 0)
         {
-            await DrawAsync(); // drawing takes the place of the words picked before
+            _redo.Push(_pending);
+            _pending = _undo.Pop();
+            StateHasChanged();
+            await DrawAsync();
         }
     }
 
-    private static int CountStrokes(string drawing)
+    private async Task RedoAsync()
     {
-        try
+        if (_redo.Count > 0)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(drawing);
-            return doc.RootElement.TryGetProperty("strokes", out var s) && s.ValueKind == System.Text.Json.JsonValueKind.Array ? s.GetArrayLength() : 0;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return 0;
+            _undo.Push(_pending);
+            _pending = _redo.Pop();
+            StateHasChanged();
+            await DrawAsync();
         }
     }
 
     private async Task SetToolAsync(string tool)
     {
         _tool = tool;
-        await JS.InvokeVoidAsync("docFeedback.tool", FrameId, _tool, _color);
+        await SendToolAsync();
     }
+
+    private async Task SetShapeAsync(string shape)
+    {
+        _tool = "shape";
+        _shape = shape;
+        await SendToolAsync();
+    }
+
+    private async Task SendToolAsync() => await JS.InvokeVoidAsync("docFeedback.tool", FrameId, _tool, _color, _shape);
 
     private async Task SetColorAsync(string color)
     {
         _color = color;
-        await JS.InvokeVoidAsync("docFeedback.tool", FrameId, _tool, _color);
-        if (_pending?.Quote != null)
+        await SendToolAsync();
+        if (_pending?.Quote != null && _pending.Color != color)
         {
-            _pending = _pending with { Color = color }; // recolour the words just picked
-            await DrawAsync();
+            await ChangeAsync(_pending with { Color = color }); // recolour the words just picked
         }
     }
-
-    private async Task UndoAsync() => await JS.InvokeVoidAsync("docFeedback.undo", FrameId);
 
     private static string ColorName(string c) => Array.IndexOf([.. DocService.FeedbackColors], c) switch
     {
@@ -335,6 +454,12 @@
     private RenderFragment ToolButton(string tool, string icon, string label, string tip) =>
         @<button type="button" class="fb-tool @(_tool == tool ? "on" : "")" title="@tip" aria-pressed="@(_tool == tool ? "true" : "false")"
                  @onclick="() => SetToolAsync(tool)">
+            <MudIcon Icon="@icon" Size="Size.Small" /> @label
+        </button>;
+
+    private RenderFragment ShapeButton(string shape, string icon, string label) =>
+        @<button type="button" role="radio" class="fb-shape @(_shape == shape ? "on" : "")" aria-checked="@(_shape == shape ? "true" : "false")"
+                 title="@label" @onclick="() => SetShapeAsync(shape)">
             <MudIcon Icon="@icon" Size="Size.Small" /> @label
         </button>;
 
@@ -355,15 +480,7 @@
         StateHasChanged();
     }
 
-    private async Task ClearPendingAsync()
-    {
-        if (_pending?.Drawing != null)
-        {
-            await JS.InvokeVoidAsync("docFeedback.clearDrawing", FrameId);
-        }
-        _pending = null;
-        await DrawAsync();
-    }
+    private async Task ClearPendingAsync() => await ChangeAsync(null);
 
     private async Task FocusAsync(DocFeedback f)
     {
@@ -388,11 +505,9 @@
                 return;
             }
             _text = "";
-            if (_pending?.Drawing != null)
-            {
-                await JS.InvokeVoidAsync("docFeedback.clearDrawing", FrameId); // it's shown as saved feedback now
-            }
             _pending = null;
+            _undo.Clear(); // it's saved feedback now (delete it to take it back)
+            _redo.Clear();
             await LoadAsync();
         }
         finally
