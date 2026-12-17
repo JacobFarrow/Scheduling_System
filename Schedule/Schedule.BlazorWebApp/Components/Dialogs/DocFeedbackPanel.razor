@@ -1,5 +1,5 @@
-@* The feedback side of a document viewer: write feedback on the whole file, or select words in the page and write
-   feedback on just that part (it's highlighted in the page). Anyone can tick feedback off as done; Open shows what's
+@* The feedback side of a document viewer: write feedback on the whole file, select words in the page, or draw on it with
+   the pen or highlighter (in a range of colours), and write feedback on just that part (it's shown in the page). Anyone can tick feedback off as done; Open shows what's
    still to do, History everything, done or not. The highlights are drawn by js/doc-review-frame.js inside the page (js/doc-review.js passes messages). *@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
@@ -29,11 +29,42 @@
         @if (_tab == "open")
         {
             <div class="fb-write">
-                @if (_pending != null)
+                @if (CanHighlight)
                 {
-                    <div class="fb-pending">
+                    <div class="fb-tools">
+                        <div class="fb-toolset" role="group" aria-label="What the mouse does in the page">
+                            @ToolButton("select", Icons.Material.Rounded.TextFields, "Words", "Select words in the page to highlight them")
+                            @ToolButton("marker", Icons.Material.Rounded.BorderColor, "Highlighter", "Draw over the page with a see-through highlighter")
+                            @ToolButton("pen", Icons.Material.Rounded.Draw, "Pen", "Draw on the page: circle, underline or point at things")
+                        </div>
+                        <div class="fb-colors" role="radiogroup" aria-label="Colour">
+                            @foreach (string c in DocService.FeedbackColors)
+                            {
+                                <button type="button" role="radio" aria-checked="@(c == _color ? "true" : "false")" class="fb-color @(c == _color ? "on" : "")"
+                                        style="--c:@c" title="@ColorName(c)" aria-label="@ColorName(c)" @onclick="() => SetColorAsync(c)"></button>
+                            }
+                        </div>
+                    </div>
+                }
+                @if (_pending?.Drawing != null)
+                {
+                    <div class="fb-pending" style="--c:@_pending.Color">
+                        <span class="fb-pending-label"><MudIcon Icon="@Icons.Material.Rounded.Draw" Size="Size.Small" /> On your drawing</span>
+                        <span class="fb-pending-draw">
+                            @(_pending.Strokes == 1 ? "1 line" : $"{_pending.Strokes} lines") drawn on the page
+                            <button type="button" class="fb-link" @onclick="UndoAsync">Undo last line</button>
+                        </span>
+                        <button type="button" class="fb-x" title="Rub it out and give feedback on the whole file instead" aria-label="Rub out the drawing"
+                                @onclick="ClearPendingAsync">
+                            <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
+                        </button>
+                    </div>
+                }
+                else if (_pending != null)
+                {
+                    <div class="fb-pending" style="--c:@_pending.Color">
                         <span class="fb-pending-label"><MudIcon Icon="@Icons.Material.Rounded.FormatQuote" Size="Size.Small" /> On this part</span>
-                        <q>@Short(_pending.Quote, 220)</q>
+                        <q>@Short(_pending.Quote!, 220)</q>
                         <button type="button" class="fb-x" title="Give feedback on the whole file instead" aria-label="Give feedback on the whole file instead"
                                 @onclick="ClearPendingAsync">
                             <MudIcon Icon="@Icons.Material.Rounded.Close" Size="Size.Small" />
@@ -42,12 +73,12 @@
                 }
                 <MudTextField @bind-Value="_text" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Sizing="InputSizing.Auto" MaxLines="10"
                               Immediate="true" MaxLength="DocService.MaxFeedback"
-                              Placeholder="@(_pending != null ? "What should change here?" : "Feedback on the whole file")" />
+                              Placeholder="@(_pending?.Drawing != null ? "What should change where you drew?" : _pending != null ? "What should change here?" : "Feedback on the whole file")" />
                 <div class="fb-write-row">
                     <span class="fb-tip">
                         @if (CanHighlight && _pending == null)
                         {
-                            <text>Select words in the page to give feedback on just that part.</text>
+                            @(_tool == "select" ? "Select words in the page to give feedback on just that part." : "Draw on the page, then say what should change.")
                         }
                     </span>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Size="Size.Small"
@@ -96,8 +127,21 @@
     .fb-write-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .fb-write-row .mud-button-root { flex-shrink: 0; white-space: nowrap; }
     .fb-tip { color: var(--app-muted); font-size: .74rem; }
-    .fb-pending { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 30px 8px 10px; border-left: 3px solid #2563eb; border-radius: 0 8px 8px 0; background: color-mix(in srgb, #3b82f6 10%, var(--app-surface)); }
-    .fb-pending-label { display: inline-flex; align-items: center; gap: 4px; color: #2563eb; font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+    .fb-tools { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }
+    .fb-toolset { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--app-sunken); }
+    .fb-tool { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--app-muted); font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; transition: background-color .15s, color .15s; }
+    .fb-tool:hover { color: var(--app-text); }
+    .fb-tool.on { background: var(--app-surface); color: var(--app-primary); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+    .fb-tool .mud-icon-root { font-size: 1.05rem; }
+    .fb-colors { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px; }
+    .fb-color { width: 22px; height: 22px; padding: 0; border: 2px solid var(--app-surface); border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--app-line-strong); cursor: pointer; transition: transform .12s, box-shadow .12s; }
+    .fb-color:hover { transform: scale(1.12); }
+    .fb-color.on { box-shadow: 0 0 0 2px var(--app-text); transform: scale(1.12); }
+    .fb-pending { --c: #2563eb; position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 30px 8px 10px; border-left: 4px solid var(--c); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--c) 12%, var(--app-surface)); }
+    .fb-pending-draw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .84rem; color: var(--app-text); }
+    .fb-pending-draw .fb-link { padding: 1px 6px; border: 0; border-radius: 6px; background: var(--app-surface); color: var(--app-muted); font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; }
+    .fb-pending-draw .fb-link:hover { color: var(--app-text); }
+    .fb-pending-label { display: inline-flex; align-items: center; gap: 4px; color: var(--app-muted); font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
     .fb-pending q { font-size: .84rem; color: var(--app-text); }
     .fb-x { position: absolute; top: 4px; right: 4px; display: inline-flex; padding: 3px; border: 0; border-radius: 50%; background: none; color: var(--app-muted); cursor: pointer; }
     .fb-x:hover { background: var(--app-sunken); color: var(--app-text); }
@@ -107,8 +151,10 @@
     .fb-item.active { border-color: #f97316; box-shadow: 0 0 0 2px color-mix(in srgb, #f97316 25%, transparent); }
     .fb-item.done { background: var(--app-sunken); }
     .fb-item.done .fb-text { color: var(--app-muted); }
-    .fb-quote { display: block; padding: 4px 8px; border: 0; border-left: 3px solid #eab308; border-radius: 0 6px 6px 0; background: color-mix(in srgb, #facc15 16%, var(--app-surface)); color: var(--app-text); font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
-    .fb-quote:hover { background: color-mix(in srgb, #facc15 30%, var(--app-surface)); }
+    .fb-quote { --c: #facc15; display: block; padding: 4px 8px; border: 0; border-left: 4px solid var(--c); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--c) 16%, var(--app-surface)); color: var(--app-text); font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
+    .fb-quote:hover { background: color-mix(in srgb, var(--c) 30%, var(--app-surface)); }
+    .fb-drawn { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; font-weight: 700; }
+    .fb-drawn .mud-icon-root { font-size: 1rem; color: var(--c); }
     .fb-item.done .fb-quote { border-left-color: var(--app-faint); background: var(--app-surface); cursor: default; }
     .fb-whole { align-self: flex-start; padding: 1px 8px; border-radius: 999px; background: var(--app-sunken); color: var(--app-muted); font-size: .7rem; font-weight: 700; }
     .fb-gone { color: #b45309; font-size: .72rem; }
@@ -138,13 +184,16 @@
     /// <summary>Tells the viewer how much feedback is still to do (for its button).</summary>
     [Parameter] public EventCallback<int> OpenCountChanged { get; set; }
 
-    private record Pending(string Quote, string Prefix, string Suffix);
+    /// <summary>What the next feedback is on, not saved yet: highlighted words, or a drawing (with how many lines it has).</summary>
+    private record Pending(string? Quote, string Prefix, string Suffix, string Color, string? Drawing = null, int Strokes = 0);
 
     private List<DocFeedback> _items = [];
     private HashSet<int> _missing = [];
     private Pending? _pending;
     private string _text = "";
     private string _tab = "open";
+    private string _tool = "select";
+    private string _color = DocService.FeedbackColors[0];
     private int? _active;
     private int? _editing;
     private string _editText = "";
@@ -205,12 +254,12 @@
         {
             return;
         }
-        var marks = Open.Where(f => f.Quote != null)
-            .Select(f => new { id = f.Id, quote = f.Quote, prefix = f.QuotePrefix ?? "", suffix = f.QuoteSuffix ?? "" })
+        var marks = Open.Where(f => f.Quote != null || f.Drawing != null)
+            .Select(f => new { id = f.Id, quote = f.Quote, prefix = f.QuotePrefix ?? "", suffix = f.QuoteSuffix ?? "", color = f.Color ?? DocService.FeedbackColors[0], drawing = f.Drawing })
             .ToList();
-        if (_pending != null)
+        if (_pending?.Quote != null)
         {
-            marks.Add(new { id = 0, quote = _pending.Quote, prefix = _pending.Prefix, suffix = _pending.Suffix });
+            marks.Add(new { id = 0, quote = _pending.Quote, prefix = _pending.Prefix, suffix = _pending.Suffix, color = _pending.Color, drawing = (string?)null });
         }
         await JS.InvokeVoidAsync("docFeedback.show", FrameId, marks, _active);
     }
@@ -222,11 +271,72 @@
         {
             return; // a click somewhere: keep what was picked
         }
-        _pending = new Pending(quote, prefix ?? "", suffix ?? "");
+        if (_pending?.Drawing != null)
+        {
+            await JS.InvokeVoidAsync("docFeedback.clearDrawing", FrameId);
+        }
+        _pending = new Pending(quote, prefix ?? "", suffix ?? "", _color);
         _tab = "open";
         StateHasChanged();
         await DrawAsync();
     }
+
+    [JSInvokable]
+    public async Task FrameDrawn(string? drawing)
+    {
+        int strokes = drawing == null ? 0 : CountStrokes(drawing);
+        bool hadWords = _pending?.Quote != null;
+        _pending = strokes == 0 ? null : new Pending(null, "", "", _pending?.Drawing != null ? _pending.Color : _color, drawing, strokes);
+        _tab = "open";
+        StateHasChanged();
+        if (hadWords)
+        {
+            await DrawAsync(); // drawing takes the place of the words picked before
+        }
+    }
+
+    private static int CountStrokes(string drawing)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(drawing);
+            return doc.RootElement.TryGetProperty("strokes", out var s) && s.ValueKind == System.Text.Json.JsonValueKind.Array ? s.GetArrayLength() : 0;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return 0;
+        }
+    }
+
+    private async Task SetToolAsync(string tool)
+    {
+        _tool = tool;
+        await JS.InvokeVoidAsync("docFeedback.tool", FrameId, _tool, _color);
+    }
+
+    private async Task SetColorAsync(string color)
+    {
+        _color = color;
+        await JS.InvokeVoidAsync("docFeedback.tool", FrameId, _tool, _color);
+        if (_pending?.Quote != null)
+        {
+            _pending = _pending with { Color = color }; // recolour the words just picked
+            await DrawAsync();
+        }
+    }
+
+    private async Task UndoAsync() => await JS.InvokeVoidAsync("docFeedback.undo", FrameId);
+
+    private static string ColorName(string c) => Array.IndexOf([.. DocService.FeedbackColors], c) switch
+    {
+        0 => "Yellow", 1 => "Green", 2 => "Blue", 3 => "Pink", 4 => "Orange", 5 => "Purple", 6 => "Red", _ => "Black"
+    };
+
+    private RenderFragment ToolButton(string tool, string icon, string label, string tip) =>
+        @<button type="button" class="fb-tool @(_tool == tool ? "on" : "")" title="@tip" aria-pressed="@(_tool == tool ? "true" : "false")"
+                 @onclick="() => SetToolAsync(tool)">
+            <MudIcon Icon="@icon" Size="Size.Small" /> @label
+        </button>;
 
     [JSInvokable]
     public async Task FrameClicked(int id)
@@ -247,13 +357,17 @@
 
     private async Task ClearPendingAsync()
     {
+        if (_pending?.Drawing != null)
+        {
+            await JS.InvokeVoidAsync("docFeedback.clearDrawing", FrameId);
+        }
         _pending = null;
         await DrawAsync();
     }
 
     private async Task FocusAsync(DocFeedback f)
     {
-        if (FrameId == null || f.IsDone || f.Quote == null)
+        if (FrameId == null || f.IsDone || (f.Quote == null && f.Drawing == null))
         {
             return;
         }
@@ -266,13 +380,18 @@
         _busy = true;
         try
         {
-            var (result, _) = await Docs.AddFeedbackAsync(GroupId, DocId, VersionNumber, _text, _pending?.Quote, _pending?.Prefix, _pending?.Suffix);
+            var (result, _) = await Docs.AddFeedbackAsync(GroupId, DocId, VersionNumber, _text, _pending?.Quote, _pending?.Prefix, _pending?.Suffix,
+                _pending?.Color, _pending?.Drawing);
             if (!result.Success)
             {
                 Snackbar.Add(result.Error, Severity.Warning);
                 return;
             }
             _text = "";
+            if (_pending?.Drawing != null)
+            {
+                await JS.InvokeVoidAsync("docFeedback.clearDrawing", FrameId); // it's shown as saved feedback now
+            }
             _pending = null;
             await LoadAsync();
         }
@@ -326,9 +445,15 @@
     {
         bool mine = f.CreatedById == _userId;
         <div class="fb-item @(f.Id == _active ? "active" : "") @(f.IsDone ? "done" : "")" id="fb-item-@f.Id">
-            @if (f.Quote != null)
+            @if (f.Drawing != null)
             {
-                <button type="button" class="fb-quote" title="@(f.IsDone || !CanHighlight ? "" : "Show it in the page")" @onclick="() => FocusAsync(f)">“@Short(f.Quote, 160)”</button>
+                <button type="button" class="fb-quote fb-drawn" style="--c:@(f.Color ?? DocService.FeedbackColors[0])" title="@(f.IsDone || !CanHighlight ? "" : "Show it in the page")" @onclick="() => FocusAsync(f)">
+                    <MudIcon Icon="@Icons.Material.Rounded.Draw" Size="Size.Small" /> Drawing on the page
+                </button>
+            }
+            else if (f.Quote != null)
+            {
+                <button type="button" style="--c:@(f.Color ?? DocService.FeedbackColors[0])" class="fb-quote" title="@(f.IsDone || !CanHighlight ? "" : "Show it in the page")" @onclick="() => FocusAsync(f)">“@Short(f.Quote, 160)”</button>
                 @if (!f.IsDone && CanHighlight && _missing.Contains(f.Id))
                 {
                     <span class="fb-gone">These words aren't in this version any more.</span>
