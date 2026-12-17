@@ -117,6 +117,7 @@ namespace Schedule.Core.Test.Services
             await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
             await _tasks.SendBackAsync(_test.Group.Id, id, "Needs a test", Boss);
             await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(id);
             await _tasks.ApproveWorkAsync(_test.Group.Id, id, Boss);
 
             List<NotificationKind> alexHeard = (await ForAsync(alex)).Select(n => n.Kind).Reverse().ToList();
@@ -149,6 +150,10 @@ namespace Schedule.Core.Test.Services
             await _tasks.ApproveStoryAsync(_test.Group.Id, work, Boss);
             await _tasks.AddFileAsync(_test.Group.Id, work, new NewFile("guide.html", [1]));
             await _tasks.MoveAsync(_test.Group.Id, work, TaskColumn.Review, 0);
+
+            // Work only reaches the supervisors' list once its peer and team reviews are done
+            Assert.Equal(new[] { story }, (await _tasks.GetReviewQueueAsync(_test.Group.Id)).Select(r => r.Card.Id));
+            await _test.ReadyForSupervisorAsync(work);
 
             List<ReviewItem> queue = await _tasks.GetReviewQueueAsync(_test.Group.Id);
 

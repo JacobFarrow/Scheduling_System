@@ -10,6 +10,17 @@ namespace Schedule.Core.Entities.Enums
         Done = 5
     }
 
+    /// <summary>
+    /// The three steps a card goes through in Review, in order: someone in the same team as the people on it, then someone
+    /// from another team, then a supervisor (whose approval finishes it).
+    /// </summary>
+    public enum ReviewStage
+    {
+        Peer = 1,
+        Team = 2,
+        Supervisor = 3
+    }
+
     /// <summary>How urgent a card is (optional).</summary>
     public enum TaskPriority
     {

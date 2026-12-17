@@ -21,6 +21,9 @@ namespace Schedule.Infrastructure.Persistence.Configurations
             builder.Property(t => t.ApprovedByName).HasMaxLength(200);
             builder.Property(t => t.SentBackByName).HasMaxLength(200);
             builder.Property(t => t.CompletedByName).HasMaxLength(200);
+            builder.Property(t => t.ReviewStage).HasConversion<string>().HasMaxLength(20);
+            builder.Property(t => t.PeerReviewedByName).HasMaxLength(200);
+            builder.Property(t => t.TeamReviewedByName).HasMaxLength(200);
 
             builder.HasOne(t => t.Group)
                 .WithMany()
@@ -29,6 +32,11 @@ namespace Schedule.Infrastructure.Persistence.Configurations
             builder.HasOne(t => t.Supervisor)
                 .WithMany()
                 .HasForeignKey(t => t.SupervisorId);
+
+            // Whoever picked up the current review step
+            builder.HasOne(t => t.Reviewer)
+                .WithMany()
+                .HasForeignKey(t => t.ReviewerId);
 
             builder.HasIndex(t => new { t.GroupId, t.Column });
         }

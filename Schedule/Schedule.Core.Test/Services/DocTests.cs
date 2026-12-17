@@ -109,6 +109,7 @@ namespace Schedule.Core.Test.Services
 
             await _tasks.ApproveStoryAsync(_test.Group.Id, card, Boss);
             await _tasks.MoveAsync(_test.Group.Id, card, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(card);
             await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
             DocSummary approved = Assert.Single((await LibraryAsync()).Docs);
             Assert.True(approved.Doc.IsApproved);
@@ -135,6 +136,7 @@ namespace Schedule.Core.Test.Services
             await _tasks.AddFileAsync(_test.Group.Id, approved, new NewFile("final.html", Page("Final")));
             await _tasks.ApproveStoryAsync(_test.Group.Id, approved, Boss);
             await _tasks.MoveAsync(_test.Group.Id, approved, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(approved);
             await _tasks.ApproveWorkAsync(_test.Group.Id, approved, Boss);
             await _tasks.DeleteAsync(_test.Group.Id, approved, Boss);
 
@@ -176,6 +178,7 @@ namespace Schedule.Core.Test.Services
             int finished = await CardAsync();
             await _tasks.ApproveStoryAsync(_test.Group.Id, finished, Boss);
             await _tasks.MoveAsync(_test.Group.Id, finished, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(finished);
             await _tasks.ApproveWorkAsync(_test.Group.Id, finished, Boss);
 
             // As things were before card files went to Docs: files on the cards only, and an approved copy of the
@@ -247,6 +250,7 @@ namespace Schedule.Core.Test.Services
             await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("final.html", Page("Final")));
             await _tasks.ApproveStoryAsync(_test.Group.Id, card, Boss);
             await _tasks.MoveAsync(_test.Group.Id, card, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(card);
             await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
             int approved = (await LibraryAsync()).Docs.Single(d => d.Doc.IsApproved).Doc.Id;
             Assert.False((await _docs.UpdateAsync(_test.Group.Id, approved, "Renamed", null, isSupervisor: false)).Success);
@@ -296,6 +300,7 @@ namespace Schedule.Core.Test.Services
             await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("final.html", Page("Final")));
             await _tasks.ApproveStoryAsync(_test.Group.Id, card, Boss);
             await _tasks.MoveAsync(_test.Group.Id, card, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(card);
             await _tasks.ApproveWorkAsync(_test.Group.Id, card, Boss);
 
             DocLibrary library = await LibraryAsync();

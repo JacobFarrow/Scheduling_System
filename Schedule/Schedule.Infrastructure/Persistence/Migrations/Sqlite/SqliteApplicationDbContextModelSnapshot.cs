@@ -1044,6 +1044,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<DateTimeOffset?>("LastUpdatedOn")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PeerReviewedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PeerReviewerId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Position")
                         .HasColumnType("INTEGER");
 
@@ -1052,6 +1059,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("ProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReviewStage")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ReviewerId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("SentBackByName")
@@ -1077,6 +1091,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<int?>("SupervisorId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("TeamReviewedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TeamReviewerId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1100,6 +1121,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
+
+                    b.HasIndex("ReviewerId");
 
                     b.HasIndex("SupervisorId");
 
@@ -1796,6 +1819,10 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .WithMany("Cards")
                         .HasForeignKey("ProjectId");
 
+                    b.HasOne("Schedule.Core.Entities.Employee", "Reviewer")
+                        .WithMany()
+                        .HasForeignKey("ReviewerId");
+
                     b.HasOne("Schedule.Core.Entities.Employee", "Supervisor")
                         .WithMany()
                         .HasForeignKey("SupervisorId");
@@ -1803,6 +1830,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("Group");
 
                     b.Navigation("Project");
+
+                    b.Navigation("Reviewer");
 
                     b.Navigation("Supervisor");
                 });

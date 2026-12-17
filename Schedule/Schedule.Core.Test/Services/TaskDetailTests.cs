@@ -92,6 +92,7 @@ namespace Schedule.Core.Test.Services
             await _tasks.AddChecklistItemAsync(_test.Group.Id, id, "Step");
             await _tasks.ApproveStoryAsync(_test.Group.Id, id, Supervisor);
             await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(id);
             await _tasks.ApproveWorkAsync(_test.Group.Id, id, Supervisor);
             int stepId = (await GetAsync(id)).Checklist[0].Id;
 
@@ -132,6 +133,7 @@ namespace Schedule.Core.Test.Services
             int id = await AddCardAsync();
             await _tasks.ApproveStoryAsync(_test.Group.Id, id, Supervisor);
             await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(id);
 
             await _tasks.SendBackAsync(_test.Group.Id, id, "Label the top shelves too", Supervisor);
 
@@ -152,6 +154,7 @@ namespace Schedule.Core.Test.Services
             await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.ThisSprint, 0); // reordering isn't recorded
             await _tasks.PickUpAsync(_test.Group.Id, id, alex.Id);
             await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(id);
             await _tasks.ApproveWorkAsync(_test.Group.Id, id, Supervisor);
 
             Assert.Equal(new[]

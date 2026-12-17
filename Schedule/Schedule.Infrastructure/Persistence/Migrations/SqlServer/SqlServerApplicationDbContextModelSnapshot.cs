@@ -1088,6 +1088,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<DateTimeOffset?>("LastUpdatedOn")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("PeerReviewedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("PeerReviewerId")
+                        .HasColumnType("int");
+
                     b.Property<int>("Position")
                         .HasColumnType("int");
 
@@ -1096,6 +1103,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                         .HasColumnType("nvarchar(20)");
 
                     b.Property<int?>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReviewStage")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("ReviewerId")
                         .HasColumnType("int");
 
                     b.Property<string>("SentBackByName")
@@ -1121,6 +1135,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<int?>("SupervisorId")
                         .HasColumnType("int");
 
+                    b.Property<string>("TeamReviewedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("TeamReviewerId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1144,6 +1165,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
+
+                    b.HasIndex("ReviewerId");
 
                     b.HasIndex("SupervisorId");
 
@@ -1853,6 +1876,10 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                         .WithMany("Cards")
                         .HasForeignKey("ProjectId");
 
+                    b.HasOne("Schedule.Core.Entities.Employee", "Reviewer")
+                        .WithMany()
+                        .HasForeignKey("ReviewerId");
+
                     b.HasOne("Schedule.Core.Entities.Employee", "Supervisor")
                         .WithMany()
                         .HasForeignKey("SupervisorId");
@@ -1860,6 +1887,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("Group");
 
                     b.Navigation("Project");
+
+                    b.Navigation("Reviewer");
 
                     b.Navigation("Supervisor");
                 });

@@ -95,6 +95,9 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
             TaskDialogAction.UnapproveStory => await UnapproveStoryAsync(card),
             TaskDialogAction.ApproveWork => await ApproveWorkAsync(card),
             TaskDialogAction.SendBack => await SendBackAsync(card),
+            TaskDialogAction.TakeReview => await TakeReviewAsync(card),
+            TaskDialogAction.ApproveReview => await ApproveReviewAsync(card),
+            TaskDialogAction.DropReview => await DropReviewAsync(card),
             _ => true
         };
     }
@@ -117,20 +120,51 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
     public async Task<bool> ApproveWorkAsync(TaskCard card) =>
         Done(await tasks.ApproveWorkAsync(GroupId, card.Id, Actor), $"\"{card.Title}\" is finished and in Completed");
 
+    /// <summary>
+    /// A supervisor sends a card back: to Work in progress (the usual; it then goes through every review step again), or
+    /// keeping it in its review step for a small fix.
+    /// </summary>
     public async Task<bool> SendBackAsync(TaskCard card)
     {
-        var parameters = new DialogParameters<TextPromptDialog>
+        var parameters = new DialogParameters<SendBackDialog>
         {
-            { d => d.Title, "Send it back" },
-            { d => d.Message, $"\"{card.Title}\" goes back to Work in progress. Say what still needs doing, so they know what to fix." },
-            { d => d.Label, "What still needs doing?" },
-            { d => d.ConfirmText, "Send back" }
+            { d => d.CardTitle, card.Title },
+            { d => d.StageName, TaskService.StageName(card.ReviewStage ?? ReviewStage.Supervisor) }
         };
-        IDialogReference dialog = await dialogs.ShowAsync<TextPromptDialog>(null, parameters,
-            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
-        return await dialog.Result is { Canceled: false, Data: string note } &&
-               Done(await tasks.SendBackAsync(GroupId, card.Id, note, Actor), "Sent back to Work in progress");
+        IDialogReference dialog = await dialogs.ShowAsync<SendBackDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        if (await dialog.Result is not { Canceled: false, Data: SendBackDialog.SendBackChoice choice })
+        {
+            return false;
+        }
+        return Done(await tasks.SendBackAsync(GroupId, card.Id, choice.Note, Actor, choice.KeepInReview),
+            choice.KeepInReview ? "Changes asked for. It stays in review until you finish it." : "Sent back to Work in progress");
     }
+
+    // ---------- the review steps ----------
+
+    /// <summary>Picks up the card's current review step, so others know it's being done.</summary>
+    public async Task<bool> TakeReviewAsync(TaskCard card) =>
+        Done(await tasks.TakeReviewAsync(GroupId, card.Id, Actor), $"You're doing the {Step(card)} of \"{card.Title}\"");
+
+    /// <summary>Approves the current review step: on to the next one, or finished after the supervisor review.</summary>
+    public async Task<bool> ApproveReviewAsync(TaskCard card)
+    {
+        ReviewStage stage = card.ReviewStage ?? ReviewStage.Supervisor;
+        string message = stage switch
+        {
+            ReviewStage.Peer => $"Peer review approved. \"{card.Title}\" moves on to team review.",
+            ReviewStage.Team => $"Team review approved. \"{card.Title}\" moves on to supervisor review.",
+            _ => $"\"{card.Title}\" is finished and in Completed"
+        };
+        return Done(await tasks.ApproveReviewAsync(GroupId, card.Id, Actor), message);
+    }
+
+    /// <summary>Lets the current review step go, for someone else to do.</summary>
+    public async Task<bool> DropReviewAsync(TaskCard card) =>
+        Done(await tasks.DropReviewAsync(GroupId, card.Id, Actor), "Someone else can pick up the review now");
+
+    private static string Step(TaskCard card) => TaskService.StageName(card.ReviewStage ?? ReviewStage.Supervisor).ToLowerInvariant();
 
     /// <summary>Moves a card to a column (a supervisor moving it out of the Backlog approves its story).</summary>
     public async Task<bool> MoveAsync(TaskCard card, TaskColumn column, int index = int.MaxValue)
@@ -139,7 +173,7 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
         Result result = await tasks.MoveAsync(GroupId, card.Id, column, index, Actor);
         string? message = !result.Success || card.Column == column ? null
             : approving ? $"Story approved, and \"{card.Title}\" moved to {TaskService.ColumnName(column)}"
-            : column == TaskColumn.Review ? $"\"{card.Title}\" is ready for a supervisor to review"
+            : column == TaskColumn.Review ? $"\"{card.Title}\" is in Review, waiting for a peer review."
             : null;
         return Done(result, message);
     }

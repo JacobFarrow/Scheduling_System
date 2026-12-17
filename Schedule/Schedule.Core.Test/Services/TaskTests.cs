@@ -217,6 +217,7 @@ namespace Schedule.Core.Test.Services
             int id = await AddAsync(title);
             await _tasks.ApproveStoryAsync(_test.Group.Id, id, Supervisor);
             await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(id);
             return id;
         }
 
