@@ -435,7 +435,15 @@
                                     <MudIcon Icon="@Icons.Material.Rounded.RateReview" Size="Size.Small" /> Review
                                 </button>
                             }
-                            @if (myReview || (canTake && stage == ReviewStage.Supervisor) || _isBoss)
+                            @if (_isBoss)
+                            {
+                                @* A supervisor finishes it in one click, whatever step it's on (approving one step is in the ... menu) *@
+                                <button class="mini ok" @onclick="() => MarkDoneAsync(card)"
+                                        title="@(stage == ReviewStage.Supervisor ? "Approve as finished" : "Mark it done now, skipping the rest of its review")">
+                                    <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Size="Size.Small" /> Done
+                                </button>
+                            }
+                            else if (myReview || (canTake && stage == ReviewStage.Supervisor))
                             {
                                 <button class="mini ok" @onclick="() => ApproveReviewAsync(card)"
                                         title="@(stage == ReviewStage.Supervisor ? "Approve as finished" : $"Approve the {TaskService.StageName(stage).ToLowerInvariant()} and move it on")">
@@ -453,8 +461,14 @@
                             }
                             @if (_isBoss)
                             {
-                                @* A supervisor can override: finish it now, or put it on any review step *@
+                                @* A supervisor can override: finish it now, approve just this step, or put it on any review step *@
                                 <MudMenuItem Icon="@Icons.Material.Rounded.TaskAlt" OnClick="() => MarkDoneAsync(card)">Mark done</MudMenuItem>
+                                @if (column == TaskColumn.Review && (card.ReviewStage ?? ReviewStage.Supervisor) is var now && now != ReviewStage.Supervisor)
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Check" OnClick="() => ApproveReviewAsync(card)">
+                                        Approve the @TaskService.StageName(now).ToLowerInvariant()
+                                    </MudMenuItem>
+                                }
                                 @foreach (ReviewStage s in Enum.GetValues<ReviewStage>())
                                 {
                                     <MudMenuItem Icon="@Icons.Material.Rounded.RateReview" OnClick="() => SetReviewStageAsync(card, s)"

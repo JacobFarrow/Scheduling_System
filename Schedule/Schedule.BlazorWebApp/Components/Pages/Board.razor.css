@@ -291,6 +291,7 @@
 
 .tcard-foot {
     display: flex;
+    flex-wrap: wrap; /* buttons go onto a second line when the card is narrow */
     align-items: center;
     justify-content: space-between;
     gap: 6px;
@@ -306,6 +307,8 @@
 
 .tcard-actions {
     display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 4px;
     margin-left: auto;
