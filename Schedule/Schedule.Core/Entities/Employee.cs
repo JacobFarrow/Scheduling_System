@@ -56,6 +56,10 @@ namespace Schedule.Core.Entities
         public int? BirthMonth { get; set; }
         public int? BirthDay { get; set; }
 
+        /// <summary>The team they're in within the group (see <see cref="WorkTeam"/>), or null for none.</summary>
+        public int? TeamId { get; set; }
+        public WorkTeam Team { get; set; }
+
         public List<Shift> Shifts { get; set; } = new();
         public List<MeetingAttendee> Meetings { get; set; } = new();
     }

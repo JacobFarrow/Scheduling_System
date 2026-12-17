@@ -385,3 +385,201 @@ tbody tr:hover .avatar {
 .status {
     font-weight: 700;
 }
+
+/* ---------- teams: smaller teams inside the group ---------- */
+.people-page ::deep .teams-card {
+    padding: 18px 20px;
+    margin-bottom: 16px;
+}
+
+.teams-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.teams-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: color-mix(in srgb, #0d9488 14%, var(--app-surface));
+    color: #0d9488;
+}
+
+.teams-intro {
+    flex: 1;
+    min-width: 0;
+}
+
+.teams-head ::deep .teams-new {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.teams-card ::deep .teams-none {
+    padding-left: 52px;
+}
+
+.teams {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 10px;
+}
+
+/* Each team: its colour down the left, its name and how many people; picking one shows just its people */
+.team-tile {
+    --c: var(--app-line-strong);
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    min-height: 58px;
+    border: 1px solid var(--app-line);
+    border-left: 4px solid var(--c);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--c) 6%, var(--app-surface));
+    transition: border-color .15s, box-shadow .15s, background .15s;
+}
+
+button.team-tile,
+.team-pick {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 8px 12px;
+    border-top: 0;
+    border-right: 0;
+    border-bottom: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+button.team-tile {
+    border: 1px solid var(--app-line);
+    border-left: 4px solid var(--c);
+    background: var(--app-surface);
+}
+
+.team-pick {
+    border: 0;
+}
+
+.team-tile:hover {
+    box-shadow: 0 2px 10px rgba(15, 23, 41, .08);
+}
+
+.team-tile.on {
+    border-color: var(--c);
+    background: color-mix(in srgb, var(--c) 14%, var(--app-surface));
+    box-shadow: 0 0 0 1px var(--c);
+}
+
+.team-tile.all {
+    --c: var(--app-primary);
+}
+
+.team-tile.none {
+    --c: #94a3b8;
+    border-style: dashed;
+    border-left-style: solid;
+}
+
+.team-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    font-weight: 700;
+    font-size: .92rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.team-count {
+    color: var(--app-muted);
+    font-size: .76rem;
+}
+
+.team-tile ::deep .team-menu {
+    align-self: center;
+    margin-right: 2px;
+}
+
+.team-dot {
+    flex-shrink: 0;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c);
+}
+
+/* A person's team in the list: a coloured label (a button for supervisors, to change it) */
+.team-chip {
+    --c: #94a3b8;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 200px;
+    padding: 2px 10px;
+    border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c) 12%, var(--app-surface));
+    color: color-mix(in srgb, var(--c) 70%, var(--app-ink-mix));
+    font: inherit;
+    font-size: .75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.team-chip.pick {
+    padding-right: 4px;
+    cursor: pointer;
+}
+
+.team-chip.pick:hover {
+    border-color: var(--c);
+}
+
+.team-chip.empty {
+    border-style: dashed;
+    background: none;
+    color: var(--app-muted);
+    font-weight: 600;
+}
+
+.team-chip ::deep .mud-icon-root {
+    font-size: 1rem;
+    opacity: .7;
+}
+
+/* In a person's team menu */
+::deep .team-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+::deep .team-option .team-dot {
+    width: 10px;
+    height: 10px;
+}
+
+@media (max-width: 600px) {
+    .teams-head {
+        flex-wrap: wrap;
+    }
+
+    .teams-card ::deep .teams-none {
+        padding-left: 0;
+    }
+}

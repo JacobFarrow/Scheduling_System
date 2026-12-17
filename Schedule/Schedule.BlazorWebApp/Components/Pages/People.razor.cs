@@ -27,6 +27,7 @@ public partial class People : ComponentBase
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private AccountEmails Emails { get; set; } = default!;
+    [Inject] private TeamService TeamService { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -39,6 +40,20 @@ public partial class People : ComponentBase
     private string _currentUserId = "";
     private bool _loading = true;
     private bool _isBoss;
+
+    // Smaller teams inside the group, and which one the list is showing (null: everyone; 0: people with no team)
+    private List<TeamService.TeamSummary> _teams = [];
+    private int? _teamFilter;
+
+    private TeamService.TeamSummary? TeamOf(PersonAccount p) =>
+        p.Employee.TeamId is int id ? _teams.FirstOrDefault(t => t.Id == id) : null;
+
+    private IEnumerable<PersonAccount> Shown => _teamFilter switch
+    {
+        null => _people,
+        0 => _people.Where(p => TeamOf(p) == null),
+        int id => _people.Where(p => p.Employee.TeamId == id)
+    };
 
     /// <summary>Only supervisors can see the join code or change the group and who's in it.</summary>
     [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(_group))]
@@ -59,6 +74,11 @@ public partial class People : ComponentBase
         _loading = true;
         List<PersonAccount> everyone = _group == null ? [] : await Accounts.GetPeopleAsync(_group.Id);
         _people = everyone.Where(p => p.IsActive).ToList();
+        _teams = _group == null ? [] : await TeamService.GetAsync(_group.Id);
+        if (_teamFilter is int f && f != 0 && _teams.All(t => t.Id != f))
+        {
+            _teamFilter = null; // the team it was showing has gone
+        }
         // People who were removed go in the archive (supervisors only), most recently removed first
         _archived = _isBoss
             ? everyone.Where(p => !p.IsActive).OrderByDescending(p => p.RemovedOn).ThenBy(p => p.Employee.Name).ToList()
@@ -311,6 +331,105 @@ public partial class People : ComponentBase
         Snackbar.Add(result.Success ? $"{p.Employee.Name} removed and moved to the archive" : result.Error,
             result.Success ? Severity.Success : Severity.Error);
         await LoadAsync();
+    }
+
+    // ---------- teams (supervisors only) ----------
+
+    /// <summary>Makes a new team; from a person's team menu, it puts them in it too.</summary>
+    private async Task NewTeamAsync() => await NewTeamAsync(null);
+
+    private async Task NewTeamAsync(PersonAccount? forPerson)
+    {
+        if (!CanManage)
+        {
+            return;
+        }
+        string color = TeamService.Colors[_teams.Count % TeamService.Colors.Count];
+        ProjectDialog.ProjectDialogResult? input = await OpenTeamDialogAsync("", color, isNew: true);
+        if (input == null || !CanManage)
+        {
+            return;
+        }
+
+        var (result, teamId) = await TeamService.AddAsync(_group.Id, input.Name, input.Color);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Error);
+            return;
+        }
+        if (forPerson != null)
+        {
+            await TeamService.AssignAsync(_group.Id, forPerson.Employee.Id, teamId);
+            forPerson.Employee.TeamId = teamId;
+        }
+        Snackbar.Add(forPerson == null ? $"{input.Name} team made" : $"{input.Name} team made, with {forPerson.Employee.Name} in it", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task EditTeamAsync(TeamService.TeamSummary team)
+    {
+        ProjectDialog.ProjectDialogResult? input = await OpenTeamDialogAsync(team.Name, team.Color, isNew: false);
+        if (input == null || !CanManage)
+        {
+            return;
+        }
+
+        Result result = await TeamService.UpdateAsync(_group.Id, team.Id, input.Name, input.Color);
+        Snackbar.Add(result.Success ? "Team saved" : result.Error, result.Success ? Severity.Success : Severity.Error);
+        await LoadAsync();
+    }
+
+    private async Task DeleteTeamAsync(TeamService.TeamSummary team)
+    {
+        string who = team.Members switch
+        {
+            0 => "Nobody is in it.",
+            1 => "The 1 person in it stays in the group, just without a team.",
+            int n => $"The {n} people in it stay in the group, just without a team."
+        };
+        bool? confirmed = await DialogService.ShowMessageBoxAsync($"Delete the {team.Name} team?", who,
+            yesText: "Delete team", cancelText: "Cancel");
+        if (confirmed != true || !CanManage)
+        {
+            return;
+        }
+
+        Result result = await TeamService.DeleteAsync(_group.Id, team.Id);
+        Snackbar.Add(result.Success ? $"{team.Name} team deleted" : result.Error, result.Success ? Severity.Success : Severity.Error);
+        await LoadAsync();
+    }
+
+    private async Task AssignAsync(PersonAccount p, int? teamId)
+    {
+        if (!CanManage)
+        {
+            return;
+        }
+
+        Result result = await TeamService.AssignAsync(_group.Id, p.Employee.Id, teamId);
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error, Severity.Error);
+        }
+        await LoadAsync();
+    }
+
+    private async Task<ProjectDialog.ProjectDialogResult?> OpenTeamDialogAsync(string name, string color, bool isNew)
+    {
+        var parameters = new DialogParameters<ProjectDialog>
+        {
+            { d => d.Noun, "team" },
+            { d => d.Intro, "A smaller team inside the group. Put people in it from the Team column in the list of people." },
+            { d => d.Placeholder, "Night crew" },
+            { d => d.MaxName, TeamService.MaxName },
+            { d => d.Name, name },
+            { d => d.ProjectColor, color },
+            { d => d.IsNew, isNew }
+        };
+        IDialogReference dialog = await DialogService.ShowAsync<ProjectDialog>(null, parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small });
+        DialogResult? result = await dialog.Result;
+        return result is { Canceled: false, Data: ProjectDialog.ProjectDialogResult r } ? r : null;
     }
 
     private async Task<PersonDialogResult?> OpenPersonDialogAsync(DialogParameters<PersonDialog> parameters)

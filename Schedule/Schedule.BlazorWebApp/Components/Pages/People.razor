@@ -1,6 +1,7 @@
 @page "/people"
 @attribute [Authorize(Policy = Security.Policies.Staff)]
 @using Microsoft.AspNetCore.Authorization
+@using Schedule.Core.Services
 
 <PageTitle>People</PageTitle>
 
@@ -84,6 +85,76 @@
         </MudAlert>
     }
 
+    @if (_group != null && (_isBoss || _teams.Count > 0))
+    {
+        @* Smaller teams inside the group: supervisors make them and put people in them. Pick one to see just its people. *@
+        <MudPaper Elevation="0" Outlined="true" Class="card teams-card">
+            <div class="teams-head">
+                <span class="teams-mark"><MudIcon Icon="@Icons.Material.Rounded.Diversity3" /></span>
+                <div class="teams-intro">
+                    <MudText Typo="Typo.h6">Teams</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                        @if (_isBoss)
+                        {
+                            <text>The smaller teams people work in. Make a team, then pick each person's team in the list below.</text>
+                        }
+                        else
+                        {
+                            <text>The smaller teams people work in. Pick one to see who's in it.</text>
+                        }
+                    </MudText>
+                </div>
+                @if (_isBoss)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Add"
+                               OnClick="NewTeamAsync" Class="teams-new">New team</MudButton>
+                }
+            </div>
+
+            @if (_teams.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary teams-none">No teams yet.</MudText>
+            }
+            else
+            {
+                <div class="teams" role="group" aria-label="Show people in">
+                    <button type="button" class="team-tile all @(_teamFilter == null ? "on" : "")" aria-pressed="@(_teamFilter == null ? "true" : "false")"
+                            @onclick="() => _teamFilter = null">
+                        <span class="team-name">Everyone</span>
+                        <span class="team-count">@_people.Count @(_people.Count == 1 ? "person" : "people")</span>
+                    </button>
+                    @foreach (TeamService.TeamSummary t in _teams)
+                    {
+                        <div class="team-tile @(_teamFilter == t.Id ? "on" : "")" style="--c:@t.Color">
+                            <button type="button" class="team-pick" aria-pressed="@(_teamFilter == t.Id ? "true" : "false")"
+                                    @onclick="() => _teamFilter = _teamFilter == t.Id ? null : t.Id">
+                                <span class="team-name"><span class="team-dot"></span>@t.Name</span>
+                                <span class="team-count">@t.Members @(t.Members == 1 ? "person" : "people")</span>
+                            </button>
+                            @if (_isBoss)
+                            {
+                                <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" Dense="true" Class="team-menu"
+                                         AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="@($"Options for {t.Name}")">
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => EditTeamAsync(t)">Rename or recolour</MudMenuItem>
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Delete" IconColor="Color.Error" OnClick="() => DeleteTeamAsync(t)">Delete team</MudMenuItem>
+                                </MudMenu>
+                            }
+                        </div>
+                    }
+                    @if (_people.Any(p => TeamOf(p) == null))
+                    {
+                        int loose = _people.Count(p => TeamOf(p) == null);
+                        <button type="button" class="team-tile none @(_teamFilter == 0 ? "on" : "")" aria-pressed="@(_teamFilter == 0 ? "true" : "false")"
+                                @onclick="() => _teamFilter = _teamFilter == 0 ? null : 0">
+                            <span class="team-name">No team</span>
+                            <span class="team-count">@loose @(loose == 1 ? "person" : "people")</span>
+                        </button>
+                    }
+                </div>
+            }
+        </MudPaper>
+    }
+
     <MudPaper Elevation="0" Outlined="true" Class="card">
         @if (_loading)
         {
@@ -97,6 +168,10 @@
                         <th>Name</th>
                         <th>Email</th>
                         <th>Role</th>
+                        @if (_teams.Count > 0 || _isBoss)
+                        {
+                            <th>Team</th>
+                        }
                         @if (_isBoss)
                         {
                             <th>Status</th>
@@ -105,7 +180,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (PersonAccount p in _people)
+                    @foreach (PersonAccount p in Shown)
                     {
                         <tr>
                             <td class="who">
@@ -120,6 +195,55 @@
                             <td class="role-cell">
                                 <span class="role @(p.IsBoss ? "boss" : "")">@(p.IsBoss ? "Supervisor" : "Employee")</span>
                             </td>
+                            @if (_teams.Count > 0 || _isBoss)
+                            {
+                                TeamService.TeamSummary? team = TeamOf(p);
+                                <td class="team-cell">
+                                    @if (_isBoss)
+                                    {
+                                        <MudMenu Dense="true" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft"
+                                                 aria-label="@($"Team for {p.Employee.Name}")">
+                                            <ActivatorContent Context="menu">
+                                                <button type="button" class="team-chip pick @(team == null ? "empty" : "")" style="--c:@(team?.Color ?? "#94a3b8")"
+                                                        title="Change @p.Employee.Name's team" @onclick="menu.OpenAsync">
+                                                    @if (team != null)
+                                                    {
+                                                        <span class="team-dot"></span>@team.Name
+                                                    }
+                                                    else
+                                                    {
+                                                        <text>No team</text>
+                                                    }
+                                                    <MudIcon Icon="@Icons.Material.Rounded.ExpandMore" Size="Size.Small" />
+                                                </button>
+                                            </ActivatorContent>
+                                            <ChildContent>
+                                                @foreach (TeamService.TeamSummary t in _teams)
+                                                {
+                                                    <MudMenuItem OnClick="() => AssignAsync(p, t.Id)">
+                                                        <span class="team-option" style="--c:@t.Color">
+                                                            <span class="team-dot"></span>@t.Name
+                                                            @if (team?.Id == t.Id)
+                                                            {
+                                                                <MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />
+                                                            }
+                                                        </span>
+                                                    </MudMenuItem>
+                                                }
+                                                @if (team != null)
+                                                {
+                                                    <MudMenuItem Icon="@Icons.Material.Rounded.PersonOff" OnClick="() => AssignAsync(p, null)">No team</MudMenuItem>
+                                                }
+                                                <MudMenuItem Icon="@Icons.Material.Rounded.Add" OnClick="() => NewTeamAsync(p)">New team…</MudMenuItem>
+                                            </ChildContent>
+                                        </MudMenu>
+                                    }
+                                    else if (team != null)
+                                    {
+                                        <span class="team-chip" style="--c:@team.Color"><span class="team-dot"></span>@team.Name</span>
+                                    }
+                                </td>
+                            }
                             @if (_isBoss)
                             {
                             <td class="status-cell">

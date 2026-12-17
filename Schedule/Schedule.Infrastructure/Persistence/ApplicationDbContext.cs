@@ -47,6 +47,7 @@ namespace Schedule.Infrastructure.Persistence
         public DbSet<DocVersion> DocVersions { get; set; }
         public DbSet<DocFolder> DocFolders { get; set; }
         public DbSet<DocFeedback> DocFeedback { get; set; }
+        public DbSet<WorkTeam> WorkTeams { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IClock clock, ICurrentUserService currentUserService)
             : this((DbContextOptions)options, clock, currentUserService)
