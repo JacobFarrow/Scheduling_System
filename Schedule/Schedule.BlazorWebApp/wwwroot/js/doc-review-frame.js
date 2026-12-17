@@ -250,12 +250,90 @@
                     s: Math.min(40, Math.max(1, Number(s.s) || 3)),
                     h: !!s.h,
                     k: s.k === "rect" || s.k === "ellipse" ? s.k : undefined,
-                    p: s.p.slice(0, MAX_POINTS * 2)
+                    p: s.p.slice(0, MAX_POINTS * 2),
+                    a: typeof s.a === "string" && s.a.length <= 400 && /^[\w#\-:.\/]*$/.test(s.a) ? s.a : undefined,
+                    o: Array.isArray(s.o) && s.o.length === 2 && s.o.every(Number.isFinite) ? s.o : undefined
                 }));
             return strokes.length ? { w: d.w, strokes } : null;
         } catch {
             return null;
         }
+    }
+
+    // ---------- keeping drawings with the part of the page they were drawn on ----------
+    // Each line or shape remembers the part of the page under it ("a": the way to it from the page, or from the nearest
+    // part with an id) and where that part was ("o"). It's shown moved along with that part, and not at all while that
+    // part is hidden (e.g. a page with steps, where Next hides one step and shows the next).
+
+    const isMark = (el) => el.nodeName === "MARK" && el.dataset.fb !== undefined;
+
+    // An element's place among its parent's elements, not counting the highlight marks this script adds
+    function place(el) {
+        let i = 0;
+        for (let s = el.previousElementSibling; s; s = s.previousElementSibling) {
+            if (!isMark(s)) {
+                i++;
+            }
+        }
+        return i;
+    }
+
+    function anchorAt(x, y) {
+        let el = document.elementFromPoint(x - window.scrollX, y - window.scrollY);
+        if (!el || el === document.documentElement || el.closest("svg.fb-ink")) {
+            return null;
+        }
+        // The block it's in (a paragraph or box, not a single word)
+        while (el.parentElement && el !== document.body && (isMark(el) || getComputedStyle(el).display.startsWith("inline"))) {
+            el = el.parentElement;
+        }
+        if (el === document.body || !document.body.contains(el)) {
+            return null;
+        }
+        const steps = [];
+        let at = el;
+        while (at && at !== document.body && !at.id) {
+            steps.unshift(place(at));
+            at = at.parentElement;
+        }
+        if (!at) {
+            return null;
+        }
+        const start = at === document.body ? "" : "#" + at.id;
+        if (start && !/^#[\w\-:.]+$/.test(start)) {
+            return null;
+        }
+        const r = el.getBoundingClientRect();
+        return { a: [start].concat(steps).join("/"), o: [Math.round(r.left + window.scrollX), Math.round(r.top + window.scrollY)] };
+    }
+
+    function findAnchor(a) {
+        const parts = a.split("/");
+        let el = parts[0] ? document.getElementById(parts[0].slice(1)) : document.body;
+        for (const step of parts.slice(1)) {
+            if (!el) {
+                return null;
+            }
+            const want = Number(step);
+            el = [...el.children].filter(c => !isMark(c))[want] || null;
+        }
+        return el;
+    }
+
+    // How far to move a line or shape to follow its part of the page, or null to hide it (its part is hidden now)
+    function offset(s) {
+        if (!s.a || !s.o) {
+            return { dx: 0, dy: 0 }; // drawn before drawings kept with their part: stays where it was drawn
+        }
+        const el = findAnchor(s.a);
+        if (!el) {
+            return { dx: 0, dy: 0 };
+        }
+        if (el.getClientRects().length === 0 || getComputedStyle(el).visibility === "hidden") {
+            return null;
+        }
+        const r = el.getBoundingClientRect();
+        return { dx: Math.round(r.left + window.scrollX) - s.o[0], dy: Math.round(r.top + window.scrollY) - s.o[1] };
     }
 
     function group(id, strokes, extra) {
@@ -265,19 +343,28 @@
             g.setAttribute("class", extra);
         }
         for (const s of strokes) {
-            g.appendChild(pathFor(s));
+            const move = offset(s);
+            if (!move) {
+                continue;
+            }
+            const holder = document.createElementNS(SVG, "g");
+            if (move.dx || move.dy) {
+                holder.setAttribute("transform", "translate(" + move.dx + " " + move.dy + ")");
+            }
+            holder.appendChild(pathFor(s));
             if (id !== 0) {
                 // A wider, invisible copy, so a thin line is easy to click
                 const hit = pathFor(Object.assign({}, s, { s: Math.max(s.s, 14), h: false }));
                 hit.setAttribute("stroke-opacity", "0");
-                g.appendChild(hit);
+                holder.appendChild(hit);
             }
+            g.appendChild(holder);
         }
         return g;
     }
 
-    // Puts all the drawings on the page, where they were drawn: saved ones and the one being made. They aren't stretched
-    // when the page is wider or narrower, as the words on it don't stretch either.
+    // Puts all the drawings on the page: saved ones and the one being made, each with its part of the page. They aren't
+    // stretched when the page is wider or narrower, as the words on it don't stretch either.
     function drawInk() {
         const layer = inkLayer();
         layer.replaceChildren();
@@ -360,6 +447,13 @@
         if (stroke.k && (stroke.p[2] - stroke.p[0] < 4 || stroke.p[3] - stroke.p[1] < 4)) {
             return; // just a click, not a shape
         }
+        // Kept with the part of the page under it: the middle of a shape, or where a line starts
+        const p = stroke.p;
+        const anchor = stroke.k ? anchorAt((p[0] + p[2]) / 2, (p[1] + p[3]) / 2) : anchorAt(p[0], p[1]);
+        if (anchor) {
+            stroke.a = anchor.a;
+            stroke.o = anchor.o;
+        }
         sent.push(stroke);
         drawInk();
         send({ type: "stroke", stroke: JSON.stringify(stroke), w: pageWidth() });
@@ -387,7 +481,28 @@
         }
     });
 
-    window.addEventListener("resize", () => drawInk());
+    // Draw them again whenever the page might have moved things: it changed (e.g. Next showed another step), it was
+    // resized, or a part of it scrolled. At most once a frame.
+    let redraw = 0;
+    function redrawSoon() {
+        if (!redraw) {
+            redraw = requestAnimationFrame(() => {
+                redraw = 0;
+                if (!drawing) {
+                    drawInk();
+                }
+            });
+        }
+    }
+    window.addEventListener("resize", redrawSoon);
+    document.addEventListener("scroll", (e) => {
+        if (e.target !== document) {
+            redrawSoon(); // a part of the page scrolled on its own
+        }
+    }, true);
+    document.addEventListener("transitionend", redrawSoon, true);
+    new MutationObserver(redrawSoon).observe(document.body || document.documentElement,
+        { attributes: true, childList: true, subtree: true, characterData: true });
 
     // ---------- showing feedback ----------
 
