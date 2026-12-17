@@ -90,6 +90,11 @@ namespace Schedule.Core.Services
         public const int MaxFeedback = 2000;
         public const int MaxQuote = 1000;
         public const int MaxQuoteContext = 64;
+        public const int MaxDrawing = 100_000;
+
+        /// <summary>The colours to highlight and draw in (yellow first, the usual highlighter).</summary>
+        public static readonly IReadOnlyList<string> FeedbackColors =
+            ["#facc15", "#4ade80", "#38bdf8", "#f472b6", "#fb923c", "#a78bfa", "#ef4444", "#1f2937"];
         public const string PicturesFolderName = "Pictures";
 
         private readonly IApplicationDbContextFactory _dbFactory;
@@ -586,8 +591,17 @@ namespace Schedule.Core.Services
         /// with a little of the text either side).
         /// </summary>
         public async Task<(Result Result, int FeedbackId)> AddFeedbackAsync(int groupId, int docId, int versionNumber, string text,
-            string quote = null, string quotePrefix = null, string quoteSuffix = null)
+            string quote = null, string quotePrefix = null, string quoteSuffix = null, string color = null, string drawing = null)
         {
+            if (color != null && !FeedbackColors.Contains(color))
+            {
+                return (Result.Fail("Pick one of the colours."), 0);
+            }
+            drawing = string.IsNullOrWhiteSpace(drawing) ? null : drawing;
+            if (drawing != null && (drawing.Length > MaxDrawing || !IsDrawing(drawing)))
+            {
+                return (Result.Fail("That drawing is too big to keep. Try fewer or shorter lines."), 0);
+            }
             text = text?.Trim() ?? "";
             if (text.Length == 0)
             {
@@ -612,7 +626,9 @@ namespace Schedule.Core.Services
                 Text = text,
                 Quote = quote,
                 QuotePrefix = quote == null ? null : ClipEnd(quotePrefix ?? "", MaxQuoteContext),
-                QuoteSuffix = quote == null ? null : Clip(quoteSuffix ?? "", MaxQuoteContext)
+                QuoteSuffix = quote == null ? null : Clip(quoteSuffix ?? "", MaxQuoteContext),
+                Color = color,
+                Drawing = drawing
             };
             db.DocFeedback.Add(feedback);
             await db.SaveChangesAsync();
@@ -683,6 +699,24 @@ namespace Schedule.Core.Services
             db.DocFeedback.Remove(feedback);
             await db.SaveChangesAsync();
             return Result.Ok();
+        }
+
+        /// <summary>Whether some JSON is a drawing: an object with the page width and a list of strokes.</summary>
+        private static bool IsDrawing(string json)
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                return root.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && root.TryGetProperty("w", out var w) && w.ValueKind == System.Text.Json.JsonValueKind.Number
+                    && root.TryGetProperty("strokes", out var strokes) && strokes.ValueKind == System.Text.Json.JsonValueKind.Array
+                    && strokes.GetArrayLength() > 0;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return false;
+            }
         }
 
         private static readonly Result FeedbackNotFound = Result.Fail("That feedback could not be found. It may have been deleted.");

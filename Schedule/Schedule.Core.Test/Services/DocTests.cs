@@ -316,6 +316,30 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
+        public async Task Feedback_keeps_its_colour_and_drawing()
+        {
+            int card = await CardAsync();
+            await _tasks.AddFileAsync(_test.Group.Id, card, new NewFile("guide.html", Page("Step one. Step two.")));
+            var (docId, _) = (await _docs.FindForCardFileAsync(_test.Group.Id, await AttachmentIdAsync(card, "guide.html")))!.Value;
+            const string drawing = "{\"w\":800,\"strokes\":[{\"c\":\"#ef4444\",\"s\":3,\"h\":false,\"p\":[10,10,40,60]}]}";
+
+            var (drawn, drawnId) = await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "Circle this", color: "#ef4444", drawing: drawing);
+            Assert.True(drawn.Success, drawn.Error);
+            var (green, greenId) = await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "Good", "Step one", "", ". ", color: "#4ade80");
+            Assert.True(green.Success, green.Error);
+
+            var feedback = await _docs.GetFeedbackAsync(_test.Group.Id, docId);
+            Assert.Equal(("#ef4444", drawing), (feedback.Single(f => f.Id == drawnId).Color, feedback.Single(f => f.Id == drawnId).Drawing));
+            Assert.Equal("#4ade80", feedback.Single(f => f.Id == greenId).Color);
+
+            // Only the colours on offer, and only real drawings
+            Assert.False((await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "x", color: "#123456")).Result.Success);
+            Assert.False((await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "x", drawing: "not a drawing")).Result.Success);
+            Assert.False((await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "x", drawing: "{\"w\":800,\"strokes\":[]}")).Result.Success);
+            Assert.False((await _docs.AddFeedbackAsync(_test.Group.Id, docId, 1, "x", drawing: new string(' ', 10) + "{\"w\":1,\"strokes\":[1]}" + new string(' ', DocService.MaxDrawing))).Result.Success);
+        }
+
+        [Fact]
         public async Task Feedback_on_the_whole_file_or_highlighted_words_can_be_ticked_off_and_stays_in_the_history()
         {
             int card = await CardAsync();

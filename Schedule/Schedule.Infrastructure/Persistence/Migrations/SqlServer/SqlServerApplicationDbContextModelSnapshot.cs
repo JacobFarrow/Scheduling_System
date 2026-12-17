@@ -336,6 +336,10 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Color")
+                        .HasMaxLength(9)
+                        .HasColumnType("nvarchar(9)");
+
                     b.Property<string>("CreatedById")
                         .HasColumnType("nvarchar(max)");
 
@@ -358,6 +362,10 @@ namespace Schedule.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.Property<DateTimeOffset?>("DoneOn")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Drawing")
+                        .HasMaxLength(100000)
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("IsDone")
                         .HasColumnType("bit");

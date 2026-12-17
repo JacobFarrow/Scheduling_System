@@ -29,6 +29,16 @@ namespace Schedule.Core.Entities
         /// <summary>A little of the text just after the highlighted words.</summary>
         public string QuoteSuffix { get; set; }
 
+        /// <summary>The colour picked for the highlight or drawing (one of DocService.FeedbackColors; null: the first, yellow).</summary>
+        public string Color { get; set; }
+
+        /// <summary>
+        /// Lines drawn on the page with the pen or highlighter, as JSON: the page width they were drawn at ("w") and the
+        /// strokes, each with its colour ("c"), width ("s"), whether it's a see-through highlighter ("h") and its points
+        /// ("p", x and y in turn). Null when nothing was drawn.
+        /// </summary>
+        public string Drawing { get; set; }
+
         public bool IsDone { get; set; }
         public DateTimeOffset? DoneOn { get; set; }
         public string DoneById { get; set; }

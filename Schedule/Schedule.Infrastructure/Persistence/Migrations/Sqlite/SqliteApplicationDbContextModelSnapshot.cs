@@ -318,6 +318,10 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Color")
+                        .HasMaxLength(9)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CreatedById")
                         .HasColumnType("TEXT");
 
@@ -339,6 +343,10 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset?>("DoneOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Drawing")
+                        .HasMaxLength(100000)
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsDone")

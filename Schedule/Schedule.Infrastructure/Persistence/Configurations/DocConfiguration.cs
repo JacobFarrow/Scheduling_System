@@ -87,6 +87,8 @@ namespace Schedule.Infrastructure.Persistence.Configurations
             builder.Property(f => f.Quote).HasMaxLength(DocService.MaxQuote);
             builder.Property(f => f.QuotePrefix).HasMaxLength(DocService.MaxQuoteContext);
             builder.Property(f => f.QuoteSuffix).HasMaxLength(DocService.MaxQuoteContext);
+            builder.Property(f => f.Color).HasMaxLength(9);
+            builder.Property(f => f.Drawing).HasMaxLength(DocService.MaxDrawing);
             builder.Property(f => f.DoneByName).HasMaxLength(256);
             builder.Property(f => f.DoneById).HasMaxLength(450);
 
