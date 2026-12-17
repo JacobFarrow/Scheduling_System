@@ -32,6 +32,7 @@ public partial class Board : ComponentBase, IDisposable
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IClock Clock { get; set; } = default!;
     [Inject] private Microsoft.JSInterop.IJSRuntime JS { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -61,7 +62,10 @@ public partial class Board : ComponentBase, IDisposable
 
     private DateOnly _today;
 
-    /// <summary>A card to open straight away (from a notification: board?card=12).</summary>
+    /// <summary>
+    /// A card to open straight away (board?card=12): from a notification, or a link someone copied. While a card is open
+    /// its number is in the address, so the address can be copied and sent to someone.
+    /// </summary>
     [SupplyParameterFromQuery(Name = "card")] public int? CardId { get; set; }
 
     /// <summary>Which part of the card to show first (board?card=12&amp;tab=comments).</summary>
@@ -69,7 +73,16 @@ public partial class Board : ComponentBase, IDisposable
 
     private int? _openCard;
 
-    protected override void OnParametersSet() => _openCard = CardId;
+    /// <summary>The card open in the pop-up just now (the address shows its number).</summary>
+    private int? _shownCard;
+
+    protected override void OnParametersSet()
+    {
+        if (CardId != _shownCard)
+        {
+            _openCard = CardId; // a new address, not just the one set for the card already open
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -87,7 +100,12 @@ public partial class Board : ComponentBase, IDisposable
             }
             else
             {
+                if (await SwitchToCardsGroupAsync(id))
+                {
+                    return; // the page loads again in the card's group, and opens it there
+                }
                 Snackbar.Add("That card could not be found. It may have been deleted.", Severity.Info);
+                Nav.NavigateTo("board", replace: true);
             }
         }
     }
@@ -335,8 +353,59 @@ public partial class Board : ComponentBase, IDisposable
 
     private Task NewCardAsync() => OpenAsync(null);
 
-    private async Task OpenAsync(TaskCard? card, string? startTab = null) =>
-        await AfterActionAsync(_actions.OpenAsync(card, startTab));
+    private async Task OpenAsync(TaskCard? card, string? startTab = null)
+    {
+        if (card == null)
+        {
+            await AfterActionAsync(_actions.OpenAsync(null));
+            return;
+        }
+
+        // While it's open the address is the card's own (board?card=12), to copy and send to someone. Only the address
+        // bar is changed: navigating in the app would close the pop-up.
+        _shownCard = card.Id;
+        await ShowAddressAsync(TaskService.CardLink(card.Id));
+        try
+        {
+            await AfterActionAsync(_actions.OpenAsync(card, startTab));
+        }
+        finally
+        {
+            if (_shownCard == card.Id)
+            {
+                _shownCard = null;
+                await ShowAddressAsync("board");
+            }
+        }
+    }
+
+    private async Task ShowAddressAsync(string relative)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("taskBoardAddress", Nav.ToAbsoluteUri(relative).ToString());
+        }
+        catch (JSDisconnectedException)
+        {
+            // the page is closing
+        }
+    }
+
+    /// <summary>
+    /// For a link to a card in another of the person's groups (supervisors can be in several): switches to that group
+    /// and loads the page again, which opens the card. False if the card isn't in any of their groups.
+    /// </summary>
+    private async Task<bool> SwitchToCardsGroupAsync(int cardId)
+    {
+        int? groupId = await TaskService.GetGroupIdAsync(cardId);
+        CurrentGroup? current = await Groups.GetAsync();
+        if (groupId is not int id || id == _groupId || current == null || !current.MyGroups.Any(g => g.Id == id) || !await Groups.SwitchAsync(id))
+        {
+            return false;
+        }
+        Nav.NavigateTo(TaskService.CardLink(cardId), forceLoad: true);
+        return true;
+    }
 
     private async Task AfterActionAsync(Task<bool> action)
     {

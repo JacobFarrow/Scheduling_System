@@ -9,6 +9,7 @@
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject IDialogService DialogService
+@inject NavigationManager Nav
 @implements IAsyncDisposable
 
 <MudDialog>
@@ -24,6 +25,13 @@
                     </MudText>
                 }
             </div>
+            @if (Card != null)
+            {
+                <button type="button" class="tcd-copy" title="Copy a link to this card, to send to someone" @onclick="CopyLinkAsync">
+                    <MudIcon Icon="@(_copied ? Icons.Material.Rounded.Check : Icons.Material.Rounded.Link)" Size="Size.Small" />
+                    @(_copied ? "Link copied" : "Copy link")
+                </button>
+            }
         </div>
     </TitleContent>
 
@@ -601,6 +609,13 @@
 
 <style>
     .tcd-head { display: flex; align-items: center; gap: 12px; }
+    .tcd-copy {
+        display: inline-flex; align-items: center; gap: 6px; margin-left: auto; margin-right: 36px; padding: 6px 12px; flex-shrink: 0;
+        border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); color: var(--app-text);
+        font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; transition: border-color .15s, color .15s;
+    }
+    .tcd-copy:hover { border-color: var(--app-primary); color: var(--app-primary); }
+    .tcd-copy .mud-icon-root { font-size: 1.1rem; }
     .tcd-icon {
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
         width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, #14b8a6 20%, var(--app-surface)); color: color-mix(in srgb, #0d9488 85%, var(--app-ink-mix));
@@ -779,6 +794,33 @@
     public record TaskDialogResult(TaskDialogAction Action, TaskInput? Input);
 
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private bool _copied;
+
+    /// <summary>Copies the card's own address (the board, with this card open) to send to someone.</summary>
+    private async Task CopyLinkAsync()
+    {
+        string link = Nav.ToAbsoluteUri(TaskService.CardLink(Card!.Id)).ToString();
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("taskBoardCopy", link))
+            {
+                Snackbar.Add($"Couldn't copy it here. The link is {link}", Severity.Info);
+                return;
+            }
+            _copied = true;
+            StateHasChanged();
+            MudDialog.StateHasChanged(); // the button is in the title bar
+            await Task.Delay(2000);
+            _copied = false;
+            StateHasChanged();
+            MudDialog.StateHasChanged();
+        }
+        catch (JSException)
+        {
+            Snackbar.Add($"Couldn't copy it here. The link is {link}", Severity.Info);
+        }
+    }
 
     /// <summary>The card being opened, or null for a new one.</summary>
     [Parameter] public TaskCard? Card { get; set; }
