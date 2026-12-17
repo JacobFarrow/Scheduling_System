@@ -435,7 +435,7 @@
                                     <MudIcon Icon="@Icons.Material.Rounded.RateReview" Size="Size.Small" /> Review
                                 </button>
                             }
-                            @if (myReview || (canTake && stage == ReviewStage.Supervisor))
+                            @if (myReview || (canTake && stage == ReviewStage.Supervisor) || _isBoss)
                             {
                                 <button class="mini ok" @onclick="() => ApproveReviewAsync(card)"
                                         title="@(stage == ReviewStage.Supervisor ? "Approve as finished" : $"Approve the {TaskService.StageName(stage).ToLowerInvariant()} and move it on")">
@@ -450,6 +450,19 @@
                             @if (column == TaskColumn.Review && _me != null && card.ReviewerId == _me.Id)
                             {
                                 <MudMenuItem Icon="@Icons.Material.Rounded.PersonRemove" OnClick="() => DropReviewAsync(card)">Let someone else review</MudMenuItem>
+                            }
+                            @if (_isBoss)
+                            {
+                                @* A supervisor can override: finish it now, or put it on any review step *@
+                                <MudMenuItem Icon="@Icons.Material.Rounded.TaskAlt" OnClick="() => MarkDoneAsync(card)">Mark done</MudMenuItem>
+                                @foreach (ReviewStage s in Enum.GetValues<ReviewStage>())
+                                {
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.RateReview" OnClick="() => SetReviewStageAsync(card, s)"
+                                                 Disabled="@(column == TaskColumn.Review && (card.ReviewStage ?? ReviewStage.Supervisor) == s)">
+                                        Put on @TaskService.StageName(s).ToLowerInvariant()
+                                    </MudMenuItem>
+                                }
+                                <MudDivider Class="my-1" />
                             }
                             @foreach (TaskColumn to in TaskService.BoardColumns.Where(c => c != column))
                             {

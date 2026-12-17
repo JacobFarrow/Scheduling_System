@@ -62,6 +62,10 @@
                                 {
                                     <small>Approved by @doneBy</small>
                                 }
+                                else if (s < stage && s != ReviewStage.Supervisor && Card!.ReviewStage != null)
+                                {
+                                    <small>Skipped</small>
+                                }
                                 else if (s == stage)
                                 {
                                     <small>@(Card!.Reviewer != null ? $"{Card.Reviewer.Name} is reviewing" : "Waiting for a reviewer")</small>
@@ -580,13 +584,29 @@
                         <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.RateReview"
                                    OnClick="() => Close(TaskDialogAction.TakeReview)">I'll review it</MudButton>
                     }
-                    @if (IsMyReview || CanTakeReview)
+                    @if (IsMyReview || CanTakeReview || IsBoss)
                     {
                         <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false" StartIcon="@Icons.Material.Rounded.TaskAlt"
                                    OnClick="() => Close(TaskDialogAction.ApproveReview)">
                             @(step == ReviewStage.Supervisor ? "Approve as finished" : $"Approve {TaskService.StageName(step).ToLowerInvariant()}")
                         </MudButton>
                     }
+                }
+                @if (Card != null && Card.Column != TaskColumn.Done && IsBoss)
+                {
+                    @* A supervisor can override: finish it now, or put it on any review step *@
+                    <MudMenu Label="Supervisor" StartIcon="@Icons.Material.Rounded.Shield" EndIcon="@Icons.Material.Rounded.ArrowDropDown"
+                             Variant="Variant.Text" Color="Color.Primary" Dense="true"
+                             AnchorOrigin="Origin.TopLeft" TransformOrigin="Origin.BottomLeft" aria-label="Supervisor override">
+                        <MudMenuItem Icon="@Icons.Material.Rounded.TaskAlt" OnClick="() => Close(TaskDialogAction.MarkDone)">Mark done</MudMenuItem>
+                        @foreach (ReviewStage s in Enum.GetValues<ReviewStage>())
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Rounded.RateReview" Disabled="@(Stage == s)"
+                                         OnClick="() => Close(TaskDialogAction.SetReviewStage, s)">
+                                Put on @TaskService.StageName(s).ToLowerInvariant()
+                            </MudMenuItem>
+                        }
+                    </MudMenu>
                 }
                 @if (Card is { Column: TaskColumn.Done } && IsBoss)
                 {
@@ -788,10 +808,10 @@
 </style>
 
 @code {
-    public enum TaskDialogAction { Save, Delete, ApproveStory, UnapproveStory, ApproveWork, SendBack, Restore, TakeReview, ApproveReview, DropReview }
+    public enum TaskDialogAction { Save, Delete, ApproveStory, UnapproveStory, ApproveWork, SendBack, Restore, TakeReview, ApproveReview, DropReview, MarkDone, SetReviewStage }
 
     /// <summary>What the pop-up returns: what to do, and (for Save) what was typed.</summary>
-    public record TaskDialogResult(TaskDialogAction Action, TaskInput? Input);
+    public record TaskDialogResult(TaskDialogAction Action, TaskInput? Input, ReviewStage? Stage = null);
 
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
@@ -1409,7 +1429,7 @@
         Close(TaskDialogAction.Save);
     }
 
-    private void Close(TaskDialogAction action)
+    private void Close(TaskDialogAction action, ReviewStage? stage = null)
     {
         // Every card needs its story; check here so nothing typed is lost (deleting or restoring doesn't save the card)
         if (action is not (TaskDialogAction.Delete or TaskDialogAction.Restore) && !ReadOnly && !StoryWritten && !IsBoss)
@@ -1421,7 +1441,7 @@
         }
         var input = new TaskInput(_title, _style, _story, _who, _what, _why, _priority,
             _due is DateTime d ? DateOnly.FromDateTime(d) : null, _people.ToList(), _weight, _projectId);
-        MudDialog.Close(DialogResult.Ok(new TaskDialogResult(action, input)));
+        MudDialog.Close(DialogResult.Ok(new TaskDialogResult(action, input, stage)));
     }
 
     public static string ColumnName(TaskColumn c) => TaskService.ColumnName(c);

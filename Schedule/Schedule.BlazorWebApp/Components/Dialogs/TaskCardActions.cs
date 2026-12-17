@@ -98,6 +98,8 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
             TaskDialogAction.TakeReview => await TakeReviewAsync(card),
             TaskDialogAction.ApproveReview => await ApproveReviewAsync(card),
             TaskDialogAction.DropReview => await DropReviewAsync(card),
+            TaskDialogAction.MarkDone => await MarkDoneAsync(card),
+            TaskDialogAction.SetReviewStage when choice.Stage is ReviewStage stage => await SetReviewStageAsync(card, stage),
             _ => true
         };
     }
@@ -119,6 +121,34 @@ public sealed class TaskCardActions(IDialogService dialogs, TaskService tasks, I
 
     public async Task<bool> ApproveWorkAsync(TaskCard card) =>
         Done(await tasks.ApproveWorkAsync(GroupId, card.Id, Actor), $"\"{card.Title}\" is finished and in Completed");
+
+    /// <summary>
+    /// A supervisor overrides and finishes a card now, from any column, skipping its story and reviews. Asks first
+    /// unless it's already waiting for their own review (where it's the usual Approve as finished).
+    /// </summary>
+    public async Task<bool> MarkDoneAsync(TaskCard card)
+    {
+        bool usual = card.Column == TaskColumn.Review && card.ReviewStage is null or ReviewStage.Supervisor;
+        if (!usual)
+        {
+            string skipping = card.Column == TaskColumn.Review
+                ? "It hasn't finished its peer and team reviews."
+                : $"It's in {TaskService.ColumnName(card.Column)} and hasn't been reviewed.";
+            bool? sure = await dialogs.ShowMessageBoxAsync("Mark it done?",
+                $"\"{card.Title}\" will go straight to Completed. {skipping} You can put it back on the board from Completed.",
+                yesText: "Mark done", cancelText: "Cancel");
+            if (sure != true)
+            {
+                return false;
+            }
+        }
+        return await ApproveWorkAsync(card);
+    }
+
+    /// <summary>A supervisor overrides and puts a card on any review step (moving it into Review if it isn't there).</summary>
+    public async Task<bool> SetReviewStageAsync(TaskCard card, ReviewStage stage) =>
+        Done(await tasks.SetReviewStageAsync(GroupId, card.Id, stage, Actor),
+            $"\"{card.Title}\" is on {TaskService.StageName(stage).ToLowerInvariant()}");
 
     /// <summary>
     /// A supervisor sends a card back: to Work in progress (the usual; it then goes through every review step again), or

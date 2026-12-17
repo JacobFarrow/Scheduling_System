@@ -123,7 +123,6 @@ namespace Schedule.Core.Test.Services
             await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(_ben));
 
             Assert.False((await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(_ben))).Success); // same team as Ana
-            Assert.False((await _tasks.ApproveWorkAsync(_test.Group.Id, id, As(_sue))).Success);    // supervisors come last
             Assert.True((await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(_cal))).Success);
 
             TaskCard card = await CardAsync(id);
@@ -200,6 +199,107 @@ namespace Schedule.Core.Test.Services
             Assert.Empty(await queue());
             await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(_cal));
             Assert.Equal(new[] { id }, await queue());
+        }
+
+        // ---------- a supervisor can override ----------
+
+        [Fact]
+        public async Task A_supervisor_can_mark_a_card_done_straight_from_the_Backlog_without_a_story()
+        {
+            await CardInReviewAsync();
+            var (_, id) = await _tasks.CreateAsync(_test.Group.Id,
+                new TaskInput("Just an idea", StoryStyle.FreeText, "", null, null, null, null, null, [_ana.Id]), bySupervisor: true);
+
+            Assert.False((await _tasks.ApproveWorkAsync(_test.Group.Id, id, As(_ana))).Success); // not a supervisor
+            Assert.True((await _tasks.ApproveWorkAsync(_test.Group.Id, id, As(_sue))).Success);
+
+            TaskCard card = await CardAsync(id);
+            Assert.Equal(TaskColumn.Done, card.Column);
+            Assert.Equal("Sue", card.CompletedByName);
+            Assert.Contains(await _test.Db.TaskEvents.Where(e => e.TaskCardId == id).Select(e => e.Text).ToListAsync(),
+                t => t.Contains("straight from Backlog"));
+            Assert.False((await _tasks.ApproveWorkAsync(_test.Group.Id, id, As(_sue))).Success); // already finished
+        }
+
+        [Fact]
+        public async Task A_supervisor_can_finish_a_card_in_peer_review_even_while_someone_is_reviewing_it()
+        {
+            int id = await CardInReviewAsync();
+            await _tasks.TakeReviewAsync(_test.Group.Id, id, As(_ben));
+
+            Assert.True((await _tasks.ApproveWorkAsync(_test.Group.Id, id, As(_sue))).Success);
+
+            TaskCard card = await CardAsync(id);
+            Assert.Equal(TaskColumn.Done, card.Column);
+            Assert.Null(card.ReviewStage);
+            Assert.Null(card.ReviewerId);
+        }
+
+        [Fact]
+        public async Task A_supervisor_can_approve_the_peer_and_team_steps_themselves()
+        {
+            int id = await CardInReviewAsync();
+            await _tasks.TakeReviewAsync(_test.Group.Id, id, As(_ben));
+
+            Assert.True((await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(_sue))).Success);
+            Assert.True((await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(_sue))).Success);
+
+            TaskCard card = await CardAsync(id);
+            Assert.Equal(ReviewStage.Supervisor, card.ReviewStage);
+            Assert.Equal("Sue", card.PeerReviewedByName);
+            Assert.Equal("Sue", card.TeamReviewedByName);
+        }
+
+        [Fact]
+        public async Task A_supervisor_can_put_a_card_on_any_review_step_forward_or_back()
+        {
+            int id = await CardInReviewAsync();
+            await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(_ben));
+            await _tasks.TakeReviewAsync(_test.Group.Id, id, As(_cal));
+
+            Assert.False((await _tasks.SetReviewStageAsync(_test.Group.Id, id, ReviewStage.Supervisor, As(_ana))).Success);
+
+            // Forward, skipping the team review Cal had picked up
+            Assert.True((await _tasks.SetReviewStageAsync(_test.Group.Id, id, ReviewStage.Supervisor, As(_sue))).Success);
+            TaskCard card = await CardAsync(id);
+            Assert.Equal(ReviewStage.Supervisor, card.ReviewStage);
+            Assert.Null(card.ReviewerId);
+            Assert.Equal("Ben", card.PeerReviewedByName);
+            Assert.True(await WasAskedAsync(_sue, "supervisor review"));
+
+            // Back to the start: the peer review is to do again
+            Assert.True((await _tasks.SetReviewStageAsync(_test.Group.Id, id, ReviewStage.Peer, As(_sue))).Success);
+            card = await CardAsync(id);
+            Assert.Equal(ReviewStage.Peer, card.ReviewStage);
+            Assert.Null(card.PeerReviewedByName);
+        }
+
+        [Fact]
+        public async Task A_supervisor_putting_a_card_on_a_review_step_moves_it_into_Review_and_approves_it()
+        {
+            await CardInReviewAsync();
+            var (_, id) = await _tasks.CreateAsync(_test.Group.Id,
+                new TaskInput("Quick fix", StoryStyle.FreeText, "", null, null, null, null, null, [_ana.Id]), bySupervisor: true);
+
+            Assert.True((await _tasks.SetReviewStageAsync(_test.Group.Id, id, ReviewStage.Team, As(_sue))).Success);
+
+            TaskCard card = await CardAsync(id);
+            Assert.Equal(TaskColumn.Review, card.Column);
+            Assert.Equal(ReviewStage.Team, card.ReviewStage);
+            Assert.True(card.IsApproved);
+            Assert.True(await WasAskedAsync(_cal, "team review"));
+        }
+
+        [Fact]
+        public async Task A_supervisor_can_move_a_card_out_of_the_Backlog_before_its_story_is_written()
+        {
+            await CardInReviewAsync();
+            var (_, id) = await _tasks.CreateAsync(_test.Group.Id,
+                new TaskInput("No story yet", StoryStyle.FreeText, "", null, null, null, null, null, []), bySupervisor: true);
+
+            Assert.False((await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.InProgress, 0, As(_ana))).Success);
+            Assert.True((await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.InProgress, 0, As(_sue))).Success);
+            Assert.True((await CardAsync(id)).IsApproved);
         }
     }
 }
