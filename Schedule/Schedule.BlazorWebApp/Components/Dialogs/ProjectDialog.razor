@@ -1,17 +1,17 @@
-@* Pop-up for a new project on the Tasks board, or changing one: its name and colour. *@
+@* Pop-up for a new project on the Tasks board (or a team on the People page), or changing one: its name and colour. *@
 @using Schedule.Core.Services
 
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">@(IsNew ? "New project" : "Change project")</MudText>
+        <MudText Typo="Typo.h6">@(IsNew ? $"New {Noun}" : $"Change {Noun}")</MudText>
     </TitleContent>
     <DialogContent>
         <MudStack Spacing="3" Class="pt-1" Style="min-width: min(380px, 80vw)">
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                Related cards can share a project. In each column they fold into one stack you can open.
+                @(Intro ?? "Related cards can share a project. In each column they fold into one stack you can open.")
             </MudText>
-            <MudTextField @bind-Value="_name" Label="Project name" Placeholder="MudBlazor documentation" Variant="Variant.Outlined"
-                          Margin="Margin.Dense" Immediate="true" MaxLength="TaskService.MaxProjectName" AutoFocus="true" />
+            <MudTextField @bind-Value="_name" Label="@($"{char.ToUpper(Noun[0])}{Noun[1..]} name")" Placeholder="@(Placeholder ?? "MudBlazor documentation")" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Immediate="true" MaxLength="MaxName" AutoFocus="true" />
             <div>
                 <MudText Typo="Typo.subtitle2" Class="mb-2">Colour</MudText>
                 <div class="pd-colors" role="radiogroup" aria-label="Colour">
@@ -39,7 +39,7 @@
         <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@string.IsNullOrWhiteSpace(_name)"
                    OnClick="() => MudDialog.Close(DialogResult.Ok(new ProjectDialogResult(_name.Trim(), _color)))">
-            @(IsNew ? "Make project" : "Save")
+            @(IsNew ? $"Make {Noun}" : "Save")
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -66,6 +66,12 @@
     [Parameter] public string Name { get; set; } = "";
     [Parameter] public string? ProjectColor { get; set; }
     [Parameter] public bool IsNew { get; set; } = true;
+
+    // Wording, so the same pop-up works for teams on the People page
+    [Parameter] public string Noun { get; set; } = "project";
+    [Parameter] public string? Intro { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public int MaxName { get; set; } = TaskService.MaxProjectName;
 
     private string _name = "";
     private string _color = TaskService.ProjectColors[0];

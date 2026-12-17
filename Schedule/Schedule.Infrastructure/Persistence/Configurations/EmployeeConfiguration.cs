@@ -19,6 +19,11 @@ namespace Schedule.Infrastructure.Persistence.Configurations
 
             // Someone can be in a group only once (supervisors can be in several different groups)
             builder.HasIndex(e => new { e.UserId, e.GroupId }).IsUnique();
+
+            // Their team in the group (TeamService clears it before a team is deleted)
+            builder.HasOne(e => e.Team)
+                .WithMany(t => t.Members)
+                .HasForeignKey(e => e.TeamId);
         }
     }
 
@@ -29,6 +34,24 @@ namespace Schedule.Infrastructure.Persistence.Configurations
             builder.Property(g => g.Name).HasMaxLength(100).IsRequired();
             builder.Property(g => g.JoinCode).HasMaxLength(20).IsRequired();
             builder.HasIndex(g => g.JoinCode).IsUnique();
+        }
+    }
+}
+
+namespace Schedule.Infrastructure.Persistence.Configurations
+{
+    public class WorkTeamConfiguration : IEntityTypeConfiguration<WorkTeam>
+    {
+        public void Configure(EntityTypeBuilder<WorkTeam> builder)
+        {
+            builder.Property(t => t.Name).HasMaxLength(Schedule.Core.Services.TeamService.MaxName).IsRequired();
+            builder.Property(t => t.Color).HasMaxLength(9);
+
+            builder.HasOne(t => t.Group)
+                .WithMany()
+                .HasForeignKey(t => t.GroupId);
+
+            builder.HasIndex(t => t.GroupId);
         }
     }
 }

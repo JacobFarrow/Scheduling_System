@@ -98,6 +98,7 @@ namespace Schedule.Core.Services
             employee.IsBoss = isBoss;
             employee.IsActive = true;
             employee.RemovedOn = null;
+            employee.TeamId = null; // a clean slate: a supervisor puts them in a team again
 
             // Old hours from today on: one-off blocks go, weekly ones stop yesterday
             List<Shift> upcoming = await db.Shifts

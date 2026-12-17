@@ -546,6 +546,9 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<DateTimeOffset?>("RemovedOn")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("TeamId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasMaxLength(450)
@@ -554,6 +557,8 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.HasKey("Id");
 
                     b.HasIndex("GroupId");
+
+                    b.HasIndex("TeamId");
 
                     b.HasIndex("UserId", "GroupId")
                         .IsUnique();
@@ -1342,6 +1347,49 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("ThoughtResponses");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.WorkTeam", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Color")
+                        .HasMaxLength(9)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastUpdatedByName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("LastUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("WorkTeams");
+                });
+
             modelBuilder.Entity("Schedule.Infrastructure.Identity.AppUser", b =>
                 {
                     b.Property<string>("Id")
@@ -1608,7 +1656,13 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Schedule.Core.Entities.WorkTeam", "Team")
+                        .WithMany("Members")
+                        .HasForeignKey("TeamId");
+
                     b.Navigation("Group");
+
+                    b.Navigation("Team");
                 });
 
             modelBuilder.Entity("Schedule.Core.Entities.Holiday", b =>
@@ -1835,6 +1889,17 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("SpiritualThought");
                 });
 
+            modelBuilder.Entity("Schedule.Core.Entities.WorkTeam", b =>
+                {
+                    b.HasOne("Schedule.Core.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
             modelBuilder.Entity("Schedule.Core.Entities.DayReport", b =>
                 {
                     b.Navigation("Cards");
@@ -1895,6 +1960,11 @@ namespace Schedule.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("Schedule.Core.Entities.TaskProject", b =>
                 {
                     b.Navigation("Cards");
+                });
+
+            modelBuilder.Entity("Schedule.Core.Entities.WorkTeam", b =>
+                {
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }
