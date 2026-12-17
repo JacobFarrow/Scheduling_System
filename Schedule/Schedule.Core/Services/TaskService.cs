@@ -132,6 +132,13 @@ namespace Schedule.Core.Services
         }
 
         /// <summary>One card with everything on it: people, checklist, comments and history.</summary>
+        /// <summary>Which group a card is in (null if there's no such card), so a link to it can open the right group.</summary>
+        public async Task<int?> GetGroupIdAsync(int cardId)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            return await db.TaskCards.Where(t => t.Id == cardId).Select(t => (int?)t.GroupId).FirstOrDefaultAsync();
+        }
+
         public async Task<TaskCard> GetAsync(int groupId, int cardId)
         {
             await using IApplicationDbContext db = _dbFactory.Create();

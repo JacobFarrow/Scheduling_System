@@ -43,6 +43,14 @@ namespace Schedule.Core.Test.Services
 
         private async Task<TaskCard> GetAsync(int id) => await _tasks.GetAsync(_test.Group.Id, id);
 
+        [Fact]
+        public async Task A_card_link_finds_the_cards_group()
+        {
+            int id = await AddAsync("Stock room");
+            Assert.Equal(_test.Group.Id, await _tasks.GetGroupIdAsync(id));
+            Assert.Null(await _tasks.GetGroupIdAsync(id + 999));
+        }
+
         // ---------- approving by moving, and undoing approvals ----------
 
         [Fact]
