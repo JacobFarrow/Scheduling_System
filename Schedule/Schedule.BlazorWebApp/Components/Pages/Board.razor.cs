@@ -274,9 +274,9 @@ public partial class Board : ComponentBase, IDisposable
 
     /// <summary>
     /// Whether a card can go into the sprint: its story is approved, or a supervisor is moving it (which approves it,
-    /// once the story is written).
+    /// even before its story is written).
     /// </summary>
-    private bool CanLeaveBacklog(TaskCard card) => card.IsApproved || (_isBoss && TaskService.HasStory(card));
+    private bool CanLeaveBacklog(TaskCard card) => card.IsApproved || _isBoss; // a supervisor can move it on even without a story
 
     // ---------- board or archive ----------
 
@@ -336,6 +336,8 @@ public partial class Board : ComponentBase, IDisposable
     private async Task SendBackAsync(TaskCard card) => await AfterActionAsync(_actions.SendBackAsync(card));
     private async Task TakeReviewAsync(TaskCard card) => await AfterActionAsync(_actions.TakeReviewAsync(card));
     private async Task ApproveReviewAsync(TaskCard card) => await AfterActionAsync(_actions.ApproveReviewAsync(card));
+    private async Task MarkDoneAsync(TaskCard card) => await AfterActionAsync(_actions.MarkDoneAsync(card));
+    private async Task SetReviewStageAsync(TaskCard card, ReviewStage stage) => await AfterActionAsync(_actions.SetReviewStageAsync(card, stage));
     private async Task DropReviewAsync(TaskCard card) => await AfterActionAsync(_actions.DropReviewAsync(card));
 
     /// <summary>Whether this person can do a card's review step (see TaskService.ReviewersFor).</summary>

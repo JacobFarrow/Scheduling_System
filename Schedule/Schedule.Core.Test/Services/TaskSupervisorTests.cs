@@ -39,14 +39,12 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
-        public async Task A_card_without_a_story_cant_be_approved_until_someone_writes_one_and_its_supervisor_hears()
+        public async Task When_someone_writes_a_cards_story_its_supervisor_hears_and_can_approve_it()
         {
             Employee ruben = await _test.AddEmployeeAsync("Ruben Dawagne", isBoss: true);
             Employee kathy = await _test.AddEmployeeAsync("Kathy Hansen", isBoss: true);
             var (_, id) = await _tasks.CreateAsync(_test.Group.Id, Card("Idea", ""), bySupervisor: true);
             await _tasks.SetSupervisorAsync(_test.Group.Id, id, ruben.Id, As(ruben));
-
-            Assert.False((await _tasks.ApproveStoryAsync(_test.Group.Id, id, As(ruben))).Success);
 
             // Someone picks it up and writes the story: the card's supervisor (only) hears it's ready
             Assert.False((await _tasks.UpdateAsync(_test.Group.Id, id, Card("Idea", " "))).Success);

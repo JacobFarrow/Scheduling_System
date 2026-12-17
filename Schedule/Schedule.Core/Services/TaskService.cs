@@ -361,11 +361,7 @@ namespace Schedule.Core.Services
                 {
                     return Result.Fail("A supervisor needs to approve this card's story before it goes into the sprint.");
                 }
-                if (!HasStory(card))
-                {
-                    return NoStoryYet(card);
-                }
-                approving = true; // a supervisor moving it on is their approval
+                approving = true; // a supervisor moving it on is their approval (even without a story: they can override)
             }
 
             TaskColumn from = card.Column;
@@ -458,10 +454,7 @@ namespace Schedule.Core.Services
             {
                 return NotFound;
             }
-            if (!HasStory(card))
-            {
-                return NoStoryYet(card);
-            }
+            // A supervisor can approve it before its story is written: they can override
 
             // Approved from the Backlog: it's ready for the sprint, so it moves straight into This sprint
             if (card.Column == TaskColumn.Backlog)
@@ -578,11 +571,11 @@ namespace Schedule.Core.Services
             await Notify.PeopleAsync(db, groupId, told, NotificationKind.Approved, $"approved the story on {Quote(card)}", CardLink(card.Id));
         }
 
-        private static Result NoStoryYet(TaskCard card) => Result.Fail(card.StoryStyle == StoryStyle.WhoWhatWhy
-            ? "Fill in the who, what and why before the story can be approved."
-            : "Write the story before it can be approved.");
-
-        /// <summary>A supervisor approves finished work in Review: the card leaves the board for the archive.</summary>
+        /// <summary>
+        /// A supervisor approves a card as finished: it leaves the board for the archive. Usually that's finished work in
+        /// supervisor review, but a supervisor can override and mark any card on the board done, from any column, without
+        /// a story and without the peer and team reviews.
+        /// </summary>
         public async Task<Result> ApproveWorkAsync(int groupId, int cardId, TaskActor actor)
         {
             if (!actor.IsSupervisor)
@@ -596,18 +589,16 @@ namespace Schedule.Core.Services
             {
                 return NotFound;
             }
-            if (card.Column != TaskColumn.Review)
+            if (card.Column == TaskColumn.Done)
             {
-                return Result.Fail("Only cards in Review can be approved as finished.");
+                return Result.Fail("That card is already finished.");
             }
-            if (card.ReviewStage is ReviewStage.Peer or ReviewStage.Team)
-            {
-                return Result.Fail($"It still needs its {StageName(card.ReviewStage.Value).ToLowerInvariant()}. A supervisor approves it after the peer and team reviews.");
-            }
-            if (await Notify.EmployeeForUserAsync(db, groupId, actor.UserId) is int me && await SomeoneElseReviewingAsync(db, card, me) is { Success: false } taken)
-            {
-                return taken;
-            }
+
+            // The usual way: approved after the peer and team reviews. Anything else is a supervisor marking it done directly.
+            bool usual = card.Column == TaskColumn.Review && card.ReviewStage is null or ReviewStage.Supervisor;
+            string how = usual ? "Approved it as finished"
+                : card.Column == TaskColumn.Review ? $"Marked it done, skipping the rest of its review (it was in {StageName(card.ReviewStage!.Value).ToLowerInvariant()})"
+                : $"Marked it done straight from {ColumnName(card.Column)}";
 
             await CloseGapAsync(db, card);
             card.Column = TaskColumn.Done;
@@ -618,7 +609,7 @@ namespace Schedule.Core.Services
             ClearReview(card);
             card.SentBackByName = null;
             card.SentBackOn = null;
-            Log(db, card, "Approved it as finished");
+            Log(db, card, how);
             await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.Finished,
                 $"approved {Quote(card)} as finished", CardLink(card.Id));
             await db.SaveChangesAsync();
@@ -1289,13 +1280,17 @@ namespace Schedule.Core.Services
             {
                 return Result.Fail("You're not in this group.");
             }
-            if (await SomeoneElseReviewingAsync(db, card, me) is { Success: false } taken)
+            // A supervisor can approve any step themselves, even one someone else picked up: they can override
+            if (!actor.IsSupervisor)
             {
-                return taken;
-            }
-            if (ReviewersFor(card, stage, await ActivePeopleAsync(db, groupId)).All(e => e.Id != me))
-            {
-                return Result.Fail(NotYourReview(card, stage, me));
+                if (await SomeoneElseReviewingAsync(db, card, me) is { Success: false } taken)
+                {
+                    return taken;
+                }
+                if (ReviewersFor(card, stage, await ActivePeopleAsync(db, groupId)).All(e => e.Id != me))
+                {
+                    return Result.Fail(NotYourReview(card, stage, me));
+                }
             }
 
             if (stage == ReviewStage.Peer)
@@ -1314,6 +1309,68 @@ namespace Schedule.Core.Services
             Log(db, card, $"Approved the {StageName(stage).ToLowerInvariant()}");
             await Notify.PeopleAsync(db, groupId, card.People.Select(p => p.EmployeeId), NotificationKind.Approved,
                 $"approved the {StageName(stage).ToLowerInvariant()} of {Quote(card)}", CardLink(card.Id));
+            await AskReviewersAsync(db, groupId, card);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>
+        /// A supervisor overrides where a card is in its review: puts it on any step (peer, team or supervisor review),
+        /// forward or back. A card that isn't in Review yet goes there, at the bottom. Whoever had picked up the step is
+        /// taken off it, the approvals of the steps from <paramref name="stage"/> on are cleared (those steps are to do
+        /// again), and everyone who can do the new step is told it's waiting.
+        /// </summary>
+        public async Task<Result> SetReviewStageAsync(int groupId, int cardId, ReviewStage stage, TaskActor actor)
+        {
+            if (!actor.IsSupervisor)
+            {
+                return Result.Fail("Only a supervisor can change a card's review step.");
+            }
+            if (!Enum.IsDefined(stage))
+            {
+                return Result.Fail("Choose peer, team or supervisor review.");
+            }
+
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (card == null)
+            {
+                return NotFound;
+            }
+            if (card.Column == TaskColumn.Done)
+            {
+                return Result.Fail("That card is finished. Put it back on the board from Completed first.");
+            }
+            if (card.Column == TaskColumn.Review && card.ReviewStage == stage)
+            {
+                return Result.Ok();
+            }
+
+            TaskColumn from = card.Column;
+            if (from != TaskColumn.Review)
+            {
+                await PlaceAsync(db, card, TaskColumn.Review, int.MaxValue);
+                if (!card.IsApproved)
+                {
+                    await ApproveAsync(db, groupId, card, actor, $"Approved the story by moving it from {ColumnName(from)} to Review");
+                }
+                ClearReview(card);
+            }
+            if (stage <= ReviewStage.Peer)
+            {
+                card.PeerReviewerId = null;
+                card.PeerReviewedByName = null;
+            }
+            if (stage <= ReviewStage.Team)
+            {
+                card.TeamReviewerId = null;
+                card.TeamReviewedByName = null;
+            }
+            card.ReviewStage = stage;
+            card.ReviewerId = null;
+            Log(db, card, from == TaskColumn.Review
+                ? $"Put it on {StageName(stage).ToLowerInvariant()}"
+                : $"Moved it from {ColumnName(from)} to Review, on {StageName(stage).ToLowerInvariant()}");
             await AskReviewersAsync(db, groupId, card);
             await db.SaveChangesAsync();
             return Result.Ok();
