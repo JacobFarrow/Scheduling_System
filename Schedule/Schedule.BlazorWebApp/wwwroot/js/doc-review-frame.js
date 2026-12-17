@@ -177,9 +177,9 @@
     // and redo it) and sends it back to show, as feedback number 0.
 
     const SVG = "http://www.w3.org/2000/svg";
-    const SHAPES = new Set(["square", "rect", "circle"]);
+    const SHAPES = new Set(["rect", "circle"]);
     let tool = "select";       // "select" (pick words), "pen", "marker" (highlighter) or "shape"
-    let shape = "rect";        // with the shape tool: "square", "rect" or "circle"
+    let shape = "rect";        // with the shape tool: "rect" (a box) or "circle" (an oval); both stretch to any size
     let toolColor = YELLOW;
     let mine = null;           // the drawing being made, as the app last sent it
     let sent = [];             // lines finished here that the app hasn't sent back yet
@@ -302,14 +302,10 @@
 
     const point = (e) => [Math.round(e.pageX), Math.round(e.pageY)];
 
-    // A shape from where the drag started to where the pointer is: a square or circle keeps its sides equal
+    // A shape from where the drag started to where the pointer is: any width and height, so a box or oval can be
+    // long and thin, tall, or anything in between
     function shapePoints(from, to) {
-        let [x1, y1] = from, [x2, y2] = to;
-        if (shape !== "rect") {
-            const side = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-            x2 = x1 + (x2 < x1 ? -side : side);
-            y2 = y1 + (y2 < y1 ? -side : side);
-        }
+        const [x1, y1] = from, [x2, y2] = to;
         return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
     }
 

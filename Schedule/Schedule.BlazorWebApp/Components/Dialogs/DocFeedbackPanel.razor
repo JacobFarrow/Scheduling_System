@@ -38,12 +38,11 @@
                             @ToolButton("select", Icons.Material.Rounded.TextFields, "Words", "Select words in the page to highlight them")
                             @ToolButton("marker", Icons.Material.Rounded.BorderColor, "Highlighter", "Draw over the page with a see-through highlighter")
                             @ToolButton("pen", Icons.Material.Rounded.Draw, "Pen", "Draw on the page: underline or point at things")
-                            @ToolButton("shape", Icons.Material.Rounded.Category, "Shapes", "Drag on the page to draw a square, rectangle or circle around things")
+                            @ToolButton("shape", Icons.Material.Rounded.Category, "Shapes", "Drag on the page to draw a box or circle around things, any size or shape")
                         </div>
                         @if (_tool == "shape")
                         {
                             <div class="fb-shapes" role="radiogroup" aria-label="Shape">
-                                @ShapeButton("square", Icons.Material.Rounded.CropSquare, "Square")
                                 @ShapeButton("rect", Icons.Material.Rounded.Crop169, "Rectangle")
                                 @ShapeButton("circle", Icons.Material.Rounded.PanoramaFishEye, "Circle")
                             </div>
