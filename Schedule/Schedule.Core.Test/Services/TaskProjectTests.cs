@@ -50,6 +50,7 @@ namespace Schedule.Core.Test.Services
 
             await _tasks.ApproveStoryAsync(_test.Group.Id, a, Supervisor);
             await _tasks.MoveAsync(_test.Group.Id, a, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(a);
             await _tasks.ApproveWorkAsync(_test.Group.Id, a, Supervisor);
 
             ProjectSummary summary = Assert.Single(await _tasks.GetProjectsAsync(_test.Group.Id));
@@ -112,6 +113,7 @@ namespace Schedule.Core.Test.Services
             await _tasks.AddCommentAsync(_test.Group.Id, a, "A comment");
             await _tasks.ApproveStoryAsync(_test.Group.Id, b, Supervisor);
             await _tasks.MoveAsync(_test.Group.Id, b, TaskColumn.Review, 0);
+            await _test.ReadyForSupervisorAsync(b);
             await _tasks.ApproveWorkAsync(_test.Group.Id, b, Supervisor);
 
             Assert.True((await _tasks.DeleteProjectAsync(_test.Group.Id, project, Maker, deleteCards: true)).Success);

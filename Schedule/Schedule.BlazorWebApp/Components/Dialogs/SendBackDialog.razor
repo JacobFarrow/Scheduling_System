@@ -1,0 +1,67 @@
+@* A supervisor sends a card in Review back: what still needs doing, and whether it goes back to Work in progress
+   (the usual, and it then goes through every review step again) or stays in its review step for a small fix. *@
+@using Schedule.Core.Services
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Send it back</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3" Class="pt-1" Style="min-width: min(460px, 80vw)">
+            <MudTextField @bind-Value="_note" Label="What still needs doing?" Variant="Variant.Outlined" Lines="3"
+                          Sizing="InputSizing.Auto" MaxLength="TaskService.MaxNote" Immediate="true" AutoFocus="true" />
+            <div class="sb-choices" role="radiogroup" aria-label="Where the card goes">
+                <button type="button" role="radio" aria-checked="@(!_keep)" class="sb-choice @(!_keep ? "on" : "")" @onclick="() => _keep = false">
+                    <MudIcon Icon="@Icons.Material.Rounded.Undo" />
+                    <span>
+                        <b>Back to Work in progress</b>
+                        <small>"@CardTitle" goes back to be worked on, and then through the peer, team and supervisor reviews again.</small>
+                    </span>
+                </button>
+                <button type="button" role="radio" aria-checked="@_keep" class="sb-choice @(_keep ? "on" : "")" @onclick="() => _keep = true">
+                    <MudIcon Icon="@Icons.Material.Rounded.PauseCircleOutline" />
+                    <span>
+                        <b>Keep it in @StageName.ToLowerInvariant()</b>
+                        <small>For a small fix, or to work through it together. It stays here until you finish the review.</small>
+                    </span>
+                </button>
+            </div>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => MudDialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Warning" DropShadow="false" Disabled="@string.IsNullOrWhiteSpace(_note)"
+                   OnClick="() => MudDialog.Close(DialogResult.Ok(new SendBackChoice(_note.Trim(), _keep)))">
+            @(_keep ? "Ask for changes" : "Send back")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .sb-choices { display: flex; flex-direction: column; gap: 8px; }
+    .sb-choice {
+        display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--app-line); border-radius: 12px;
+        background: var(--app-surface); color: var(--app-text); font: inherit; text-align: left; cursor: pointer;
+    }
+    .sb-choice .mud-icon-root { margin-top: 1px; color: var(--app-muted); }
+    .sb-choice span { display: flex; flex-direction: column; gap: 2px; }
+    .sb-choice b { font-size: .9rem; }
+    .sb-choice small { color: var(--app-muted); font-size: .8rem; }
+    .sb-choice:hover { border-color: #d97706; }
+    .sb-choice.on { border-color: #d97706; background: color-mix(in srgb, #f59e0b 9%, var(--app-surface)); box-shadow: 0 0 0 1px #d97706; }
+    .sb-choice.on .mud-icon-root { color: #d97706; }
+</style>
+
+@code {
+    public record SendBackChoice(string Note, bool KeepInReview);
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string CardTitle { get; set; } = "";
+
+    /// <summary>The review step it's in, e.g. "Supervisor review".</summary>
+    [Parameter] public string StageName { get; set; } = "Supervisor review";
+
+    private string _note = "";
+    private bool _keep;
+}

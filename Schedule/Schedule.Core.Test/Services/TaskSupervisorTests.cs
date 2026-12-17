@@ -119,7 +119,7 @@ namespace Schedule.Core.Test.Services
         }
 
         [Fact]
-        public async Task Moving_to_Review_tells_the_cards_supervisor_only()
+        public async Task Reaching_supervisor_review_tells_the_cards_supervisor_only()
         {
             Employee ruben = await _test.AddEmployeeAsync("Ruben Dawagne", isBoss: true);
             Employee kathy = await _test.AddEmployeeAsync("Kathy Hansen", isBoss: true);
@@ -127,10 +127,14 @@ namespace Schedule.Core.Test.Services
             await _tasks.SetSupervisorAsync(_test.Group.Id, id, ruben.Id, As(ruben));
             await _tasks.ApproveStoryAsync(_test.Group.Id, id, As(ruben));
 
+            Employee ana = await _test.AddEmployeeAsync("Ana");
+            Employee ben = await _test.AddEmployeeAsync("Ben");
             await _tasks.MoveAsync(_test.Group.Id, id, TaskColumn.Review, 0);
+            await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(ana));
+            await _tasks.ApproveReviewAsync(_test.Group.Id, id, As(ben));
 
-            Assert.Contains(await _notifications.GetAsync(ruben.Id), n => n.Kind == NotificationKind.ReadyForReview);
-            Assert.DoesNotContain(await _notifications.GetAsync(kathy.Id), n => n.Kind == NotificationKind.ReadyForReview);
+            Assert.Contains(await _notifications.GetAsync(ruben.Id), n => n.Kind == NotificationKind.ReadyForReview && n.Text.Contains("supervisor review"));
+            Assert.DoesNotContain(await _notifications.GetAsync(kathy.Id), n => n.Text.Contains("supervisor review"));
         }
     }
 }

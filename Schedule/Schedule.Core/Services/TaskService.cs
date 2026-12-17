@@ -93,6 +93,7 @@ namespace Schedule.Core.Services
                 .Include(t => t.People).ThenInclude(p => p.Employee)
                 .Include(t => t.Supervisor)
                 .Include(t => t.Checklist)
+                .Include(t => t.Reviewer)
                 .Include(t => t.Comments)
                 .Where(t => t.GroupId == groupId && t.Column != TaskColumn.Done)
                 .OrderBy(t => t.Column).ThenBy(t => t.Position)
@@ -141,6 +142,7 @@ namespace Schedule.Core.Services
                 .Include(t => t.Comments)
                 .Include(t => t.History)
                 .Include(t => t.Project)
+                .Include(t => t.Reviewer)
                 .FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
             if (card != null)
             {
@@ -336,7 +338,7 @@ namespace Schedule.Core.Services
             }
 
             await using IApplicationDbContext db = _dbFactory.Create();
-            TaskCard card = await db.TaskCards.FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
             if (card == null)
             {
                 return NotFound;
@@ -360,6 +362,14 @@ namespace Schedule.Core.Services
             }
 
             TaskColumn from = card.Column;
+            if (from == TaskColumn.Review && to != TaskColumn.Review)
+            {
+                if (actor?.IsSupervisor != true)
+                {
+                    return Result.Fail("Only a supervisor can send a card back from Review. Reviewers give feedback in the comments, then approve their step.");
+                }
+                ClearReview(card); // a supervisor taking it out: it goes through every review step again next time
+            }
             await PlaceAsync(db, card, to, index);
             if (approving)
             {
@@ -371,11 +381,13 @@ namespace Schedule.Core.Services
             }
             if (to == TaskColumn.Review && from != TaskColumn.Review)
             {
-                // Name any documents to look at, so supervisors know what's waiting
+                // It starts with a peer review. Name any documents to look at, so reviewers know what's waiting
                 List<string> documents = await db.TaskAttachments
                     .Where(a => a.TaskCardId == card.Id && a.ContentType == "text/html")
                     .OrderByDescending(a => a.Id).Select(a => a.Name).ToListAsync();
-                await NotifyCardSupervisorsAsync(db, groupId, card, NotificationKind.ReadyForReview, $"moved {Quote(card)} to Review",
+                ClearReview(card);
+                card.ReviewStage = ReviewStage.Peer;
+                await AskReviewersAsync(db, groupId, card,
                     documents.Count == 0 ? null : (documents.Count == 1 ? "Document: " : "Documents: ") + string.Join(", ", documents));
             }
             await db.SaveChangesAsync();
@@ -581,6 +593,14 @@ namespace Schedule.Core.Services
             {
                 return Result.Fail("Only cards in Review can be approved as finished.");
             }
+            if (card.ReviewStage is ReviewStage.Peer or ReviewStage.Team)
+            {
+                return Result.Fail($"It still needs its {StageName(card.ReviewStage.Value).ToLowerInvariant()}. A supervisor approves it after the peer and team reviews.");
+            }
+            if (await Notify.EmployeeForUserAsync(db, groupId, actor.UserId) is int me && await SomeoneElseReviewingAsync(db, card, me) is { Success: false } taken)
+            {
+                return taken;
+            }
 
             await CloseGapAsync(db, card);
             card.Column = TaskColumn.Done;
@@ -588,6 +608,7 @@ namespace Schedule.Core.Services
             card.CompletedOn = actor.Now;
             card.CompletedByName = actor.Name;
             card.SentBackNote = null;
+            ClearReview(card);
             card.SentBackByName = null;
             card.SentBackOn = null;
             Log(db, card, "Approved it as finished");
@@ -599,8 +620,12 @@ namespace Schedule.Core.Services
             return Result.Ok();
         }
 
-        /// <summary>A supervisor sends work in Review back to Work in progress, saying what still needs doing.</summary>
-        public async Task<Result> SendBackAsync(int groupId, int cardId, string note, TaskActor actor)
+        /// <summary>
+        /// A supervisor sends work in Review back to Work in progress, saying what still needs doing; it then goes through
+        /// every review step again. With <paramref name="keepInReview"/> (a small fix, or working on it together) it stays
+        /// in its review step instead, and the note just goes to the people on it.
+        /// </summary>
+        public async Task<Result> SendBackAsync(int groupId, int cardId, string note, TaskActor actor, bool keepInReview = false)
         {
             if (!actor.IsSupervisor)
             {
@@ -627,13 +652,26 @@ namespace Schedule.Core.Services
                 return Result.Fail("Only cards in Review can be sent back.");
             }
 
-            await PlaceAsync(db, card, TaskColumn.InProgress, 0);
-            card.SentBackNote = note;
-            card.SentBackByName = actor.Name;
-            card.SentBackOn = actor.Now;
-            Log(db, card, "Sent it back to Work in progress");
-            await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.SentBack,
-                $"sent {Quote(card)} back to Work in progress", CardLink(card.Id), note);
+            if (keepInReview && card.ReviewStage != null)
+            {
+                // A small fix, or working on it together: it stays where it is in Review until the supervisor is ready
+                string step = StageName(card.ReviewStage.Value).ToLowerInvariant();
+                Log(db, card, $"Asked for changes, keeping it in {step}");
+                await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.SentBack,
+                    $"asked for changes on {Quote(card)} (it stays in {step})", CardLink(card.Id), note);
+            }
+            else
+            {
+                // Back to Work in progress: next time it goes through every review step again
+                await PlaceAsync(db, card, TaskColumn.InProgress, 0);
+                ClearReview(card);
+                card.SentBackNote = note;
+                card.SentBackByName = actor.Name;
+                card.SentBackOn = actor.Now;
+                Log(db, card, "Sent it back to Work in progress");
+                await Notify.PeopleAsync(db, groupId, await PeopleOnAsync(db, card.Id), NotificationKind.SentBack,
+                    $"sent {Quote(card)} back to Work in progress", CardLink(card.Id), note);
+            }
             // The note also goes in the comments, so the conversation about the card stays in one place
             db.TaskComments.Add(new TaskComment { TaskCard = card, Text = note, IsSendBack = true });
             await db.SaveChangesAsync();
@@ -1057,6 +1095,223 @@ namespace Schedule.Core.Services
         private static async Task<int?> ProjectInGroupAsync(IApplicationDbContext db, int groupId, int? projectId) =>
             projectId is int id && await db.TaskProjects.AnyAsync(p => p.Id == id && p.GroupId == groupId) ? id : null;
 
+        // ---------- the review steps: peer, then team, then supervisor ----------
+
+        /// <summary>The name of a review step, e.g. "Peer review".</summary>
+        public static string StageName(ReviewStage stage) => stage switch
+        {
+            ReviewStage.Peer => "Peer review",
+            ReviewStage.Team => "Team review",
+            _ => "Supervisor review"
+        };
+
+        /// <summary>
+        /// Who can do a card's review step, from the group's <paramref name="people"/> (with their teams). Nobody reviews a
+        /// card they're on. Peer review: someone in the same team as the people on the card. Team review: someone from a
+        /// different team (not whoever did the peer review). Supervisor review: a supervisor. When the people on the card
+        /// aren't in a team yet, or nobody fits, anyone not on the card can do the peer and team reviews, so a card never
+        /// gets stuck. The card's people need to be loaded.
+        /// </summary>
+        public static List<Employee> ReviewersFor(TaskCard card, ReviewStage stage, IEnumerable<Employee> people)
+        {
+            List<Employee> everyone = people.Where(e => e.IsActive).ToList();
+            HashSet<int> onCard = card.People.Select(p => p.EmployeeId).ToHashSet();
+            HashSet<int> cardTeams = everyone
+                .Where(e => onCard.Contains(e.Id) && e.TeamId != null)
+                .Select(e => e.TeamId!.Value)
+                .ToHashSet();
+            List<Employee> notOnCard = everyone.Where(e => !onCard.Contains(e.Id)).ToList();
+
+            switch (stage)
+            {
+                case ReviewStage.Peer:
+                    List<Employee> peers = cardTeams.Count == 0
+                        ? notOnCard
+                        : notOnCard.Where(e => e.TeamId is int t && cardTeams.Contains(t)).ToList();
+                    return peers.Count > 0 ? peers : notOnCard;
+
+                case ReviewStage.Team:
+                    List<Employee> others = notOnCard.Where(e => e.Id != card.PeerReviewerId).ToList();
+                    List<Employee> otherTeams = cardTeams.Count == 0
+                        ? others
+                        : others.Where(e => e.TeamId is int t && !cardTeams.Contains(t)).ToList();
+                    return otherTeams.Count > 0 ? otherTeams : others.Count > 0 ? others : notOnCard;
+
+                default:
+                    return everyone.Where(e => e.IsBoss).ToList();
+            }
+        }
+
+        /// <summary>Why someone can't do a review step.</summary>
+        private static string NotYourReview(TaskCard card, ReviewStage stage, int me) =>
+            card.People.Any(p => p.EmployeeId == me)
+                ? "You're working on this card, so someone else reviews it."
+                : stage switch
+                {
+                    ReviewStage.Peer => "The peer review is done by someone in the same team as the people on the card.",
+                    ReviewStage.Team => "The team review is done by someone from a different team than the people on the card.",
+                    _ => "Only a supervisor can do the supervisor review."
+                };
+
+        private static Task<List<Employee>> ActivePeopleAsync(IApplicationDbContext db, int groupId) =>
+            db.Employees.AsNoTracking().Where(e => e.GroupId == groupId && e.IsActive).ToListAsync();
+
+        private static void ClearReview(TaskCard card)
+        {
+            card.ReviewStage = null;
+            card.ReviewerId = null;
+            card.PeerReviewerId = null;
+            card.PeerReviewedByName = null;
+            card.TeamReviewerId = null;
+            card.TeamReviewedByName = null;
+        }
+
+        /// <summary>Tells everyone who can do the card's current review step that it's waiting for them.</summary>
+        private static async Task AskReviewersAsync(IApplicationDbContext db, int groupId, TaskCard card, string detail = null)
+        {
+            ReviewStage stage = card.ReviewStage!.Value;
+            string text = $"sent {Quote(card)} for {StageName(stage).ToLowerInvariant()}";
+            if (stage == ReviewStage.Supervisor)
+            {
+                await NotifyCardSupervisorsAsync(db, groupId, card, NotificationKind.ReadyForReview, text, detail);
+                return;
+            }
+            List<int> reviewers = ReviewersFor(card, stage, await ActivePeopleAsync(db, groupId)).Select(e => e.Id).ToList();
+            await Notify.PeopleAsync(db, groupId, reviewers, NotificationKind.ReadyForReview, text, CardLink(card.Id), detail);
+        }
+
+        /// <summary>The card's review step, after checking it's in Review and waiting for one.</summary>
+        private static Result InReview(TaskCard card) =>
+            card == null ? NotFound
+            : card.Column != TaskColumn.Review || card.ReviewStage == null ? Result.Fail("This card isn't waiting for a review.")
+            : Result.Ok();
+
+        private static async Task<Result> SomeoneElseReviewingAsync(IApplicationDbContext db, TaskCard card, int me)
+        {
+            if (card.ReviewerId is not int reviewer || reviewer == me)
+            {
+                return Result.Ok();
+            }
+            string name = await db.Employees.Where(e => e.Id == reviewer).Select(e => e.Name).FirstOrDefaultAsync() ?? "Someone";
+            return Result.Fail($"{name} is already doing the {StageName(card.ReviewStage!.Value).ToLowerInvariant()} of this card.");
+        }
+
+        /// <summary>
+        /// Someone who can do the card's current review step picks it up ("I'll review this"), so others know it's taken.
+        /// Only one person does each step.
+        /// </summary>
+        public async Task<Result> TakeReviewAsync(int groupId, int cardId, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (InReview(card) is { Success: false } notInReview)
+            {
+                return notInReview;
+            }
+            if (await Notify.EmployeeForUserAsync(db, groupId, actor.UserId) is not int me)
+            {
+                return Result.Fail("You're not in this group.");
+            }
+            if (await SomeoneElseReviewingAsync(db, card, me) is { Success: false } taken)
+            {
+                return taken;
+            }
+            if (card.ReviewerId == me)
+            {
+                return Result.Ok();
+            }
+            ReviewStage stage = card.ReviewStage!.Value;
+            if (ReviewersFor(card, stage, await ActivePeopleAsync(db, groupId)).All(e => e.Id != me))
+            {
+                return Result.Fail(NotYourReview(card, stage, me));
+            }
+
+            card.ReviewerId = me;
+            Log(db, card, $"Picked up the {StageName(stage).ToLowerInvariant()}");
+            await Notify.PeopleAsync(db, groupId, card.People.Select(p => p.EmployeeId), NotificationKind.ReadyForReview,
+                $"is doing the {StageName(stage).ToLowerInvariant()} of {Quote(card)}", CardLink(card.Id));
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>Whoever picked up a review step lets it go (or a supervisor frees it up), so someone else can do it.</summary>
+        public async Task<Result> DropReviewAsync(int groupId, int cardId, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (InReview(card) is { Success: false } notInReview)
+            {
+                return notInReview;
+            }
+            if (card.ReviewerId == null)
+            {
+                return Result.Ok();
+            }
+            int? me = await Notify.EmployeeForUserAsync(db, groupId, actor.UserId);
+            if (card.ReviewerId != me && !actor.IsSupervisor)
+            {
+                return Result.Fail("Only whoever is doing this review, or a supervisor, can let it go.");
+            }
+
+            card.ReviewerId = null;
+            Log(db, card, $"Let the {StageName(card.ReviewStage!.Value).ToLowerInvariant()} go for someone else to do");
+            await AskReviewersAsync(db, groupId, card);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
+        /// <summary>
+        /// The reviewer is happy with the card's current step: a peer review moves it on to team review, a team review to
+        /// supervisor review, and a supervisor's approval finishes it (see <see cref="ApproveWorkAsync"/>). Until then they
+        /// give feedback in the comments and the people on the card fix it while it stays in that step.
+        /// </summary>
+        public async Task<Result> ApproveReviewAsync(int groupId, int cardId, TaskActor actor)
+        {
+            await using IApplicationDbContext db = _dbFactory.Create();
+            TaskCard card = await db.TaskCards.Include(t => t.People).FirstOrDefaultAsync(t => t.Id == cardId && t.GroupId == groupId);
+            if (InReview(card) is { Success: false } notInReview)
+            {
+                return notInReview;
+            }
+            ReviewStage stage = card.ReviewStage!.Value;
+            if (stage == ReviewStage.Supervisor)
+            {
+                return await ApproveWorkAsync(groupId, cardId, actor);
+            }
+            if (await Notify.EmployeeForUserAsync(db, groupId, actor.UserId) is not int me)
+            {
+                return Result.Fail("You're not in this group.");
+            }
+            if (await SomeoneElseReviewingAsync(db, card, me) is { Success: false } taken)
+            {
+                return taken;
+            }
+            if (ReviewersFor(card, stage, await ActivePeopleAsync(db, groupId)).All(e => e.Id != me))
+            {
+                return Result.Fail(NotYourReview(card, stage, me));
+            }
+
+            if (stage == ReviewStage.Peer)
+            {
+                card.PeerReviewerId = me;
+                card.PeerReviewedByName = actor.Name;
+                card.ReviewStage = ReviewStage.Team;
+            }
+            else
+            {
+                card.TeamReviewerId = me;
+                card.TeamReviewedByName = actor.Name;
+                card.ReviewStage = ReviewStage.Supervisor;
+            }
+            card.ReviewerId = null;
+            Log(db, card, $"Approved the {StageName(stage).ToLowerInvariant()}");
+            await Notify.PeopleAsync(db, groupId, card.People.Select(p => p.EmployeeId), NotificationKind.Approved,
+                $"approved the {StageName(stage).ToLowerInvariant()} of {Quote(card)}", CardLink(card.Id));
+            await AskReviewersAsync(db, groupId, card);
+            await db.SaveChangesAsync();
+            return Result.Ok();
+        }
+
         // ---------- what supervisors need to look at ----------
 
         /// <summary>
@@ -1072,7 +1327,8 @@ namespace Schedule.Core.Services
                 .Include(t => t.People).ThenInclude(p => p.Employee)
                 .Include(t => t.Supervisor)
                 .Where(t => t.GroupId == groupId &&
-                            (t.Column == TaskColumn.Review || (t.Column == TaskColumn.Backlog && !t.IsApproved)) &&
+                            ((t.Column == TaskColumn.Review && (t.ReviewStage == null || t.ReviewStage == ReviewStage.Supervisor)) ||
+                             (t.Column == TaskColumn.Backlog && !t.IsApproved)) &&
                             (forSupervisorId == null || t.SupervisorId == null || t.SupervisorId == forSupervisorId))
                 .ToListAsync();
             if (cards.Count == 0)

@@ -316,6 +316,20 @@ public partial class Board : ComponentBase, IDisposable
     private async Task ApproveWorkAsync(TaskCard card) => await AfterActionAsync(_actions.ApproveWorkAsync(card));
 
     private async Task SendBackAsync(TaskCard card) => await AfterActionAsync(_actions.SendBackAsync(card));
+    private async Task TakeReviewAsync(TaskCard card) => await AfterActionAsync(_actions.TakeReviewAsync(card));
+    private async Task ApproveReviewAsync(TaskCard card) => await AfterActionAsync(_actions.ApproveReviewAsync(card));
+    private async Task DropReviewAsync(TaskCard card) => await AfterActionAsync(_actions.DropReviewAsync(card));
+
+    /// <summary>Whether this person can do a card's review step (see TaskService.ReviewersFor).</summary>
+    private bool CanReview(TaskCard card, ReviewStage stage) =>
+        _me != null && TaskService.ReviewersFor(card, stage, _people).Any(e => e.Id == _me.Id);
+
+    private static string StageHint(ReviewStage stage) => stage switch
+    {
+        ReviewStage.Peer => "Someone in the same team checks it.",
+        ReviewStage.Team => "Someone from another team checks it.",
+        _ => "A supervisor approves it as finished."
+    };
 
     // ---------- the card pop-up ----------
 
@@ -341,7 +355,7 @@ public partial class Board : ComponentBase, IDisposable
         TaskColumn.Backlog => "Ideas and requests. A supervisor approves each story.",
         TaskColumn.ThisSprint => "Approved and ready to pick up.",
         TaskColumn.InProgress => "Being worked on now.",
-        _ => "Done, waiting for a supervisor to approve."
+        _ => "Checked in three steps: peer, team, then supervisor."
     };
 
     private static string ColumnColor(TaskColumn c) => c switch

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,14 @@ namespace Schedule.Core.Test.Common
             await Db.SaveChangesAsync();
             return group;
         }
+
+        /// <summary>
+        /// Skips a card in Review past its peer and team reviews, straight to the supervisor review (for tests about
+        /// finishing cards rather than the review steps).
+        /// </summary>
+        public Task ReadyForSupervisorAsync(int cardId) =>
+            Db.TaskCards.Where(t => t.Id == cardId)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.ReviewStage, Schedule.Core.Entities.Enums.ReviewStage.Supervisor));
 
         public async Task<Employee> AddEmployeeAsync(string name, bool isBoss = false, bool isActive = true, Group group = null)
         {

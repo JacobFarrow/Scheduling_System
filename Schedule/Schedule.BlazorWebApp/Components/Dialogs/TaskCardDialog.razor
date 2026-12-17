@@ -30,12 +30,41 @@
     <DialogContent>
         <div class="tcd-grid @(Card != null ? "with-panel" : "")">
         <MudStack Spacing="3" Class="pt-1 tcd-form">
-            @if (Card?.Column == TaskColumn.Review && WebDocuments.Count > 0)
+            @if (Stage is { } stage)
             {
-                @* The work to review, one click away *@
+                @* The review steps: peer, then team, then supervisor. The work to review is one click away. *@
+                <div class="tcd-steps" aria-label="Review steps">
+                    @foreach (ReviewStage s in Enum.GetValues<ReviewStage>())
+                    {
+                        string? doneBy = s == ReviewStage.Peer ? Card!.PeerReviewedByName : s == ReviewStage.Team ? Card!.TeamReviewedByName : null;
+                        <span class="tcd-step @(s < stage ? "done" : s == stage ? "now" : "")">
+                            <span class="tcd-step-mark">
+                                @if (s < stage)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />
+                                }
+                                else
+                                {
+                                    @((int)s)
+                                }
+                            </span>
+                            <span class="tcd-step-text">
+                                <b>@TaskService.StageName(s)</b>
+                                @if (s < stage && doneBy != null)
+                                {
+                                    <small>Approved by @doneBy</small>
+                                }
+                                else if (s == stage)
+                                {
+                                    <small>@(Card!.Reviewer != null ? $"{Card.Reviewer.Name} is reviewing" : "Waiting for a reviewer")</small>
+                                }
+                            </span>
+                        </span>
+                    }
+                </div>
                 <div class="tcd-review">
                     <MudIcon Icon="@Icons.Material.Rounded.RateReview" Size="Size.Small" />
-                    <span>@(IsBoss ? "Ready for your review. Open the document to approve it or send it back." : "Waiting for a supervisor to review.")</span>
+                    <span>@ReviewMessage(stage)</span>
                     @foreach (TaskAttachment doc in WebDocuments.Take(3))
                     {
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Size="Size.Small"
@@ -526,12 +555,30 @@
                     <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Rounded.Verified"
                                OnClick="() => Close(TaskDialogAction.ApproveStory)">Approve story</MudButton>
                 }
-                @if (Card is { Column: TaskColumn.Review } && IsBoss)
+                @if (Stage is { } step)
                 {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Rounded.Undo"
-                               OnClick="() => Close(TaskDialogAction.SendBack)">Send back</MudButton>
-                    <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false" StartIcon="@Icons.Material.Rounded.TaskAlt"
-                               OnClick="() => Close(TaskDialogAction.ApproveWork)">Approve as finished</MudButton>
+                    @if (IsBoss)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Rounded.Undo"
+                                   OnClick="() => Close(TaskDialogAction.SendBack)">Send back</MudButton>
+                    }
+                    @if (IsMyReview)
+                    {
+                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.PersonRemove"
+                                   OnClick="() => Close(TaskDialogAction.DropReview)">Let someone else review</MudButton>
+                    }
+                    else if (CanTakeReview)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.RateReview"
+                                   OnClick="() => Close(TaskDialogAction.TakeReview)">I'll review it</MudButton>
+                    }
+                    @if (IsMyReview || CanTakeReview)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" DropShadow="false" StartIcon="@Icons.Material.Rounded.TaskAlt"
+                                   OnClick="() => Close(TaskDialogAction.ApproveReview)">
+                            @(step == ReviewStage.Supervisor ? "Approve as finished" : $"Approve {TaskService.StageName(step).ToLowerInvariant()}")
+                        </MudButton>
+                    }
                 }
                 @if (Card is { Column: TaskColumn.Done } && IsBoss)
                 {
@@ -688,6 +735,18 @@
         font-size: .86rem; font-weight: 600;
     }
     .tcd-review > span { flex: 1; min-width: 180px; }
+    /* The review steps: done ones ticked in green, the current one in amber */
+    .tcd-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tcd-step { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-muted); }
+    .tcd-step-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--app-sunken); font-size: .78rem; font-weight: 800; }
+    .tcd-step-text { display: flex; flex-direction: column; min-width: 0; }
+    .tcd-step-text b { font-size: .82rem; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tcd-step-text small { font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tcd-step.done { border-color: color-mix(in srgb, #16a34a 35%, var(--app-line)); background: color-mix(in srgb, #16a34a 7%, var(--app-surface)); color: color-mix(in srgb, #16a34a 75%, var(--app-ink-mix)); }
+    .tcd-step.done .tcd-step-mark { background: #16a34a; color: #fff; }
+    .tcd-step.now { border-color: #d97706; background: color-mix(in srgb, #f59e0b 10%, var(--app-surface)); color: var(--app-text); box-shadow: 0 0 0 1px #d97706; }
+    .tcd-step.now .tcd-step-mark { background: #d97706; color: #fff; }
+    @@media (max-width: 600px) { .tcd-steps { grid-template-columns: 1fr; } }
     .tcd-attach {
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; margin-top: 4px;
         border: 1px solid var(--app-line); border-radius: 10px; color: var(--app-muted); cursor: pointer;
@@ -714,7 +773,7 @@
 </style>
 
 @code {
-    public enum TaskDialogAction { Save, Delete, ApproveStory, UnapproveStory, ApproveWork, SendBack, Restore }
+    public enum TaskDialogAction { Save, Delete, ApproveStory, UnapproveStory, ApproveWork, SendBack, Restore, TakeReview, ApproveReview, DropReview }
 
     /// <summary>What the pop-up returns: what to do, and (for Save) what was typed.</summary>
     public record TaskDialogResult(TaskDialogAction Action, TaskInput? Input);
@@ -1152,7 +1211,7 @@
 
     private async Task ViewDocumentAsync(TaskAttachment doc)
     {
-        bool canReview = IsBoss && Card?.Column == TaskColumn.Review;
+        bool canReview = IsBoss && Stage == ReviewStage.Supervisor;
         var parameters = new DialogParameters<DocumentViewerDialog>
         {
             { d => d.Document, doc },
@@ -1167,8 +1226,45 @@
         // Approving or sending back from the viewer does the same as the buttons at the bottom of the card
         if (await viewer.Result is { Canceled: false, Data: DocumentViewerDialog.ReviewChoice choice } && canReview)
         {
-            Close(choice == DocumentViewerDialog.ReviewChoice.Approve ? TaskDialogAction.ApproveWork : TaskDialogAction.SendBack);
+            Close(choice == DocumentViewerDialog.ReviewChoice.Approve ? TaskDialogAction.ApproveReview : TaskDialogAction.SendBack);
         }
+    }
+
+    // ---------- the review steps ----------
+
+    /// <summary>The card's review step while it's in Review (cards from before the steps count as supervisor review).</summary>
+    private ReviewStage? Stage => Card?.Column == TaskColumn.Review ? Card.ReviewStage ?? ReviewStage.Supervisor : null;
+
+    /// <summary>This person picked up the card's current review step.</summary>
+    private bool IsMyReview => Stage != null && MyEmployeeId != null && Card!.ReviewerId == MyEmployeeId;
+
+    /// <summary>Nobody has picked up the current step yet, and this person can do it.</summary>
+    private bool CanTakeReview => Stage is { } s && Card!.ReviewerId == null && MyEmployeeId is int me &&
+                                  TaskService.ReviewersFor(Card, s, People).Any(e => e.Id == me);
+
+    private string ReviewMessage(ReviewStage stage)
+    {
+        string step = TaskService.StageName(stage).ToLowerInvariant();
+        if (IsMyReview)
+        {
+            return stage == ReviewStage.Supervisor
+                ? "You're doing the supervisor review. Approve it as finished, or send it back."
+                : $"You're doing the {step}. Give feedback in the comments, and approve it once you're happy.";
+        }
+        if (Card!.Reviewer != null)
+        {
+            return $"{Card.Reviewer.Name} is doing the {step}. Fix anything they ask for in the comments while it's here.";
+        }
+        if (CanTakeReview)
+        {
+            return $"Waiting for a {step}, and you can do it.";
+        }
+        return stage switch
+        {
+            ReviewStage.Peer => "Waiting for a peer review by someone in the same team.",
+            ReviewStage.Team => "Waiting for a team review by someone from another team.",
+            _ => "Waiting for a supervisor to review."
+        };
     }
 
     private static string LowerFirst(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];

@@ -753,3 +753,130 @@
     border-color: color-mix(in srgb, #7c3aed 45%, var(--app-surface));
     background: color-mix(in srgb, #7c3aed 16%, var(--app-surface));
 }
+
+/* ---------- Review: three steps (peer, team, supervisor) ---------- */
+/* The card list inside a column or a step lays out as if it weren't there */
+.card-groups {
+    display: contents;
+}
+
+.rstage {
+    --rs: #d97706;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid color-mix(in srgb, var(--rs) 28%, var(--app-line));
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--rs) 5%, transparent);
+}
+
+.rstage-peer {
+    --rs: #0d9488;
+}
+
+.rstage-team {
+    --rs: #2563eb;
+}
+
+.rstage-supervisor {
+    --rs: #7c3aed;
+}
+
+.rstage-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 2px 0;
+}
+
+.rstage-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--rs);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 800;
+}
+
+.rstage-name {
+    flex: 1;
+    color: color-mix(in srgb, var(--rs) 80%, var(--app-ink-mix));
+    font-size: 0.86rem;
+    font-weight: 800;
+}
+
+.rstage-count {
+    min-width: 22px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--app-surface);
+    color: var(--app-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.rstage-hint {
+    margin: -4px 2px 0;
+    color: var(--app-muted);
+    font-size: 0.74rem;
+}
+
+.rstage-empty {
+    padding: 10px;
+    border: 1.5px dashed color-mix(in srgb, var(--rs) 30%, var(--app-line));
+    border-radius: 10px;
+    color: var(--app-faint);
+    font-size: 0.76rem;
+    text-align: center;
+}
+
+/* On a card in Review: who's reviewing, and which steps are approved */
+.tcard-review {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: var(--app-sunken);
+    color: var(--app-muted);
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.tcard-review.taken {
+    background: color-mix(in srgb, #d97706 12%, var(--app-surface));
+    color: color-mix(in srgb, #d97706 80%, var(--app-ink-mix));
+}
+
+.tcard-review .rv-who {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.tcard-review .rv-ok {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px 0 3px;
+    border-radius: 999px;
+    background: color-mix(in srgb, #16a34a 14%, var(--app-surface));
+    color: color-mix(in srgb, #16a34a 80%, var(--app-ink-mix));
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.tcard-review ::deep .mud-icon-root {
+    font-size: 0.95rem;
+}

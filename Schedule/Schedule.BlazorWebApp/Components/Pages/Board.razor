@@ -121,7 +121,8 @@
             @foreach (TaskColumn column in TaskService.BoardColumns)
             {
                 List<TaskCard> cards = CardsIn(column).ToList();
-                bool canDropHere = _dragging != null && (column == TaskColumn.Backlog || CanLeaveBacklog(_dragging));
+                bool canDropHere = _dragging != null && (column == TaskColumn.Backlog || CanLeaveBacklog(_dragging)) &&
+                                   (_isBoss || _dragging.Column != TaskColumn.Review || column == TaskColumn.Review);
                 <section class="col @(_phoneColumn == column ? "phone-on" : "") @(_dragOver == column ? (canDropHere ? "drop-ok" : "drop-no") : "")"
                          style="--col:@ColumnColor(column)"
                          @ondragenter="() => _dragOver = column"
@@ -139,6 +140,53 @@
                     <p class="col-hint">@ColumnHint(column)</p>
 
                     <div class="col-cards">
+                        @if (column == TaskColumn.Review)
+                        {
+                            @* Review has three steps, in order: peer, team, then supervisor *@
+                            @foreach (ReviewStage stage in Enum.GetValues<ReviewStage>())
+                            {
+                                List<TaskCard> inStage = cards.Where(c => (c.ReviewStage ?? ReviewStage.Supervisor) == stage).ToList();
+                                <div class="rstage rstage-@stage.ToString().ToLowerInvariant()">
+                                    <div class="rstage-head">
+                                        <span class="rstage-num">@((int)stage)</span>
+                                        <span class="rstage-name">@TaskService.StageName(stage)</span>
+                                        <span class="rstage-count">@inStage.Count</span>
+                                    </div>
+                                    <p class="rstage-hint">@StageHint(stage)</p>
+                                    @CardGroups(inStage, column)
+                                    @if (inStage.Count == 0)
+                                    {
+                                        <div class="rstage-empty">Nothing here</div>
+                                    }
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            @CardGroups(cards, column)
+                        }
+
+                        @if (cards.Count == 0)
+                        {
+                            <div class="col-empty">
+                                @(column == TaskColumn.Backlog ? "No cards yet. Press New card to add one." : "Drag a card here.")
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+
+        @* Phones: a round "+" for a new card *@
+        <MudFab Class="phone-fab" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
+                OnClick="NewCardAsync" aria-label="New card" />
+    }
+</div>
+
+@code {
+    /// <summary>A list of cards, with each project's cards folded into one stack (a column, or one review step).</summary>
+    private RenderFragment CardGroups(List<TaskCard> cards, TaskColumn column) =>
+        @<div class="card-groups">
                         @foreach (CardGroup group in GroupByProject(cards))
                         {
                             if (group.Project == null)
@@ -203,24 +251,8 @@
                             }
                         }
 
-                        @if (cards.Count == 0)
-                        {
-                            <div class="col-empty">
-                                @(column == TaskColumn.Backlog ? "No cards yet. Press New card to add one." : "Drag a card here.")
-                            </div>
-                        }
-                    </div>
-                </section>
-            }
-        </div>
+        </div>;
 
-        @* Phones: a round "+" for a new card *@
-        <MudFab Class="phone-fab" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
-                OnClick="NewCardAsync" aria-label="New card" />
-    }
-</div>
-
-@code {
     /// <summary>One card on the board (on its own, or inside a project stack).</summary>
     private RenderFragment CardView(TaskCard card, TaskColumn column)
     {
@@ -298,6 +330,23 @@
                     }
                 }
         
+                @if (column == TaskColumn.Review)
+                {
+                    @* Who is doing this review step, and which steps are already approved *@
+                    <div class="tcard-review @(card.ReviewerId != null ? "taken" : "")">
+                        <MudIcon Icon="@(card.ReviewerId != null ? Icons.Material.Rounded.RateReview : Icons.Material.Rounded.HourglassEmpty)" Size="Size.Small" />
+                        <span class="rv-who">@(card.Reviewer != null ? (card.ReviewerId == _me?.Id ? "You're reviewing" : $"{card.Reviewer.Name} is reviewing") : "Waiting for a reviewer")</span>
+                        @if (card.PeerReviewedByName != null)
+                        {
+                            <span class="rv-ok" title="Peer review approved by @card.PeerReviewedByName"><MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />Peer</span>
+                        }
+                        @if (card.TeamReviewedByName != null)
+                        {
+                            <span class="rv-ok" title="Team review approved by @card.TeamReviewedByName"><MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" />Team</span>
+                        }
+                    </div>
+                }
+
                 @if (card.SentBackNote != null && column == TaskColumn.InProgress)
                 {
                     <div class="tcard-sentback">
@@ -347,7 +396,7 @@
                     }
         
                     <span class="tcard-actions" @onclick:stopPropagation>
-                        @if (!mine && _me != null && !_isBoss)
+                        @if (!mine && _me != null && !_isBoss && column != TaskColumn.Review)
                         {
                             <button class="mini" @onclick="() => PickUpAsync(card)"
                                     title="Add yourself as one of the people working on this card. You can take yourself off inside the card.">
@@ -368,23 +417,44 @@
                                 <MudIcon Icon="@Icons.Material.Rounded.Verified" Size="Size.Small" /> Approve
                             </button>
                         }
-                        @if (_isBoss && column == TaskColumn.Review)
+                        @if (column == TaskColumn.Review)
                         {
-                            <button class="mini warn" @onclick="() => SendBackAsync(card)" title="Send back to Work in progress">
-                                <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
-                            </button>
-                            <button class="mini ok" @onclick="() => ApproveWorkAsync(card)" title="Approve as finished">
-                                <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Size="Size.Small" /> Done
-                            </button>
+                            ReviewStage stage = card.ReviewStage ?? ReviewStage.Supervisor;
+                            bool myReview = _me != null && card.ReviewerId == _me.Id;
+                            bool canTake = card.ReviewerId == null && CanReview(card, stage);
+                            @if (_isBoss)
+                            {
+                                <button class="mini warn" @onclick="() => SendBackAsync(card)" title="Send it back">
+                                    <MudIcon Icon="@Icons.Material.Rounded.Undo" Size="Size.Small" />
+                                </button>
+                            }
+                            @if (canTake)
+                            {
+                                <button class="mini" @onclick="() => TakeReviewAsync(card)"
+                                        title="Pick up the @TaskService.StageName(stage).ToLowerInvariant(), so others know you're doing it">
+                                    <MudIcon Icon="@Icons.Material.Rounded.RateReview" Size="Size.Small" /> Review
+                                </button>
+                            }
+                            @if (myReview || (canTake && stage == ReviewStage.Supervisor))
+                            {
+                                <button class="mini ok" @onclick="() => ApproveReviewAsync(card)"
+                                        title="@(stage == ReviewStage.Supervisor ? "Approve as finished" : $"Approve the {TaskService.StageName(stage).ToLowerInvariant()} and move it on")">
+                                    <MudIcon Icon="@Icons.Material.Rounded.TaskAlt" Size="Size.Small" /> @(stage == ReviewStage.Supervisor ? "Done" : "Approve")
+                                </button>
+                            }
                         }
         
                         @* Moving without dragging (phones, keyboards) *@
                         <MudMenu Icon="@Icons.Material.Rounded.MoreHoriz" Size="Size.Small" Dense="true"
                                  AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" aria-label="Move card">
+                            @if (column == TaskColumn.Review && _me != null && card.ReviewerId == _me.Id)
+                            {
+                                <MudMenuItem Icon="@Icons.Material.Rounded.PersonRemove" OnClick="() => DropReviewAsync(card)">Let someone else review</MudMenuItem>
+                            }
                             @foreach (TaskColumn to in TaskService.BoardColumns.Where(c => c != column))
                             {
                                 <MudMenuItem Icon="@Icons.Material.Rounded.ArrowForward" OnClick="() => MoveAsync(card, to)"
-                                             Disabled="@(to != TaskColumn.Backlog && !CanLeaveBacklog(card))">
+                                             Disabled="@(to != TaskColumn.Backlog && !CanLeaveBacklog(card) || (column == TaskColumn.Review && !_isBoss))">
                                     Move to @ColumnName(to)
                                 </MudMenuItem>
                             }

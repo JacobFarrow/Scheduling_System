@@ -61,6 +61,20 @@ namespace Schedule.Core.Entities
         public string ApprovedByName { get; set; }
         public DateTimeOffset? ApprovedOn { get; set; }
 
+        // ---------- the review steps (see ReviewStage) ----------
+        /// <summary>Which review step it's at while in Review (null anywhere else).</summary>
+        public ReviewStage? ReviewStage { get; set; }
+
+        /// <summary>Who picked up the current review step (one person does each step), or null while nobody has.</summary>
+        public int? ReviewerId { get; set; }
+        public Employee Reviewer { get; set; }
+
+        /// <summary>Who approved the peer and team reviews this time round (cleared when it goes back to Work in progress).</summary>
+        public int? PeerReviewerId { get; set; }
+        public string PeerReviewedByName { get; set; }
+        public int? TeamReviewerId { get; set; }
+        public string TeamReviewedByName { get; set; }
+
         // ---------- sent back from Review ----------
         /// <summary>Why a supervisor sent it back from Review (cleared when it's finished).</summary>
         public string SentBackNote { get; set; }
