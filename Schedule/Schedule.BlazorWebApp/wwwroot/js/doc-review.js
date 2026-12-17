@@ -38,9 +38,10 @@ window.docFeedback = (() => {
                 }
             } else if (d.type === "select") {
                 state.dotnet.invokeMethodAsync("FrameSelected", text(d.quote, 1000), text(d.prefix, 64) ?? "", text(d.suffix, 64) ?? "");
-            } else if (d.type === "drawn") {
-                const drawing = typeof d.drawing === "string" && d.drawing.length <= 100000 ? d.drawing : null;
-                state.dotnet.invokeMethodAsync("FrameDrawn", drawing);
+            } else if (d.type === "stroke" && typeof d.stroke === "string" && d.stroke.length <= 50000 && Number.isFinite(d.w)) {
+                state.dotnet.invokeMethodAsync("FrameStroke", d.stroke, Math.round(d.w));
+            } else if (d.type === "key" && (d.key === "undo" || d.key === "redo")) {
+                state.dotnet.invokeMethodAsync("FrameKey", d.key);
             } else if (d.type === "click" && Number.isInteger(d.id)) {
                 state.dotnet.invokeMethodAsync("FrameClicked", d.id);
             } else if (d.type === "shown" && Array.isArray(d.missing)) {
@@ -61,18 +62,12 @@ window.docFeedback = (() => {
                 draw(frameId);
             }
         },
-        tool(frameId, tool, color) {
+        tool(frameId, tool, color, shape) {
             const state = frames.get(frameId);
             if (state) {
-                state.tool = { type: "tool", tool, color };
+                state.tool = { type: "tool", tool, color, shape };
                 post(frameId, state.tool);
             }
-        },
-        undo(frameId) {
-            post(frameId, { type: "undo" });
-        },
-        clearDrawing(frameId) {
-            post(frameId, { type: "clearDrawing" });
         },
         focus(frameId, id) {
             post(frameId, { type: "focus", id });
